@@ -18,12 +18,26 @@ globals = {
 	"SLASH_MARAFARMER1",
 	"SLASH_MARAFARMER2",
 	"SlashCmdList",
+	"BINDING_HEADER_MARAFARMER",
+	"BINDING_NAME_MARAFARMER_KIT",
 }
 
 -- WoW API this addon reads. Add each new API here as it is used, so a typo in
 -- an API name fails lint instead of failing in game.
 read_globals = {
 	"Auctionator",
+	"BANK_CONTAINER",
+	"BankFrame",
+	"C_Bank",
+	"C_TooltipInfo",
+	"EquipCursorItem",
+	"Enum",
+	"GetInventoryItemID",
+	"ITEM_CONJURED",
+	"KEYRING_CONTAINER",
+	"NUM_BANKBAGSLOTS",
+	"NUM_BAG_SLOTS",
+	"NUM_TOTAL_EQUIPPED_BAG_SLOTS",
 	"C_Container",
 	"C_Map",
 	"C_Spell",

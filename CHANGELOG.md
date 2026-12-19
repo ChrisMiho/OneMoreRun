@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Farm kit key.** `/mf kit` (or a key set under Key Bindings > AddOns > MaraFarmer) at the bank wears your kit's gear, takes spares and consumables up to exact counts and banks everything else, leaving made items (conjured food, shards, the Hearthstone) alone. The first press after a kit change only previews; press again to do it. `/mf kit preview` shows the plan any time.
 - **New session from the glance panel.** A gold flag in the panel's top row does what
   the window's "Start new session" does. Click it once to arm it (it turns amber),
   then again within 3 seconds, so a stray click mid-farm does nothing. The panel is

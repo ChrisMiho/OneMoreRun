@@ -271,6 +271,7 @@ local function Help()
 	print("  /mf history - the window (pick a session at its top);  /mf new - end this session")
 	print("  /mf config - settings (also the cog on the panel)")
 	print("  /mf junk - destroy the next grey item you looted in a dungeon")
+	print("  /mf kit - at the bank, refill your farm kit;  /mf kit preview - what it would do")
 	print("  /mf sound - turn sounds on or off;  /mf sound test - hear each one")
 	print("  /mf end - close the current run now;  /mf pos - put the panel back")
 	print("  /mf debug - print each tracked event;  /mf wipe confirm - delete all saved runs")
@@ -307,6 +308,12 @@ SlashCmdList["MARAFARMER"] = function(msg)
 		ns.Settings.Toggle()
 	elseif command == "junk" then
 		ns.Junk.DestroyNext()
+	elseif command == "kit" then
+		if rest == "preview" then
+			ns.FarmkitBank.Preview()
+		else
+			ns.FarmkitBank.Press()
+		end
 	elseif command == "sound" then
 		if rest == "test" then
 			ns.Sound.Test()
