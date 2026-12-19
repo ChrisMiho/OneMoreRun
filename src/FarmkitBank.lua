@@ -333,6 +333,18 @@ step = function()
 	if run.moves >= MAX_MOVES then
 		return finish("Stopped after " .. MAX_MOVES .. " moves. " .. summaryOf(plan.missing))
 	end
+	local counts = false
+	local amount = move.count
+	if not amount then
+		amount = 1
+		for _, list in ipairs({ state.bags, state.bank }) do
+			for _, s in ipairs(list) do
+				if s.bag == move.bag and s.slot == move.slot then
+					amount = s.count
+				end
+			end
+		end
+	end
 	if Farmkit.Stalled(run.last, move) then
 		run.stalls = run.stalls + 1
 		if run.stalls >= STALL_LIMIT then
@@ -340,14 +352,28 @@ step = function()
 		end
 	else
 		run.stalls = 0
-		local key = move.kind == "equip" and "equipped" or (move.kind == "take" and "taken" or "banked")
-		run.done[key] = run.done[key] + 1
+		counts = true
 	end
 	run.last = { kind = move.kind, bag = move.bag, slot = move.slot, id = move.id }
 	run.moves = run.moves + 1
 	ns.Debug("kit", move.kind, move.id, move.count or 1)
-	if not doMove(move, state) then
+	local ok, started = pcall(doMove, move, state)
+	if not ok then
+		pcall(ClearCursor)
+		ns.Debug("kit", "move failed", move.kind, move.id, tostring(started))
+		return finish("Could not move " .. nameOf(move.id) .. ". " .. summaryOf(plan.missing))
+	end
+	if not started then
 		return finish("No room for " .. nameOf(move.id) .. ". " .. summaryOf(plan.missing))
+	end
+	if counts then
+		if move.kind == "equip" then
+			run.done.equipped = run.done.equipped + 1
+		elseif move.kind == "take" then
+			run.done.taken = run.done.taken + amount
+		else
+			run.done.banked = run.done.banked + amount
+		end
 	end
 	wait()
 end
