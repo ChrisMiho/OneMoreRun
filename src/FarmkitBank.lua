@@ -204,7 +204,7 @@ local function readyNames()
 			-- Attune.lua:7177 and DBM-WorldEvents Quests/EscortQuests.lua:45
 			local info = ns.Call(C_QuestLog.GetInfo, i)
 			if type(info) == "table" then
-				header = info.isHeader
+				header = ns.Plain(info.isHeader)
 				complete = ns.Call(C_QuestLog.IsComplete, ns.Plain(info.questID)) and true or false
 			end
 		end
@@ -276,7 +276,8 @@ local function readSlot(bag, slot, special, withTooltip, ctx)
 		s.bound = ns.Plain(info.isBound) and true or false
 		s.class = f.class
 		s.bindType = f.bindType
-		if f.class == 12 or f.bindType == 4 then
+		-- Any item can be a ready quest's objective (Deeprock Salt, cloth), not only quest items.
+		if f.name then
 			ctx.ready = ctx.ready or readyNames()
 			s.questReady = ctx.ready[f.name] == true
 		end
@@ -511,6 +512,16 @@ step = function()
 	local state = FarmkitBank.Snapshot()
 	state.skip = run.skip
 	state.swapped = run.swapped
+	-- An equip can take off more than the slot it targets (a two-hander also clears the
+	-- off-hand): whatever left a worn slot since the snapshot before it was taken off.
+	if run.wornBefore then
+		for invSlot, id in pairs(run.wornBefore) do
+			if state.worn[invSlot] ~= id then
+				run.swapped[id] = true
+			end
+		end
+		run.wornBefore = nil
+	end
 	local plan = Farmkit.Plan(kit, state)
 	run.planFit = {}
 	for _, x in ipairs(plan.didntFit or {}) do
@@ -593,6 +604,7 @@ step = function()
 	run.counted = true
 	if move.kind == "equip" then
 		run.equipped[move.invSlot] = true
+		run.wornBefore = state.worn
 		local off = state.worn[move.invSlot]
 		if off and off ~= move.id then
 			run.swapped[off] = true

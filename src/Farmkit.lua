@@ -8,8 +8,10 @@ local _, ns = ...
 --     and walks to the bank. One press puts away what they carry around (materials,
 --     soulbound gear, quest items for quests not yet done) and puts the farm gear on.
 --     Stays decides by kind: unbound means sellable, so unbound gear and odd finds
---     stay to be sold, mailed or auctioned; consumables and reagents stay for use; a
---     quest item stays when its quest is ready to turn in. Kit items stay at any
+--     stay to be sold, mailed or auctioned; consumables and reagents stay for use; any
+--     item (a quest item, or a material such as Deeprock Salt) stays while a quest that
+--     is ready to turn in wants it (s.questReady), and a quest item whose quest is not
+--     ready is banked. Kit items stay at any
 --     count: a kit count is a minimum, and extras are never banked.
 --   * When the bank is short, deposits go by priority (Group): stacks that merge into
 --     a bank stack first (they need no slot), then gear the kit takes off, other
@@ -90,6 +92,8 @@ end
 -- True when a bag stack that is not in the kit stays in the bags; first match wins.
 function Farmkit.Stays(s)
 	if s.class == nil then
+		return true
+	elseif s.questReady then
 		return true
 	elseif s.class == 0 or s.class == 5 then
 		return true
