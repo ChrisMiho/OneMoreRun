@@ -18,16 +18,76 @@ Players set up their own kit, so it works for anyone using the addon, not only t
 ## Decisions the user made
 
 1. **One kit per character**, which the player sets up themselves (approach A).
-2. **Consumables refill up to a target count.** It never brings more than the target.
+2. **Consumables refill up to a target count.** *Changed, see Amendment 1: the count is
+   a minimum. Extra copies stay in the bags.*
 3. **One press does the whole thing:** equip the wear gear, bring the carry items,
    restock, and bank the excess.
-4. **Excess means everything in the bags that is not in the kit.** That includes extra
-   copies of kit items above their count.
+4. **Excess means everything in the bags that is not in the kit.** *Replaced by
+   Amendment 1: what is banked depends on what kind of item it is.*
 5. **The press is for heading out to the dungeon.** When the player comes back, they are
-   expected to sell first, so farm loot left in the bags (greys included) is excess like
-   anything else. No loot-specific rule.
+   expected to sell first. *Amendment 1 says more about that trip.*
 6. **Things the player made are never banked**: conjured items (mage food and water,
    healthstones, soulstones and the like).
+
+## Amendment 1 (2026-12-19): what goes in the bank, and what goes first
+
+The user clarified the trip after the first build: they come back from questing or
+dungeons, sell their loot, then go to the bank. One click should bank the clutter they
+carry (materials, soulbound gear, quest items) and put on their farm gear, without
+digging through 100+ bank items. Anything they could still sell, mail or auction stays in
+the bags, and so do their consumables.
+
+### Kept in the bags (never banked)
+
+- Everything already always kept: conjured items and warlock stones, Hearthstone, soul
+  shards, profession and soul bags, the keyring, the keep list.
+- **Kit items, at any count.** Carry and Stock counts become a minimum: the press tops up
+  to the count and never banks the extra.
+- **Unbound gear** (bind on equip, or never binds). The player sells, mails or auctions it.
+- **Consumables** (item class 0).
+- **Spell reagents** (item class 5). *Builder's call: reagents are carried for use, like
+  consumables.*
+- **Unbound items of any other kind** (recipes, lockboxes, odd world finds), because
+  unbound means sellable. *Builder's call.*
+- **A quest item for a quest that is ready to turn in.** "Ready" means the quest log says
+  the quest is complete and the item is one of its objectives, for example
+  "Deeprock Salt: 15/15".
+
+### Banked
+
+- **Soulbound items** not covered above, including the gear the kit takes off.
+- **Trade goods and materials** (item class 7), bound or not: leather, herbs, cloth, ore,
+  Deeprock Salt.
+- **Quest items for a quest that is not ready**, such as 4/15. That includes an item a
+  quest handed over, like a letter to deliver. The player takes it out when they go to
+  turn the quest in. *Builder's call: the user agreed to "not ready → bank" and didn't
+  name any exceptions.*
+
+How each item is told apart: bound comes from the bag slot's `isBound`; the kind comes
+from `GetItemInfo`'s class id and bind type (bind type 4 is a quest item, as Mastercraft
+`Loot.lua:437-444` reads it). A ready quest comes from the quest log's objectives, which
+WhyDoIHaveThisItem `src/Quests.lua` and Questie read. Objectives are matched to bag items
+by item name.
+
+### When the bank is short of room
+
+Deposits go in this priority order. Whatever doesn't fit stays in the bags and is named
+in the summary (`Didn't fit: …`). Equipping and taking still go ahead while the bags have
+room.
+
+1. **Stacks that merge into a stack already in the bank.** These use no new slot.
+2. **Gear the kit takes off.** The planner keeps bank slots free for it before anything
+   below gets one, because those deposits only appear after the equips.
+3. **Other soulbound items.**
+4. **Quest items for quests not ready.**
+5. **Materials last.** They are the easiest to sell, auction or mail instead.
+
+Within each group, the most valuable goes first (the better of vendor and auction price,
+as `Run.Worth` works it out). The cheapest are what stays behind to sell.
+
+The planner works out the fit itself from the bank's free slots and the room left in
+existing stacks (from each item's stack size). It does not wait for the game to refuse.
+The runner's "skip what the bank refused" stays as a backstop.
 
 ## Approaches considered
 
