@@ -81,6 +81,11 @@ describe("Farmkit", function()
 		assert.is_true(stays({ id = 1, class = 12, bound = true, questReady = true }), "quest, ready")
 		assert.is_true(stays({ id = 1, class = 4, bindType = 4, bound = true, questReady = true }), "bind type 4, ready")
 		assert.is_false(stays({ id = 1, class = 7, bound = false }), "material, unbound")
+		assert.is_true(stays({ id = 1, class = 7, bound = false, questReady = true }), "material for a ready quest")
+		assert.is_false(stays({ id = 1, class = 7, bound = false, questReady = false }), "material, quest not ready")
+		assert.equals(5, Farmkit.Group({ id = 1, class = 7, questReady = false }))
+		assert.is_false(stays({ id = 1, class = 4, bindType = 4, bound = true, questReady = false }), "bind 4, not ready")
+		assert.is_true(stays({ id = 1, class = 0, bindType = 4, bound = true }), "consumable with bind type 4")
 		assert.is_false(stays({ id = 1, class = 2, bound = true }), "weapon, bound")
 		assert.is_true(stays({ id = 1, class = 2, bound = false }), "weapon, unbound")
 		assert.is_true(stays({ id = 1, class = 9, bound = false }), "recipe, unbound")
@@ -120,6 +125,26 @@ describe("Farmkit", function()
 		})
 		assert.same({ { kind = "deposit", bag = 0, slot = 2, id = 2589 } }, p.moves)
 		assert.same({ { id = 500, count = 1 } }, p.didntFit)
+	end)
+
+	it("two bag stacks of one id compete for the bank's room", function()
+		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
+			bankFree = 0,
+			bank = { stack(-1, 1, 2589, 10) },
+			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 8), stack(0, 3, 2589, 8) },
+		})
+		assert.same({ { kind = "deposit", bag = 0, slot = 2, id = 2589 } }, p.moves)
+		assert.same({ { id = 2589, count = 8 } }, p.didntFit)
+	end)
+
+	it("a stack that only partly fits the room goes to didntFit whole", function()
+		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
+			bankFree = 0,
+			bank = { stack(-1, 1, 2589, 15) },
+			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 8) },
+		})
+		assert.same({}, p.moves)
+		assert.same({ { id = 2589, count = 8 } }, p.didntFit)
 	end)
 
 	it("priority when space is short", function()
@@ -629,6 +654,12 @@ describe("Farmkit", function()
 		it("Describe lists what won't fit", function()
 			local lines = Farmkit.Describe({ moves = {}, missing = {}, didntFit = { { id = 7, count = 3 } } }, nameOf)
 			assert.same({ "Won't fit: Item7 \195\1513" }, lines)
+		end)
+
+		it("Describe sums two stacks of one id that won't fit", function()
+			local lines = Farmkit.Describe({ moves = {}, missing = {},
+				didntFit = { { id = 7, count = 3 }, { id = 7, count = 4 } } }, nameOf)
+			assert.same({ "Won't fit: Item7 \195\1517" }, lines)
 		end)
 
 		it("SLOT_OF maps equip locations to inventory slots", function()
