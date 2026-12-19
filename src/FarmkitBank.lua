@@ -44,6 +44,7 @@ local _, ns = ...
 --                                       GetNumQuestLeaderBoards, GetQuestLogLeaderBoard(i, questIndex) ->
 --                                       text, type, finished: ForeverDungeonJournal Systems/QuestText.lua:1085-1090
 --   Auction price                       src/Junk.lua AuctionOf via ns.Tracker.AuctionPrice
+--   ns.Call returns at most four values: read anything further (GetItemInfo, GetQuestLogTitle) through pcall.
 --   A quest item stays only when its name is in the ready set (complete quests' "item" objectives, name
 --   before ": "); an uncached name is never ready, so it is banked.
 --   ITEM_CONJURED has no example in the installed addons; the plain English text is the fallback.
@@ -194,8 +195,11 @@ local function readyNames()
 	for i = 1, type(count) == "number" and count or 0 do
 		local header, complete
 		if GetQuestLogTitle then
-			local _, _, _, isHeader, _, isComplete = ns.Call(GetQuestLogTitle, i)
-			header, complete = isHeader, isComplete == 1
+			-- isHeader is the 4th and isComplete the 6th result: past ns.Call's four
+			local ok, _, _, _, isHeader, _, isComplete = pcall(GetQuestLogTitle, i)
+			if ok then
+				header, complete = ns.Plain(isHeader), ns.Plain(isComplete) == 1
+			end
 		elseif C_QuestLog and C_QuestLog.GetInfo then
 			-- Attune.lua:7177 and DBM-WorldEvents Quests/EscortQuests.lua:45
 			local info = ns.Call(C_QuestLog.GetInfo, i)
@@ -209,7 +213,7 @@ local function readyNames()
 			for j = 1, type(boards) == "number" and boards or 0 do
 				local text, kind = ns.Call(GetQuestLogLeaderBoard, j, i)
 				if kind == "item" and type(text) == "string" then
-					local name = text:match("^(.-): ")
+					local name = text:match("^(.*): ")
 					if name then
 						names[name] = true
 					end
