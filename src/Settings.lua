@@ -11,7 +11,7 @@ local _, ns = ...
 --   Route   the dungeon, its bosses as a scrolling tick list (the last one in
 --           kill order in gold), quick picks; under "Troubleshooting" the notes.
 --   Kit     this character's farm kit (src/Farmkit.lua): what to wear, carry or stock
---           at an exact count, and what is never banked; Preview and Refill kit.
+--           (a count is the least to carry), and what is never banked; Preview and Refill kit.
 -- Every control writes a saved field that existed before; the only ones the window
 -- adds are db.hud.settingsTab, the tab last open, and db.hud.trash, the trash can.
 --
@@ -1317,7 +1317,8 @@ local function NewKitRow(list)
 		Changed()
 	end)
 	row.count:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
-	Tip(row.count, "How many to carry. The kit takes up to this many and banks the rest.")
+	Tip(row.count,
+		"How many to carry at least. The kit takes from the bank up to this many; extras stay in your bags.")
 	row.role = Dropdown(row, function()
 		local e = KitData().items[row.index]
 		local items = {}

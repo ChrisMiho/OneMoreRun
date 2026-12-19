@@ -6,10 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 - **Farm kit at the bank.** One press at the bank wears your farm gear (what it
-  replaces goes to the bank), takes spares and consumables up to an exact count, and
+  replaces goes to the bank), tops up spares and consumables to at least their count, and
   banks what's yours to keep out of the way.
   - **Stays in your bags:** unbound gear and odd finds (sell, mail or auction them),
-    consumables, quest items whose quest is ready to turn in, and the kit at any count.
+    consumables, reagents, quest items whose quest is ready to turn in, and the kit at any count.
   - **Goes in the bank:** soulbound items, materials, and quest items whose quest isn't
     ready yet (4/15 of a collect quest).
   - **When the bank is short,** the gear you just took off goes first, then other
