@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Kit tab in the settings.** Build your farm kit there: add what you wear or carry, or drop an item on the box; set each as Wear, Carry or Stock with an exact count, list items never to bank, and use Preview or Refill kit.
 - **Farm kit key.** `/mf kit` (or a key set under Key Bindings > AddOns > MaraFarmer) at the bank wears your kit's gear, takes spares and consumables up to exact counts and banks everything else, leaving made items (conjured food, shards, the Hearthstone) alone. The first press after a kit change only previews; press again to do it. `/mf kit preview` shows the plan any time.
 - **New session from the glance panel.** A gold flag in the panel's top row does what
   the window's "Start new session" does. Click it once to arm it (it turns amber),

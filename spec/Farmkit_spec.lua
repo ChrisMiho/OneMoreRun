@@ -297,6 +297,13 @@ describe("Farmkit", function()
 			assert.same({ "Kit ready, nothing to move." }, Farmkit.Describe({ moves = {}, missing = {} }, nameOf))
 		end)
 
+		it("SLOT_OF maps equip locations to inventory slots", function()
+			assert.equals(13, Farmkit.SLOT_OF.INVTYPE_TRINKET)
+			assert.equals(16, Farmkit.SLOT_OF.INVTYPE_2HWEAPON)
+			assert.equals(5, Farmkit.SLOT_OF.INVTYPE_ROBE)
+			assert.is_nil(Farmkit.SLOT_OF.INVTYPE_BAG)
+		end)
+
 		it("Summary words the result", function()
 			assert.equals(
 				"Kit ready: 2 equipped, 5 taken, 14 banked.",

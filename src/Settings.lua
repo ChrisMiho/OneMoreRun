@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- The settings window, opened from the panel's cog, the window's Settings button or
--- /mf config. Four small tabs (settings mockup v3, approved by the user):
+-- /mf config. Five small tabs (settings mockup v3, approved by the user):
 --   Look    a theme list; the panel's lock, click-through, animations and drop
 --           cards; under "More" showing the panel on entering, and reset position.
 --   Sounds  on / off, and a small table: each boss loot sound, the gold and silver
@@ -10,6 +10,8 @@ local _, ns = ...
 --           the bags (how many greys can go, which the limit keeps) and Destroy next grey.
 --   Route   the dungeon, its bosses as a scrolling tick list (the last one in
 --           kill order in gold), quick picks; under "Troubleshooting" the notes.
+--   Kit     this character's farm kit (src/Farmkit.lua): what to wear, carry or stock
+--           at an exact count, and what is never banked; Preview and Refill kit.
 -- Every control writes a saved field that existed before; the only ones the window
 -- adds are db.hud.settingsTab, the tab last open, and db.hud.trash, the trash can.
 --
@@ -52,6 +54,7 @@ local TAB_LIST = {
 	{ key = "sound", label = "Sounds" },
 	{ key = "loot", label = "Loot" },
 	{ key = "route", label = "Route" },
+	{ key = "kit", label = "Kit" },
 }
 
 local frame, theme
@@ -1098,6 +1101,339 @@ function Contents.route(pane)
 end
 
 --------------------------------------------------------------------------
+-- Kit
+--------------------------------------------------------------------------
+
+local KIT_ROW, KIT_VIEW, KEEP_VIEW = 24, 96, 44 -- a kit row, the kit list's height, the keep list's
+local ROLE_W = 62
+local TIMES = "\195\151"
+local ROLES = { { "wear", "Wear" }, { "carry", "Carry" }, { "stock", "Stock" } }
+
+local function KitData()
+	return ns.Farmkit.Get(ns.db, ns.Call(UnitName, "player") or "?")
+end
+
+local function ItemName(id)
+	return (GetItemInfo(id)) or ("Item " .. tostring(id))
+end
+
+-- An item id from a typed name, a pasted link or an id; nil when the game does not know it.
+local function ResolveItem(text)
+	local id = text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$")
+	if id then
+		return tonumber(id)
+	end
+	local _, link = GetItemInfo(text)
+	return link and tonumber(link:match("item:(%d+)")) or nil
+end
+
+-- True for a weapon or armour (item class 2 or 4): carried once rather than stocked.
+local function IsGear(id)
+	local class = select(12, GetItemInfo(id))
+	return class == 2 or class == 4
+end
+
+-- A box that takes an item dropped from the cursor, or a typed name or pasted link
+-- on Enter, and hands its id to add(id).
+local function AddBox(pane, y, hint, add)
+	local box = CreateFrame("EditBox", nil, pane)
+	box:SetHeight(20)
+	box:SetPoint("TOPLEFT", 0, y)
+	box:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
+	box:SetAutoFocus(false)
+	box:SetFont(Kit.FONT, 11, "")
+	box:SetTextInsets(6, 6, 0, 0)
+	box.bg = Solid(box, "BACKGROUND")
+	box.bg:SetAllPoints()
+	box.bg:SetColorTexture(0, 0, 0, 0.35)
+	box.edges = Kit.Border(box)
+	box.hint = Text(box, 10)
+	box.hint:SetPoint("LEFT", 6, 0)
+	box.hint:SetText(hint)
+	local function Edge(focused)
+		if theme then
+			FillAll(box.edges, focused and theme.accent2 or WHITE, focused and 1 or 0.18)
+		end
+	end
+	local function Take()
+		local kind, id = GetCursorInfo()
+		if kind == "item" and id then
+			ClearCursor()
+			add(id)
+			return true
+		end
+	end
+	box:SetScript("OnReceiveDrag", function()
+		ns.Protect(Take)
+	end)
+	box:SetScript("OnMouseUp", function()
+		ns.Protect(Take)
+	end)
+	box:SetScript("OnTextChanged", function(self)
+		self.hint:SetShown(self:GetText() == "")
+	end)
+	box:SetScript("OnEditFocusGained", function()
+		Edge(true)
+	end)
+	box:SetScript("OnEditFocusLost", function()
+		Edge(false)
+	end)
+	box:SetScript("OnEscapePressed", function(self)
+		self:SetText("")
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEnterPressed", function(self)
+		local text = self:GetText()
+		self:SetText("")
+		self:ClearFocus()
+		if text:match("%S") then
+			ns.Protect(function()
+				local id = ResolveItem(text)
+				if id then
+					add(id)
+				else
+					ns.Print("Unknown item. Drop it here or carry it once so the game knows it.")
+				end
+			end)
+		end
+	end)
+	drawers[#drawers + 1] = function(t)
+		Ink(box, t.text)
+		Ink(box.hint, t.muted)
+		Edge(box:HasFocus())
+	end
+	return y - 24
+end
+
+-- A scrolling list of fixed height, like BossList. `entries()` gives the array to show,
+-- `create(list)` makes one row, and `fill(row, i, entry, t)` sets it up for entry i.
+local function ScrollList(pane, y, view, rowH, create, entries, fill, empty)
+	local holder = CreateFrame("Frame", nil, pane)
+	holder:SetPoint("TOPLEFT", 0, y)
+	holder:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
+	holder:SetHeight(view + 8)
+	local edges = Kit.Border(holder)
+	local scroll = CreateFrame("ScrollFrame", nil, holder)
+	scroll:SetPoint("TOPLEFT", 6, -4)
+	scroll:SetPoint("BOTTOMRIGHT", -12, 4)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(INNER - 18, view)
+	scroll:SetScrollChild(content)
+	local list = { scroll = scroll, content = content, pools = {}, height = 0, view = view }
+	list.thumb = Solid(scroll, "OVERLAY")
+	list.thumb:SetWidth(2)
+	list.thumb:Hide()
+	local none = Text(holder, 10, "CENTER")
+	none:SetPoint("CENTER", 0, 0)
+	none:SetText(empty)
+	scroll:EnableMouseWheel(true)
+	scroll:SetScript("OnMouseWheel", function(_, delta)
+		Kit.Wheel(list, delta, WHEEL)
+	end)
+	drawers[#drawers + 1] = function(t)
+		FillAll(edges, WHITE, 0.06)
+		Fill(list.thumb, t.accent2, 0.6)
+		Ink(none, t.muted)
+		local shown = entries()
+		none:SetShown(#shown == 0)
+		Kit.PoolBegin(list)
+		for i, entry in ipairs(shown) do
+			local row = Kit.PoolGet(list, "row", create)
+			row.index = i
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * rowH)
+			row:SetWidth(INNER - 18)
+			fill(row, i, entry, t)
+		end
+		Kit.PoolFinish(list)
+		list.height = #shown * rowH
+		content:SetHeight(math.max(list.height, view))
+		scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll() or 0, math.max(0, list.height - view)))
+		Kit.Thumb(list)
+	end
+	return y - view - 8
+end
+
+-- The small x that removes a row; `remove(row)` does it.
+local function RemoveButton(row, remove)
+	local x = CreateFrame("Button", nil, row)
+	x:SetSize(16, KIT_ROW - 4)
+	x:SetPoint("RIGHT", 0, 0)
+	x.text = Text(x, 12, "CENTER")
+	x.text:SetPoint("CENTER", 0, 0)
+	x.text:SetText(TIMES)
+	x:SetScript("OnClick", function()
+		ns.Protect(function()
+			remove(row)
+			Changed()
+		end)
+	end)
+	x:SetScript("OnEnter", function(self)
+		if theme then
+			Ink(self.text, theme.neg)
+		end
+	end)
+	x:SetScript("OnLeave", function(self)
+		if theme then
+			Ink(self.text, theme.muted)
+		end
+	end)
+	Tip(x, "Remove")
+	return x
+end
+
+-- The icon and name every row starts with; hovering the icon shows the item.
+local function IconAndName(row)
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(18, 18)
+	row.icon:SetPoint("LEFT", 0, 0)
+	row.text = Text(row, 11)
+	row.text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+	local hover = CreateFrame("Frame", nil, row)
+	hover:SetAllPoints(row.icon)
+	hover:EnableMouse(true)
+	hover:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(row.id))
+		GameTooltip:Show()
+	end)
+	hover:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	row:EnableMouseWheel(true)
+end
+
+local function NewKitRow(list)
+	local row = CreateFrame("Frame", nil, list.content)
+	row:SetHeight(KIT_ROW)
+	IconAndName(row)
+	row.remove = RemoveButton(row, function(r)
+		ns.Farmkit.Remove(KitData(), r.index)
+	end)
+	row.count = AmountBox(row, 3, function(self)
+		local n = tonumber(self:GetText())
+		if n and n > 0 then
+			ns.Farmkit.SetCount(KitData(), row.index, n)
+		end
+		Changed()
+	end)
+	row.count:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
+	Tip(row.count, "How many to carry. The kit takes up to this many and banks the rest.")
+	row.role = Dropdown(row, function()
+		local e = KitData().items[row.index]
+		local items = {}
+		for _, r in ipairs(ROLES) do
+			items[#items + 1] = { key = r[1], label = r[2], on = e and e.role == r[1] or false }
+		end
+		return items
+	end, function(role)
+		local kit = KitData()
+		local e = kit.items[row.index]
+		if not e or e.role == role then
+			return
+		end
+		local slot
+		if role == "wear" then
+			slot = ns.Farmkit.SLOT_OF[select(9, GetItemInfo(e.id)) or ""]
+			if not slot then
+				ns.Print("That item can't be worn.")
+				return
+			end
+		end
+		ns.Farmkit.SetRole(kit, row.index, role, slot)
+		Changed()
+	end)
+	row.role:SetWidth(ROLE_W)
+	row.role:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+	row.text:SetPoint("RIGHT", row.role, "LEFT", -4, 0)
+	return row
+end
+
+local function NewKeepRow(list)
+	local row = CreateFrame("Frame", nil, list.content)
+	row:SetHeight(KIT_ROW)
+	IconAndName(row)
+	row.remove = RemoveButton(row, function(r)
+		ns.Farmkit.Keep(KitData(), r.id, false)
+	end)
+	row.text:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
+	return row
+end
+
+local function KeepIds()
+	local ids = {}
+	for id in pairs(KitData().keep or {}) do
+		ids[#ids + 1] = id
+	end
+	table.sort(ids)
+	return ids
+end
+
+local function FillItemRow(row, id, t)
+	row.id = id
+	row.icon:SetTexture(GetItemIcon(id))
+	row.text:SetText(ItemName(id))
+	Ink(row.text, t.text)
+	Ink(row.remove.text, t.muted)
+end
+
+function Contents.kit(pane)
+	local y = Lead(pane, 0, "At the bank, one press: wear, carry, restock, and bank the rest.", 2)
+	y = ButtonRow(pane, y - 2, "Add what I'm wearing", "Add", 50, function()
+		ns.Farmkit.AddWorn(KitData(), ns.FarmkitBank.Snapshot().worn)
+		Changed()
+	end, "Adds every worn item to the kit as something to wear.")
+	y = ButtonRow(pane, y, "Add what's in my bags", "Add", 50, function()
+		ns.Farmkit.AddBags(KitData(), ns.FarmkitBank.Snapshot().bags, IsGear)
+		Changed()
+	end, "Adds each item you carry: weapons and armour once, everything else at the amount you carry now.")
+	y = AddBox(pane, y - 4, "Drop an item here, or type its name", function(id)
+		ns.Farmkit.Add(KitData(), id, "stock", { count = 1 })
+		Changed()
+	end)
+	y = Section(pane, y - 2, "In your kit")
+	y = ScrollList(pane, y, KIT_VIEW, KIT_ROW, NewKitRow, function()
+		return KitData().items
+	end, function(row, _, e, t)
+		FillItemRow(row, e.id, t)
+		local counted = e.role ~= "wear"
+		row.count:SetShown(counted)
+		row.count.Paint(t)
+		if counted and not row.count:HasFocus() then
+			row.count:SetText(tostring(e.count or 1))
+		end
+	end, "Nothing in the kit yet.")
+	y = Section(pane, y - 2, "Never bank")
+	y = ScrollList(pane, y, KEEP_VIEW, KIT_ROW, NewKeepRow, KeepIds, function(row, _, id, t)
+		FillItemRow(row, id, t)
+	end, "Nothing kept.")
+	y = AddBox(pane, y, "Drop an item here to keep it in your bags", function(id)
+		ns.Farmkit.Keep(KitData(), id, true)
+		Changed()
+	end)
+
+	local row = CreateFrame("Frame", nil, pane)
+	row:SetPoint("TOPLEFT", 0, y - 6)
+	row:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
+	row:SetHeight(ROW)
+	local refill = Kit.FlatButton(row, "Refill kit", 76, function()
+		ns.FarmkitBank.Press()
+	end)
+	refill:SetPoint("RIGHT", 0, 0)
+	Tip(refill, "The same as the kit key, at the bank.")
+	local preview = Kit.FlatButton(row, "Preview", 66, function()
+		ns.FarmkitBank.Preview()
+	end)
+	preview:SetPoint("RIGHT", refill, "LEFT", -6, 0)
+	Tip(preview, "Prints what a press would do, without doing it.")
+	drawers[#drawers + 1] = function(t)
+		Kit.PaintButton(refill, t)
+		Kit.PaintButton(preview, t)
+	end
+	return -(y - 6 - ROW)
+end
+
+--------------------------------------------------------------------------
 -- The frame
 --------------------------------------------------------------------------
 
@@ -1219,6 +1555,12 @@ local function Build()
 	-- Loot moving in or out of the bags updates the bag check while it is in front.
 	ns.On("BAG_UPDATE_DELAYED", function()
 		if frame:IsShown() and current == "loot" then
+			Draw(false)
+		end
+	end)
+	-- Item names and icons arrive late; the Kit tab fills them in.
+	ns.On("GET_ITEM_INFO_RECEIVED", function()
+		if frame:IsShown() and current == "kit" then
 			Draw(false)
 		end
 	end)
