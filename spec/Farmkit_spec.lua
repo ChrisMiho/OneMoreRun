@@ -169,6 +169,141 @@ describe("Farmkit", function()
 		assert.is_false(Farmkit.Stalled(nil, m))
 	end)
 
+	it("uses only the first wear entry of a slot", function()
+		local items = { { id = 100, role = "wear", slot = 1 }, { id = 200, role = "wear", slot = 1 } }
+		local p = plan(items, { worn = { [1] = 100 }, bags = { stack(0, 1, 200, 1) } })
+		assert.same({ { kind = "deposit", bag = 0, slot = 1, id = 200 } }, p.moves)
+		p = plan(items, { worn = { [1] = 200 }, bags = { stack(0, 1, 100, 1) } })
+		assert.same({ { kind = "equip", bag = 0, slot = 1, id = 100, invSlot = 1 } }, p.moves)
+	end)
+
+	it("sums carry and stock entries of one id into one target", function()
+		local items = { { id = 5, role = "stock", count = 10 }, { id = 5, role = "carry", count = 1 } }
+		local p = plan(items, { bags = { stack(0, 1, 5, 11) } })
+		assert.equals(0, #p.moves)
+		p = plan(items, { bags = { stack(0, 1, 5, 10) }, bank = { stack(-1, 1, 5, 20) } })
+		assert.same({ { kind = "take", bag = -1, slot = 1, id = 5, count = 1 } }, p.moves)
+	end)
+
+	it("does not plan a deposit from a skipped slot", function()
+		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
+			bags = { stack(0, 1, 13446, 3), stack(0, 2, 2589, 5), stack(1, 4, 2590, 1) },
+			skip = { ["0:2"] = true, ["0:1"] = true },
+		})
+		assert.same({ { kind = "deposit", bag = 1, slot = 4, id = 2590 } }, p.moves)
+	end)
+
+	it("ALWAYS holds the warlock stones as a backstop", function()
+		for _, id in ipairs({ 5232, 16896, 5509, 9421, 19004, 19013, 5522, 13603, 1254, 13701 }) do
+			assert.is_true(Farmkit.ALWAYS[id], tostring(id))
+		end
+	end)
+
+	it("Summary lists what did not fit", function()
+		local text = Farmkit.Summary({ equipped = 0, taken = 0, banked = 1 }, {}, function(id)
+			return "Item" .. id
+		end, { 7, 8 })
+		assert.equals("Kit ready: 0 equipped, 0 taken, 1 banked. Didn't fit: Item7, Item8.", text)
+	end)
+
+	describe("converges", function()
+		-- A small world: bags and bank are lists of stacks, worn maps slot to id.
+		-- Equipping a two-hander (id in twoHand) also takes the off-hand off.
+		local function at(list, bag, slot)
+			for i, s in ipairs(list) do
+				if s.bag == bag and s.slot == slot then
+					return i, s
+				end
+			end
+		end
+		local function put(list, bag, id, n)
+			local slot = 1
+			while at(list, bag, slot) do
+				slot = slot + 1
+			end
+			list[#list + 1] = { bag = bag, slot = slot, id = id, count = n }
+		end
+		local function apply(w, m)
+			if m.kind == "equip" then
+				local i, s = at(w.bags, m.bag, m.slot)
+				table.remove(w.bags, i)
+				local old = w.worn[m.invSlot]
+				w.worn[m.invSlot] = s.id
+				if old then
+					w.bags[#w.bags + 1] = { bag = m.bag, slot = m.slot, id = old, count = 1 }
+				end
+				if w.twoHand and w.twoHand[s.id] and w.worn[17] then
+					put(w.bags, 0, w.worn[17], 1)
+					w.worn[17] = nil
+				end
+			else
+				local from, to, bag = w.bags, w.bank, -1
+				if m.kind == "take" then
+					from, to, bag = w.bank, w.bags, 0
+				end
+				local i, s = at(from, m.bag, m.slot)
+				local n = m.count or s.count
+				s.count = s.count - n
+				if s.count == 0 then
+					table.remove(from, i)
+				end
+				put(to, bag, s.id, n)
+			end
+		end
+		local function settle(kit, w)
+			w.bags, w.bank, w.worn = w.bags or {}, w.bank or {}, w.worn or {}
+			for n = 0, 50 do
+				local m = Farmkit.Plan(kit, w).moves[1]
+				if not m then
+					return n
+				end
+				apply(w, m)
+			end
+			error("did not converge")
+		end
+
+		it("an upgraded helm added again", function()
+			local kit = { items = {}, keep = {} }
+			Farmkit.AddWorn(kit, { [1] = 100 })
+			Farmkit.AddWorn(kit, { [1] = 200 })
+			Farmkit.Add(kit, 100, "wear", { slot = 1 })
+			Farmkit.Add(kit, 200, "wear", { slot = 1 })
+			local w = { worn = { [1] = 200 }, bags = { stack(0, 1, 100, 1) } }
+			assert.equals(1, settle(kit, w))
+			assert.same({ [1] = 200 }, w.worn)
+			-- Old saved data with both entries settles too.
+			kit = { items = { { id = 100, role = "wear", slot = 1 }, { id = 200, role = "wear", slot = 1 } } }
+			w = { worn = { [1] = 200 }, bags = { stack(0, 1, 100, 1) } }
+			assert.is_true(settle(kit, w) <= 2)
+		end)
+
+		it("a two-hander replacing main and off-hand", function()
+			local kit = { items = {}, keep = {} }
+			Farmkit.AddWorn(kit, { [16] = 30, [17] = 31 })
+			Farmkit.AddWorn(kit, { [16] = 40 })
+			local w = { worn = { [16] = 30, [17] = 31 }, bags = { stack(0, 1, 40, 1) }, twoHand = { [40] = true } }
+			assert.equals(3, settle(kit, w))
+			assert.same({ [16] = 40 }, w.worn)
+			assert.equals(0, #w.bags)
+		end)
+
+		it("stock and carry of one id", function()
+			local kit = { items = { { id = 5, role = "stock", count = 10 }, { id = 5, role = "carry", count = 1 } } }
+			local w = { bags = { stack(0, 1, 5, 10) }, bank = { stack(-1, 1, 5, 20) } }
+			assert.equals(1, settle(kit, w))
+		end)
+
+		it("a kit item in both bags and bank", function()
+			local kit = { items = { { id = 5, role = "stock", count = 5 }, { id = 9, role = "wear", slot = 13 } } }
+			local w = {
+				bags = { stack(0, 1, 5, 3), stack(0, 2, 9, 1), stack(0, 3, 5, 1) },
+				bank = { stack(-1, 1, 5, 10), stack(-1, 2, 9, 1) },
+			}
+			assert.equals(2, settle(kit, w))
+			assert.same({ [13] = 9 }, w.worn)
+		end)
+	end)
+
 	describe("editing", function()
 		local function nameOf(id)
 			return "Item" .. id
@@ -197,6 +332,68 @@ describe("Farmkit", function()
 			assert.equals(8, kit.items[3].count)
 			Farmkit.Add(kit, 300, "carry")
 			assert.equals(1, kit.items[4].count)
+		end)
+
+		it("Add replaces the wear entry already in a slot", function()
+			local kit = { items = { { id = 7, role = "stock", count = 3 } }, keep = {} }
+			Farmkit.Add(kit, 100, "wear", { slot = 1 })
+			Farmkit.Add(kit, 200, "wear", { slot = 1 })
+			assert.same({ { id = 7, role = "stock", count = 3 }, { id = 200, role = "wear", slot = 1 } }, kit.items)
+		end)
+
+		it("Add updates the one carry/stock entry of an id", function()
+			local kit = { items = {}, keep = {} }
+			Farmkit.Add(kit, 5, "stock", { count = 10 })
+			Farmkit.Add(kit, 5, "carry", { count = 1 })
+			assert.same({ { id = 5, role = "carry", count = 1 } }, kit.items)
+		end)
+
+		it("Add keeps the count of an id already in the kit", function()
+			local kit = { items = {}, keep = {} }
+			Farmkit.Add(kit, 5, "stock", { count = 10 })
+			Farmkit.Add(kit, 5, "stock")
+			assert.equals(10, kit.items[1].count)
+			assert.is_true(Farmkit.Has(kit, 5))
+			assert.is_false(Farmkit.Has(kit, 6))
+		end)
+
+		it("SetRole to wear replaces the wear entry in that slot", function()
+			local kit = { items = { { id = 100, role = "wear", slot = 1 }, { id = 200, role = "carry", count = 1 } } }
+			assert.is_true(Farmkit.SetRole(kit, 2, "wear", 1))
+			assert.same({ { id = 200, role = "wear", slot = 1 } }, kit.items)
+		end)
+
+		it("SetRole to wear a ring or trinket takes the free twin slot", function()
+			local kit = { items = { { id = 100, role = "wear", slot = 13 }, { id = 200, role = "stock", count = 1 } } }
+			assert.is_true(Farmkit.SetRole(kit, 2, "wear", 13))
+			assert.same({ { id = 100, role = "wear", slot = 13 }, { id = 200, role = "wear", slot = 14 } }, kit.items)
+			kit.items[3] = { id = 300, role = "carry", count = 1 }
+			assert.is_true(Farmkit.SetRole(kit, 3, "wear", 13))
+			assert.same({ { id = 200, role = "wear", slot = 14 }, { id = 300, role = "wear", slot = 13 } }, kit.items)
+		end)
+
+		it("SetRole merges into the id's other carry/stock entry", function()
+			local kit = { items = { { id = 5, role = "stock", count = 10 }, { id = 5, role = "wear", slot = 13 } } }
+			assert.is_true(Farmkit.SetRole(kit, 2, "carry"))
+			assert.same({ { id = 5, role = "carry", count = 10 } }, kit.items)
+			kit.items[2] = { id = 5, role = "stock", count = 3 }
+			assert.is_true(Farmkit.SetRole(kit, 2, "carry"))
+			assert.same({ { id = 5, role = "carry", count = 10 } }, kit.items)
+		end)
+
+		it("AddWorn replaces the whole wear set in slot order", function()
+			local kit = { items = {
+				{ id = 1, role = "wear", slot = 1 },
+				{ id = 2, role = "wear", slot = 17 },
+				{ id = 3, role = "stock", count = 4 },
+			} }
+			Farmkit.AddWorn(kit, { [16] = 40, [1] = 10, [13] = 20 })
+			assert.same({
+				{ id = 3, role = "stock", count = 4 },
+				{ id = 10, role = "wear", slot = 1 },
+				{ id = 20, role = "wear", slot = 13 },
+				{ id = 40, role = "wear", slot = 16 },
+			}, kit.items)
 		end)
 
 		it("Add refuses a wear entry without a slot", function()
