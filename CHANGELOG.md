@@ -5,8 +5,19 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- **Kit tab in the settings.** Build your farm kit there: add what you wear or carry, or drop an item on the box; set each as Wear, Carry or Stock with an exact count, list items never to bank, and use Preview or Refill kit.
-- **Farm kit key.** `/mf kit` (or a key set under Key Bindings > AddOns > MaraFarmer) at the bank wears your kit's gear, takes spares and consumables up to exact counts and banks everything else, leaving made items (conjured food, shards, the Hearthstone) alone. The first press after a kit change only previews; press again to do it. `/mf kit preview` shows the plan any time.
+- **Farm kit at the bank.** One press at the bank wears your farm gear (what it
+  replaces goes to the bank), takes spares and consumables up to an exact count, and
+  banks everything else in your bags.
+  - **Set it up in Settings > Kit.** Add what you wear or carry, or drop an item on the
+    box; mark each Wear, Carry or Stock with a count; list items never to bank.
+  - **Press it.** The "Refill kit" button on the bank window, `/mf kit`, or a key set
+    under Key Bindings > AddOns > MaraFarmer. Away from the bank, `/mf kit` lists what's
+    missing.
+  - **Never banked:** conjured items (mage food and water, healthstones, soulstones),
+    soul shards, the Hearthstone, profession and soul bags, the keyring, and your
+    never-bank list. Nothing is ever destroyed or sold.
+  - **Preview first.** The first press after a kit change only shows what it would do;
+    press again to do it. `/mf kit preview` shows it any time.
 - **New session from the glance panel.** A gold flag in the panel's top row does what
   the window's "Start new session" does. Click it once to arm it (it turns amber),
   then again within 3 seconds, so a stray click mid-farm does nothing. The panel is
