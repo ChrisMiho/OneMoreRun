@@ -1104,7 +1104,7 @@ end
 -- Kit
 --------------------------------------------------------------------------
 
-local KIT_ROW, KIT_VIEW, KEEP_VIEW = 24, 96, 44 -- a kit row, the kit list's height, the keep list's
+local KIT_ROW, KIT_VIEW, KEEP_VIEW = 22, 66, 24 -- a kit row, the kit list's height, the keep list's
 local ROLE_W = 62
 local TIMES = "\195\151"
 local ROLES = { { "wear", "Wear" }, { "carry", "Carry" }, { "stock", "Stock" } }
@@ -1300,7 +1300,6 @@ local function IconAndName(row)
 	hover:SetScript("OnLeave", function()
 		GameTooltip:Hide()
 	end)
-	row:EnableMouseWheel(true)
 end
 
 local function NewKitRow(list)
@@ -1379,7 +1378,7 @@ end
 
 function Contents.kit(pane)
 	local y = Lead(pane, 0, "At the bank, one press: wear, carry, restock, and bank the rest.", 2)
-	y = ButtonRow(pane, y - 2, "Add what I'm wearing", "Add", 50, function()
+	y = ButtonRow(pane, y, "Add what I'm wearing", "Add", 50, function()
 		ns.Farmkit.AddWorn(KitData(), ns.FarmkitBank.Snapshot().worn)
 		Changed()
 	end, "Adds every worn item to the kit as something to wear.")
@@ -1387,11 +1386,10 @@ function Contents.kit(pane)
 		ns.Farmkit.AddBags(KitData(), ns.FarmkitBank.Snapshot().bags, IsGear)
 		Changed()
 	end, "Adds each item you carry: weapons and armour once, everything else at the amount you carry now.")
-	y = AddBox(pane, y - 4, "Drop an item here, or type its name", function(id)
+	y = AddBox(pane, y - 2, "Drop an item here, or type its name", function(id)
 		ns.Farmkit.Add(KitData(), id, "stock", { count = 1 })
 		Changed()
 	end)
-	y = Section(pane, y - 2, "In your kit")
 	y = ScrollList(pane, y, KIT_VIEW, KIT_ROW, NewKitRow, function()
 		return KitData().items
 	end, function(row, _, e, t)
@@ -1413,7 +1411,7 @@ function Contents.kit(pane)
 	end)
 
 	local row = CreateFrame("Frame", nil, pane)
-	row:SetPoint("TOPLEFT", 0, y - 6)
+	row:SetPoint("TOPLEFT", 0, y - 4)
 	row:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
 	row:SetHeight(ROW)
 	local refill = Kit.FlatButton(row, "Refill kit", 76, function()
@@ -1430,7 +1428,7 @@ function Contents.kit(pane)
 		Kit.PaintButton(refill, t)
 		Kit.PaintButton(preview, t)
 	end
-	return -(y - 6 - ROW)
+	return -(y - 4 - ROW)
 end
 
 --------------------------------------------------------------------------
