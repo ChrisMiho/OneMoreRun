@@ -7,8 +7,15 @@ local _, ns = ...
 --   * After each move it waits for BAG_UPDATE_DELAYED (or half a second) and plans
 --     again from fresh state, so a move that did not happen cannot be repeated
 --     forever (Farmkit.Stalled), and a full bag stops it with "No room".
+--   * A full bank does not stop it: a bag slot that will not go in is skipped for the
+--     rest of the run (Plan's state.skip) and named in the summary as "Didn't fit".
+--   * Loop guards, for kits no edit should produce: it never equips into a slot it
+--     already equipped this run, and stops when a move undoes an earlier one
+--     (banking an id it took, or taking an id it banked).
 --   * The first press after the kit changes only previews; the second one acts.
---   * Never starts a move with something already on the cursor.
+--   * Never starts with something already on the cursor. Anything a failed equip or
+--     split leaves on the cursor is put back (ClearCursor) and the move counts as
+--     stalled.
 -- Where each call was seen working (read-only, nothing copied):
 --   C_Container.UseContainerItem        Mastercraft QoL.lua (4th/5th args: bank type)
 --   C_Container.SplitContainerItem      LaguneXP Gold.lua (exists on C_Container; only hooked there)
@@ -111,7 +118,12 @@ local function bankIDs()
 		end
 		return ids
 	end
-	local ids = { BANK_CONTAINER or -1 }
+	-- -1 is the keyring on Forever, never part of the bank.
+	local ids = {}
+	local main = BANK_CONTAINER or -1
+	if main ~= keyringID() then
+		ids[1] = main
+	end
 	local first = (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) + 1
 	for bag = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do
 		ids[#ids + 1] = bag
@@ -244,13 +256,26 @@ end
 
 -- Moves ---------------------------------------------------------------------
 
--- Does one planned move. Returns true when it was started, false when a split had
--- no empty slot to go to.
+local function holding()
+	return ns.Call(GetCursorInfo) ~= nil
+end
+
+-- Puts back whatever a failed move left on the cursor. True when there was something.
+local function putBack()
+	if holding() then
+		pcall(ClearCursor)
+		return true
+	end
+	return false
+end
+
+-- Does one planned move. Returns "ok" when it was started, "noroom" when a split had
+-- no empty slot to go to, "stuck" when it left the item on the cursor (put back).
 local function doMove(m, state)
 	if m.kind == "equip" then
 		C_Container.PickupContainerItem(m.bag, m.slot)
 		EquipCursorItem(m.invSlot)
-		return true
+		return putBack() and "stuck" or "ok"
 	end
 	local _, bankType = bankTabs()
 	if m.count then
@@ -272,16 +297,16 @@ local function doMove(m, state)
 		else
 			C_Container.UseContainerItem(m.bag, m.slot)
 		end
-		return true
+		return "ok"
 	end
 	local bag, slot = emptySlot(m.kind == "deposit" and bankIDs() or bagIDs())
 	if not bag then
-		ClearCursor()
-		return false
+		pcall(ClearCursor)
+		return "noroom"
 	end
 	C_Container.SplitContainerItem(m.bag, m.slot, m.count)
 	C_Container.PickupContainerItem(bag, slot)
-	return true
+	return putBack() and "stuck" or "ok"
 end
 
 local function finish(text)
@@ -313,7 +338,27 @@ local function wait()
 end
 
 local function summaryOf(missing)
-	return Farmkit.Summary(run.done, missing, nameOf)
+	return Farmkit.Summary(run.done, missing, nameOf, run.didntFit)
+end
+
+-- Gives up banking one bag slot for the rest of the run.
+local function skipSlot(move)
+	run.skip[Farmkit.SlotKey(move)] = true
+	run.didntFit[#run.didntFit + 1] = move.id
+	run.last = nil
+	run.stalls = 0
+	ns.Debug("kit", "bank full, kept", move.id, move.bag, move.slot)
+end
+
+-- Why a move cannot be done this run, or nil: it would undo an earlier one.
+local function undoes(move)
+	if move.kind == "equip" and run.equipped[move.invSlot] then
+		return "keeps swapping"
+	elseif move.kind == "deposit" and run.took[move.id] then
+		return "keeps moving"
+	elseif move.kind == "take" and run.banked[move.id] then
+		return "keeps moving"
+	end
 end
 
 step = function()
@@ -326,11 +371,18 @@ step = function()
 	if inCombat() then
 		return finish("Not in combat. " .. summaryOf({}))
 	end
-	if ns.Call(GetCursorInfo) ~= nil then
-		return finish("Put down what is on your cursor first.")
+	-- Press refuses to start with a held item, so this is ours: put it back.
+	if holding() then
+		run.cleared = run.cleared + 1
+		if run.cleared > STALL_LIMIT then
+			return finish("Put down what is on your cursor first.")
+		end
+		pcall(ClearCursor)
+		return wait()
 	end
 	local kit = Farmkit.Get(ns.db, run.char)
 	local state = FarmkitBank.Snapshot()
+	state.skip = run.skip
 	local plan = Farmkit.Plan(kit, state)
 	local move = plan.moves[1]
 	if not move then
@@ -339,7 +391,14 @@ step = function()
 	if run.moves >= MAX_MOVES then
 		return finish("Stopped after " .. MAX_MOVES .. " moves. " .. summaryOf(plan.missing))
 	end
-	local counts = false
+	local stalled = Farmkit.Stalled(run.last, move)
+	-- A repeat of the last move is a stall (it did not land), not a loop.
+	local loop = not stalled and undoes(move)
+	if loop then
+		ns.Debug("kit", "loop", move.kind, move.id)
+		return finish("Stopped: the kit " .. loop .. " " .. nameOf(move.id)
+			.. ". Check it in Settings > Kit. " .. summaryOf(plan.missing))
+	end
 	local amount = move.count
 	if not amount then
 		amount = 1
@@ -351,26 +410,44 @@ step = function()
 			end
 		end
 	end
-	if Farmkit.Stalled(run.last, move) then
+	local counts = true
+	if stalled then
 		run.stalls = run.stalls + 1
+		counts = not run.counted
+		-- A deposit that will not go in: give up on that slot, keep going. One repeat
+		-- is enough when the bank has no empty slot at all.
+		if move.kind == "deposit" and (run.stalls >= STALL_LIMIT or not emptySlot(bankIDs())) then
+			skipSlot(move)
+			return step()
+		end
 		if run.stalls >= STALL_LIMIT then
-			return finish("No room for " .. nameOf(move.id) .. ". " .. summaryOf(plan.missing))
+			local why = move.kind == "equip" and "Could not equip " or "No room for "
+			return finish(why .. nameOf(move.id) .. ". " .. summaryOf(plan.missing))
 		end
 	else
 		run.stalls = 0
-		counts = true
 	end
 	run.last = { kind = move.kind, bag = move.bag, slot = move.slot, id = move.id }
 	run.moves = run.moves + 1
 	ns.Debug("kit", move.kind, move.id, move.count or 1)
-	local ok, started = pcall(doMove, move, state)
+	local ok, result = pcall(doMove, move, state)
 	if not ok then
 		pcall(ClearCursor)
-		ns.Debug("kit", "move failed", move.kind, move.id, tostring(started))
+		ns.Debug("kit", "move failed", move.kind, move.id, tostring(result))
 		return finish("Could not move " .. nameOf(move.id) .. ". " .. summaryOf(plan.missing))
 	end
-	if not started then
+	if result == "noroom" then
+		if move.kind == "deposit" then
+			skipSlot(move)
+			return step()
+		end
 		return finish("No room for " .. nameOf(move.id) .. ". " .. summaryOf(plan.missing))
+	end
+	if result == "stuck" then
+		-- Put back; the next plan offers the same move and counts it as a stall.
+		ns.Debug("kit", "put back", move.kind, move.id)
+		run.counted = false
+		return wait()
 	end
 	if counts then
 		if move.kind == "equip" then
@@ -380,6 +457,14 @@ step = function()
 		else
 			run.done.banked = run.done.banked + amount
 		end
+	end
+	run.counted = true
+	if move.kind == "equip" then
+		run.equipped[move.invSlot] = true
+	elseif move.kind == "take" then
+		run.took[move.id] = true
+	else
+		run.banked[move.id] = true
 	end
 	wait()
 end
@@ -441,6 +526,9 @@ function FarmkitBank.Press()
 	if #kit.items == 0 then
 		return ns.Print("Your farm kit is empty. Add to it in the settings.")
 	end
+	if holding() then
+		return ns.Print("Put down what is on your cursor first.")
+	end
 	if not bankOpen then
 		-- Away from the bank only what the bags lack is worth saying.
 		local state = FarmkitBank.Snapshot()
@@ -472,8 +560,15 @@ function FarmkitBank.Press()
 		done = { equipped = 0, taken = 0, banked = 0 },
 		moves = 0,
 		stalls = 0,
+		cleared = 0,
+		counted = false,
 		token = 0,
 		waiting = false,
+		skip = {}, -- ["bag:slot"]: bag slots the bank had no room for
+		didntFit = {}, -- their ids, for the summary
+		equipped = {}, -- [invSlot]: equipped this run
+		took = {}, -- [id]: taken from the bank this run
+		banked = {}, -- [id]: banked this run
 	}
 	step()
 end

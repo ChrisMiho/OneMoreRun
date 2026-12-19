@@ -1381,12 +1381,16 @@ function Contents.kit(pane)
 	y = ButtonRow(pane, y, "Add what I'm wearing", "Add", 50, function()
 		ns.Farmkit.AddWorn(KitData(), ns.FarmkitBank.Snapshot().worn)
 		Changed()
-	end, "Adds every worn item to the kit as something to wear.")
+	end, "Makes what you wear now the gear to wear: it replaces the kit's old wear list.")
 	y = ButtonRow(pane, y, "Add what's in my bags", "Add", 50, function()
 		ns.Farmkit.AddBags(KitData(), ns.FarmkitBank.Snapshot().bags, IsGear)
 		Changed()
 	end, "Adds each item you carry: weapons and armour once, everything else at the amount you carry now.")
 	y = AddBox(pane, y - 2, "Drop an item here, or type its name", function(id)
+		if ns.Farmkit.Has(KitData(), id) then
+			ns.Print("Already in the kit.")
+			return
+		end
 		ns.Farmkit.Add(KitData(), id, "stock", { count = 1 })
 		Changed()
 	end)
