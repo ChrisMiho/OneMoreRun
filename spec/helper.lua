@@ -24,5 +24,6 @@ function _G.LoadModel()
 	LoadAddonFile("src/Graph.lua", ns)
 	LoadAddonFile("src/Theme.lua", ns)
 	LoadAddonFile("src/View.lua", ns)
+	LoadAddonFile("src/Farmkit.lua", ns)
 	return ns
 end

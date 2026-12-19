@@ -22,6 +22,7 @@ src\View.lua
 src\Sound.lua
 src\Tracker.lua
 src\Junk.lua
+src\Farmkit.lua
 src\Anim.lua
 src\Chart.lua
 src\UI.lua
