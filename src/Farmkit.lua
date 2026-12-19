@@ -150,3 +150,175 @@ function Farmkit.Stalled(last, move)
 		and last.slot == move.slot
 		and last.id == move.id
 end
+
+-- Kit data and editing. Every edit clears `confirmed`, so the next press shows the
+-- preview again. A wear entry always carries the inventory slot it goes in.
+
+local TIMES = "\195\151" -- the multiplication sign, UTF-8
+
+function Farmkit.Get(db, char)
+	db.kits = db.kits or {}
+	local kit = db.kits[char]
+	if not kit then
+		kit = { items = {}, keep = { [7005] = true }, confirmed = false }
+		db.kits[char] = kit
+	end
+	return kit
+end
+
+-- `extra` is { slot = n?, count = n? }. Returns false (adding nothing) for a wear
+-- entry with no slot.
+function Farmkit.Add(kit, id, role, extra)
+	extra = extra or {}
+	if role == "wear" and not extra.slot then
+		return false
+	end
+	local entry
+	for _, e in ipairs(kit.items) do
+		if e.id == id and e.role == role and (role ~= "wear" or e.slot == extra.slot) then
+			entry = e
+			break
+		end
+	end
+	if not entry then
+		entry = { id = id, role = role }
+		kit.items[#kit.items + 1] = entry
+	end
+	if role == "wear" then
+		entry.slot = extra.slot
+		entry.count = nil
+	else
+		entry.count = extra.count or entry.count or 1
+	end
+	kit.confirmed = false
+	return true
+end
+
+function Farmkit.Remove(kit, index)
+	table.remove(kit.items, index)
+	kit.confirmed = false
+end
+
+-- Switching to "wear" needs a slot (given, or already on the entry); without one the
+-- role stays and this returns false.
+function Farmkit.SetRole(kit, index, role, slot)
+	local e = kit.items[index]
+	if not e then
+		return false
+	end
+	if role == "wear" then
+		slot = slot or e.slot
+		if not slot then
+			return false
+		end
+		e.slot = slot
+		e.count = nil
+	else
+		e.slot = nil
+		e.count = e.count or 1
+	end
+	e.role = role
+	kit.confirmed = false
+	return true
+end
+
+function Farmkit.SetCount(kit, index, n)
+	local e = kit.items[index]
+	if e then
+		e.count = math.max(1, math.floor(n))
+		kit.confirmed = false
+	end
+end
+
+function Farmkit.Keep(kit, id, on)
+	kit.keep = kit.keep or {}
+	kit.keep[id] = on and true or nil
+	kit.confirmed = false
+end
+
+-- worn[invSlot] = id, slots 1-19.
+function Farmkit.AddWorn(kit, worn)
+	for slot, id in pairs(worn) do
+		if type(slot) == "number" and slot >= 1 and slot <= 19 and id then
+			Farmkit.Add(kit, id, "wear", { slot = slot })
+		end
+	end
+end
+
+-- bags is a list of stacks { id, count, conjured? }. An id not yet in the kit becomes
+-- stock at the total carried, or carry x1 when isGear(id).
+function Farmkit.AddBags(kit, bags, isGear)
+	local present, totals, order = {}, {}, {}
+	for _, e in ipairs(kit.items) do
+		present[e.id] = true
+	end
+	for _, s in ipairs(bags) do
+		if not (present[s.id] or s.conjured or Farmkit.ALWAYS[s.id]) then
+			if not totals[s.id] then
+				order[#order + 1] = s.id
+				totals[s.id] = 0
+			end
+			totals[s.id] = totals[s.id] + (s.count or 1)
+		end
+	end
+	for _, id in ipairs(order) do
+		if isGear and isGear(id) then
+			Farmkit.Add(kit, id, "carry", { count = 1 })
+		else
+			Farmkit.Add(kit, id, "stock", { count = totals[id] })
+		end
+	end
+end
+
+function Farmkit.NeedsPreview(kit)
+	return not kit.confirmed
+end
+
+-- Preview lines for a plan. `state` is optional: it lets a whole-stack take show the
+-- stack's size (looked up by bag and slot); without it the size reads x1.
+function Farmkit.Describe(plan, nameOf, state)
+	local banked, equipped, taken, missing = {}, {}, {}, {}
+	local function stackCount(m)
+		for _, s in ipairs(state and state.bank or {}) do
+			if s.bag == m.bag and s.slot == m.slot then
+				return s.count
+			end
+		end
+		return 1
+	end
+	for _, m in ipairs(plan.moves) do
+		if m.kind == "deposit" then
+			banked[#banked + 1] = nameOf(m.id)
+		elseif m.kind == "equip" then
+			equipped[#equipped + 1] = nameOf(m.id)
+		elseif m.kind == "take" then
+			taken[#taken + 1] = nameOf(m.id) .. " " .. TIMES .. (m.count or stackCount(m))
+		end
+	end
+	for _, x in ipairs(plan.missing) do
+		missing[#missing + 1] = nameOf(x.id) .. " " .. TIMES .. x.short
+	end
+	local lines = {}
+	for _, row in ipairs({ { "Bank", banked }, { "Equip", equipped }, { "Take", taken }, { "Missing", missing } }) do
+		if #row[2] > 0 then
+			lines[#lines + 1] = row[1] .. ": " .. table.concat(row[2], ", ")
+		end
+	end
+	if #lines == 0 then
+		return { "Kit ready, nothing to move." }
+	end
+	return lines
+end
+
+-- done = { equipped, taken, banked }; missing as in a plan.
+function Farmkit.Summary(done, missing, nameOf)
+	local text = string.format("Kit ready: %d equipped, %d taken, %d banked.", done.equipped, done.taken, done.banked)
+	if missing and #missing > 0 then
+		local parts = {}
+		for _, x in ipairs(missing) do
+			parts[#parts + 1] = nameOf(x.id) .. " " .. TIMES .. x.short
+		end
+		text = text .. " Missing: " .. table.concat(parts, ", ") .. "."
+	end
+	return text
+end

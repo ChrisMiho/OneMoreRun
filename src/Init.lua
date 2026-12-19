@@ -28,7 +28,8 @@ ns.defaults = {
 	instances = {},    -- { at, char, name }: other dungeons entered (see src/Lockout.lua)
 	blocks = {},       -- { at, char }: times the game said the hourly cap was reached
 	lastInstance = {}, -- [character] = name of the last other dungeon entered
-	junk = {},         -- grey item ids looted in the instance (see src/Junk.lua)
+	kits = {},         -- [character] = the farm kit (src/Farmkit.lua)
+	junk = {},        -- grey item ids looted in the instance (see src/Junk.lua)
 	junkKeep = 10000,  -- never destroy a grey stack worth this much copper at auction
 	-- routes[dungeon key] is made from the dungeon's default when first asked for
 	-- (Data.Route); an emptied route is kept. learned[dungeon key] holds bosses
