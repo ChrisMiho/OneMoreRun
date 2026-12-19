@@ -149,6 +149,19 @@ describe("Farmkit", function()
 		assert.equals(1, #p.moves)
 	end)
 
+	it("never banks an always-kept item even when it is in the kit above its count", function()
+		local p = plan({ { id = 6948, role = "stock", count = 1 }, { id = 5350, role = "stock", count = 1 } }, {
+			bags = {
+				stack(0, 1, 6948, 1),
+				stack(0, 2, 6948, 1),
+				stack(0, 3, 5350, 20, { conjured = true }),
+				stack(0, 4, 777, 3),
+			},
+		}, { [777] = true })
+		assert.equals(0, #p.moves)
+		assert.equals(0, #p.missing)
+	end)
+
 	it("Stalled is true only for the same move", function()
 		local m = { kind = "take", bag = -1, slot = 2, id = 5 }
 		assert.is_true(Farmkit.Stalled({ kind = "take", bag = -1, slot = 2, id = 5, count = 3 }, m))

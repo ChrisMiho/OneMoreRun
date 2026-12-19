@@ -95,7 +95,7 @@ function Farmkit.Plan(kit, state)
 			for _, s in ipairs(bags) do
 				if s.id == e.id then
 					have = have + s.count
-					if not s.locked and not s.special then
+					if not (s.locked or s.special or s.conjured or Farmkit.ALWAYS[s.id] or keep[s.id]) then
 						mine[#mine + 1] = s
 					end
 				end
