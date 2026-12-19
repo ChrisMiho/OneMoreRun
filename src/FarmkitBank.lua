@@ -35,6 +35,17 @@ local _, ns = ...
 --                                       the addon table (WildAddon-1.1 NewAddon sets _G[name]);
 --                                       Bagnon/BagBrother are both tried. The frame may be built
 --                                       only after BANKFRAME_OPENED, so anchoring waits a tick.
+--   isBound (C_Container.GetContainerItemInfo)  Mastercraft Loot.lua:730,754; BagBrother core/classes/item.lua:166
+--   GetItemInfo class (12), bind type (14), stack size (8), vendor price (11)
+--                                       Mastercraft Loot.lua:437 (its 12 and 14), this addon's Tracker.lua RecordItem
+--   Quest log                           GetQuestLogTitle (isHeader 4th, isComplete 6th): Attune.lua:7181,
+--                                       BagBrother libs/C_Everywhere/C_Everywhere.lua:94;
+--                                       C_QuestLog.GetNumQuestLogEntries: Attune.lua:7192;
+--                                       GetNumQuestLeaderBoards, GetQuestLogLeaderBoard(i, questIndex) ->
+--                                       text, type, finished: ForeverDungeonJournal Systems/QuestText.lua:1085-1090
+--   Auction price                       src/Junk.lua AuctionOf via ns.Tracker.AuctionPrice
+--   A quest item stays only when its name is in the ready set (complete quests' "item" objectives, name
+--   before ": "); an uncached name is never ready, so it is banked.
 --   ITEM_CONJURED has no example in the installed addons; the plain English text is the fallback.
 
 local Farmkit = ns.Farmkit
@@ -165,7 +176,75 @@ local function isConjured(id, bag, slot)
 	return found
 end
 
-local function readSlot(bag, slot, special, withTooltip)
+-- Per-snapshot reading context: item facts by link, and the ready quest-item names,
+-- each built the first time it is needed.
+local function newContext(detail)
+	return { detail = detail, facts = {}, ready = nil }
+end
+
+-- Names of the items the player holds for quests that are ready to turn in.
+local function readyNames()
+	local names = {}
+	local count
+	if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
+		count = ns.Call(C_QuestLog.GetNumQuestLogEntries)
+	else
+		count = ns.Call(GetNumQuestLogEntries)
+	end
+	for i = 1, type(count) == "number" and count or 0 do
+		local header, complete
+		if GetQuestLogTitle then
+			local _, _, _, isHeader, _, isComplete = ns.Call(GetQuestLogTitle, i)
+			header, complete = isHeader, isComplete == 1
+		elseif C_QuestLog and C_QuestLog.GetInfo then
+			-- Attune.lua:7177 and DBM-WorldEvents Quests/EscortQuests.lua:45
+			local info = ns.Call(C_QuestLog.GetInfo, i)
+			if type(info) == "table" then
+				header = info.isHeader
+				complete = ns.Call(C_QuestLog.IsComplete, ns.Plain(info.questID)) and true or false
+			end
+		end
+		if not header and complete then
+			local boards = ns.Call(GetNumQuestLeaderBoards, i)
+			for j = 1, type(boards) == "number" and boards or 0 do
+				local text, kind = ns.Call(GetQuestLogLeaderBoard, j, i)
+				if kind == "item" and type(text) == "string" then
+					local name = text:match("^(.-): ")
+					if name then
+						names[name] = true
+					end
+				end
+			end
+		end
+	end
+	return names
+end
+
+-- name, class, bind type, stack size and vendor price of an item; all nil when the
+-- client has not cached it.
+local function factsOf(ctx, link, id)
+	local key = link or id
+	local f = ctx.facts[key]
+	if f then
+		return f
+	end
+	local ok, name, _, _, _, _, _, _, stackMax, _, _, vendor, class, _, bindType = pcall(GetItem, key)
+	f = {}
+	if ok then
+		name = ns.Plain(name)
+		if type(name) == "string" and name ~= "" then
+			f.name = name
+			f.class = ns.Plain(class)
+			f.bindType = ns.Plain(bindType)
+			f.stackMax = ns.Plain(stackMax)
+			f.vendor = ns.Plain(vendor) or 0
+		end
+	end
+	ctx.facts[key] = f
+	return f
+end
+
+local function readSlot(bag, slot, special, withTooltip, ctx)
 	local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
 	if not ok or type(info) ~= "table" then
 		return nil
@@ -174,7 +253,12 @@ local function readSlot(bag, slot, special, withTooltip)
 	if not id then
 		return nil
 	end
-	return {
+	local link = ns.Plain(info.hyperlink)
+	if type(link) ~= "string" then
+		link = nil
+	end
+	local f = factsOf(ctx, link, id)
+	local s = {
 		bag = bag,
 		slot = slot,
 		id = id,
@@ -182,15 +266,29 @@ local function readSlot(bag, slot, special, withTooltip)
 		locked = ns.Plain(info.isLocked) and true or false,
 		conjured = withTooltip and isConjured(id, bag, slot) or false,
 		special = special,
+		stackMax = f.stackMax,
 	}
+	if ctx.detail then
+		s.bound = ns.Plain(info.isBound) and true or false
+		s.class = f.class
+		s.bindType = f.bindType
+		if f.class == 12 or f.bindType == 4 then
+			ctx.ready = ctx.ready or readyNames()
+			s.questReady = ctx.ready[f.name] == true
+		end
+		-- The better of vendor and auction (after the cut) for one item.
+		local ah = link and ns.Tracker and ns.Tracker.AuctionPrice(link, f.bindType) or nil
+		s.value = ns.Run.Worth({ value = f.vendor or 0, ah = ah, bind = f.bindType })
+	end
+	return s
 end
 
-local function readBags()
+local function readBags(ctx)
 	local list = {}
 	local function scan(bag, special, withTooltip)
 		local count = ns.Call(C_Container.GetContainerNumSlots, bag) or 0
 		for slot = 1, count do
-			local s = readSlot(bag, slot, special, withTooltip)
+			local s = readSlot(bag, slot, special, withTooltip, ctx)
 			if s then
 				list[#list + 1] = s
 			end
@@ -203,19 +301,26 @@ local function readBags()
 	return list
 end
 
-local function readBank()
-	local list = {}
+-- The bank's stacks, and how many slots of its ordinary containers are empty.
+local function readBank(ctx)
+	local list, free = {}, 0
+	local plain = { detail = false, facts = ctx.facts } -- the bank needs only the stack size
 	for _, bag in ipairs(bankIDs()) do
 		local special = bagType(bag) ~= 0
 		local count = ns.Call(C_Container.GetContainerNumSlots, bag) or 0
 		for slot = 1, count do
-			local s = readSlot(bag, slot, special, false)
+			local s = readSlot(bag, slot, special, false, plain)
 			if s then
 				list[#list + 1] = s
+			elseif not special then
+				local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+				if ok and info == nil then
+					free = free + 1
+				end
 			end
 		end
 	end
-	return list
+	return list, free
 end
 
 local function readWorn()
@@ -229,13 +334,17 @@ local function readWorn()
 	return worn
 end
 
--- What Farmkit.Plan reads: { bags, bank, worn }. The bank is empty while it is closed.
+-- What Farmkit.Plan reads: { bags, bank, worn, bankFree }. The bank is empty and
+-- bankFree nil (no limit) while it is closed. Bag slots carry bound, class, bindType,
+-- questReady and value only while the bank is open (the plan needs them only then),
+-- which keeps the hover tooltip and the settings tab cheap.
 function FarmkitBank.Snapshot()
-	return {
-		bags = readBags(),
-		bank = bankOpen and readBank() or {},
-		worn = readWorn(),
-	}
+	local ctx = newContext(bankOpen)
+	local state = { bags = readBags(ctx), bank = {}, worn = readWorn() }
+	if bankOpen then
+		state.bank, state.bankFree = readBank(ctx)
+	end
+	return state
 end
 
 -- The first empty slot of an ordinary container in `ids`: bag, slot, or nil.
@@ -337,8 +446,22 @@ local function wait()
 	end)
 end
 
+-- Each id once: the slots this run gave up on, then what the last plan held back.
+local function didntFitIds()
+	local ids, seen = {}, {}
+	for _, list in ipairs({ run.didntFit, run.planFit }) do
+		for _, id in ipairs(list) do
+			if not seen[id] then
+				seen[id] = true
+				ids[#ids + 1] = id
+			end
+		end
+	end
+	return ids
+end
+
 local function summaryOf(missing)
-	return Farmkit.Summary(run.done, missing, nameOf, run.didntFit)
+	return Farmkit.Summary(run.done, missing, nameOf, didntFitIds())
 end
 
 -- Gives up banking one bag slot for the rest of the run.
@@ -383,7 +506,12 @@ step = function()
 	local kit = Farmkit.Get(ns.db, run.char)
 	local state = FarmkitBank.Snapshot()
 	state.skip = run.skip
+	state.swapped = run.swapped
 	local plan = Farmkit.Plan(kit, state)
+	run.planFit = {}
+	for _, x in ipairs(plan.didntFit or {}) do
+		run.planFit[#run.planFit + 1] = x.id
+	end
 	local move = plan.moves[1]
 	if not move then
 		return finish(summaryOf(plan.missing))
@@ -461,6 +589,10 @@ step = function()
 	run.counted = true
 	if move.kind == "equip" then
 		run.equipped[move.invSlot] = true
+		local off = state.worn[move.invSlot]
+		if off and off ~= move.id then
+			run.swapped[off] = true
+		end
 	elseif move.kind == "take" then
 		run.took[move.id] = true
 	else
@@ -566,6 +698,8 @@ function FarmkitBank.Press()
 		waiting = false,
 		skip = {}, -- ["bag:slot"]: bag slots the bank had no room for
 		didntFit = {}, -- their ids, for the summary
+		planFit = {}, -- ids the last plan held back (the bank is short), for the summary
+		swapped = {}, -- [id]: worn gear this run took off
 		equipped = {}, -- [invSlot]: equipped this run
 		took = {}, -- [id]: taken from the bank this run
 		banked = {}, -- [id]: banked this run
