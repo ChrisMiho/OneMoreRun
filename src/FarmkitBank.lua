@@ -22,6 +22,12 @@ local _, ns = ...
 --                                       (C_Bank.FetchPurchasedBankTabIDs) and -1 is the keyring;
 --                                       elsewhere -1 plus the bank bags
 --   Enum.BagIndex.Keyring               ForeverCharacterDataExporter Inventory.lua
+--   Bagnon's bank frame: BagBrother core/api/frames.lua keeps a Registry; Frames:Get("bank")
+--                                       returns the entry, which becomes the live frame (a table
+--                                       with [0], so IsShown works) once created. The global is
+--                                       the addon table (WildAddon-1.1 NewAddon sets _G[name]);
+--                                       Bagnon/BagBrother are both tried. The frame may be built
+--                                       only after BANKFRAME_OPENED, so anchoring waits a tick.
 --   ITEM_CONJURED has no example in the installed addons; the plain English text is the fallback.
 
 local Farmkit = ns.Farmkit
@@ -471,3 +477,113 @@ function FarmkitBank.Press()
 	}
 	step()
 end
+
+-- The button -----------------------------------------------------------------
+-- One "Refill kit" button, built on the first bank open (ns.UI loads after this
+-- file). It sits on top of Bagnon's bank frame, else Blizzard's, else the panel.
+
+local button = nil
+
+local function bagnonBank()
+	for _, name in ipairs({ "Bagnon", "BagBrother" }) do
+		local addon = _G[name]
+		local frames = type(addon) == "table" and addon.Frames
+		if type(frames) == "table" and frames.Get then
+			local ok, frame = pcall(frames.Get, frames, "bank")
+			if ok and type(frame) == "table" and frame[0] and type(frame.IsShown) == "function" then
+				local shown = ns.Call(frame.IsShown, frame)
+				if shown then
+					return frame
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function anchorTarget()
+	local bagnon = bagnonBank()
+	if bagnon then
+		return bagnon
+	end
+	if BankFrame and ns.Call(BankFrame.IsShown, BankFrame) then
+		return BankFrame
+	end
+	return _G["MaraFarmerHUD"] or UIParent
+end
+
+local function place()
+	if not (button and bankOpen) then
+		return
+	end
+	local target = anchorTarget()
+	button:ClearAllPoints()
+	if target == UIParent then
+		button:SetPoint("TOP", UIParent, "TOP", 0, -80)
+	else
+		button:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, 4)
+	end
+	button:SetFrameStrata("HIGH")
+end
+
+local function paint()
+	local Theme = ns.Theme
+	if not (button and Theme) then
+		return
+	end
+	local theme = Theme.Get(Theme.Key(ns.db, ns.Call(UnitFactionGroup, "player")))
+	ns.UI.Kit.PaintButton(button, theme)
+end
+
+local function showTip(self)
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:SetText("Refill kit", 1, 1, 1)
+	local kit = Farmkit.Get(ns.db, character())
+	if #kit.items == 0 then
+		GameTooltip:AddLine("Your farm kit is empty. Add to it in the settings.", 0.8, 0.8, 0.8, true)
+	else
+		local state = FarmkitBank.Snapshot()
+		for _, line in ipairs(Farmkit.Describe(Farmkit.Plan(kit, state), nameOf, state)) do
+			GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true)
+		end
+	end
+	GameTooltip:Show()
+end
+
+local function build()
+	if button then
+		return button
+	end
+	if not (ns.UI and ns.UI.Kit) then
+		return nil
+	end
+	button = ns.UI.Kit.FlatButton(UIParent, "Refill kit", 80, function()
+		FarmkitBank.Press()
+	end)
+	button:SetScript("OnEnter", function(self)
+		ns.Protect(showTip, self)
+	end)
+	button:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	button:Hide()
+	return button
+end
+
+FarmkitBank.OnChange(function(open)
+	if not open then
+		if button then
+			button:Hide()
+		end
+		return
+	end
+	if not build() then
+		return
+	end
+	paint()
+	button:Show()
+	place()
+	-- Bagnon builds its bank frame after the event, so look again a moment later.
+	C_Timer.After(0, place)
+	C_Timer.After(0.3, place)
+end)
