@@ -5,7 +5,8 @@ any 5-man dungeon (it began as Maraudon only): run times, boss splits, gold per 
 loot by source (bosses, mobs, pickpocket, boxes, gathering), and the extra mobs dragged
 along. The design for the move to any dungeon is
 `docs/superpowers/specs/2026-12-18-any-dungeon-design.md`.
-Saved account-wide in `OneMoreRunDB`. The comment block at the top of each `src/` file
+The vision (README `## Vision`): any dungeon, every farming style, and results players
+can share and compare; weigh features against it. Saved account-wide in `OneMoreRunDB`. The comment block at the top of each `src/` file
 holds the "why" for that module.
 
 This file follows https://code.claude.com/docs/en/best-practices: it lists only what
