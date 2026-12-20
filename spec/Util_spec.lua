@@ -101,4 +101,50 @@ describe("Util", function()
 		assert.equal(9999900, ns.ParseAmount("999", "99999"))
 		assert.equal(9999900, ns.ParseAmount("99999999999999999999", ""))
 	end)
+
+	describe("item lookups", function()
+		local saved
+
+		before_each(function()
+			saved = { C_Item = _G.C_Item, GetItemInfo = _G.GetItemInfo, GetItemIcon = _G.GetItemIcon }
+			_G.C_Item, _G.GetItemInfo, _G.GetItemIcon = nil, nil, nil
+		end)
+
+		after_each(function()
+			_G.C_Item, _G.GetItemInfo, _G.GetItemIcon = saved.C_Item, saved.GetItemInfo, saved.GetItemIcon
+		end)
+
+		-- Forever has C_Item.GetItemIconByID but no global GetItemIcon: calling the
+		-- global threw "attempt to call a nil value" in the Kit tab.
+		it("uses C_Item when the old globals are gone", function()
+			_G.C_Item = {
+				GetItemIconByID = function(id)
+					return "icon" .. id
+				end,
+				GetItemInfo = function(id)
+					return "Name" .. id, "link", 1, 60, 0, "Armor", "Cloth", 1, "INVTYPE_HEAD", 1, 5, 4, 1, 0, 1
+				end,
+			}
+			assert.equal("icon7", ns.ItemIcon(7))
+			assert.equal("Name7", (ns.ItemInfo(7)))
+			assert.equal("INVTYPE_HEAD", select(9, ns.ItemInfo(7)))
+			assert.equal(4, select(12, ns.ItemInfo(7)))
+		end)
+
+		it("falls back to the old globals", function()
+			_G.GetItemIcon = function()
+				return "old"
+			end
+			_G.GetItemInfo = function()
+				return "Old"
+			end
+			assert.equal("old", ns.ItemIcon(7))
+			assert.equal("Old", (ns.ItemInfo(7)))
+		end)
+
+		it("returns nothing rather than throwing when neither exists", function()
+			assert.is_nil(ns.ItemIcon(7))
+			assert.is_nil((ns.ItemInfo(7)))
+		end)
+	end)
 end)

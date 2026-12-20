@@ -1114,7 +1114,7 @@ local function KitData()
 end
 
 local function ItemName(id)
-	return (GetItemInfo(id)) or ("Item " .. tostring(id))
+	return (ns.ItemInfo(id)) or ("Item " .. tostring(id))
 end
 
 -- An item id from a typed name, a pasted link or an id; nil when the game does not know it.
@@ -1123,13 +1123,13 @@ local function ResolveItem(text)
 	if id then
 		return tonumber(id)
 	end
-	local _, link = GetItemInfo(text)
+	local _, link = ns.ItemInfo(text)
 	return link and tonumber(link:match("item:(%d+)")) or nil
 end
 
 -- True for a weapon or armour (item class 2 or 4): carried once rather than stocked.
 local function IsGear(id)
-	local class = select(12, GetItemInfo(id))
+	local class = select(12, ns.ItemInfo(id))
 	return class == 2 or class == 4
 end
 
@@ -1334,7 +1334,7 @@ local function NewKitRow(list)
 		end
 		local slot
 		if role == "wear" then
-			slot = ns.Farmkit.SLOT_OF[select(9, GetItemInfo(e.id)) or ""]
+			slot = ns.Farmkit.SLOT_OF[select(9, ns.ItemInfo(e.id)) or ""]
 			if not slot then
 				ns.Print("That item can't be worn.")
 				return
@@ -1371,7 +1371,7 @@ end
 
 local function FillItemRow(row, id, t)
 	row.id = id
-	row.icon:SetTexture(GetItemIcon(id))
+	row.icon:SetTexture(ns.Call(ns.ItemIcon, id) or "Interface\\Icons\\INV_Misc_QuestionMark")
 	row.text:SetText(ItemName(id))
 	Ink(row.text, t.text)
 	Ink(row.remove.text, t.muted)

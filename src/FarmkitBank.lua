@@ -61,7 +61,7 @@ local MAX_MOVES = 200
 local STALL_LIMIT = 3
 local WAIT = 0.5
 
-local GetItem = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local GetItem = ns.ItemInfo
 
 local bankOpen = false
 local listeners = {}

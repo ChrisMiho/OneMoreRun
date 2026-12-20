@@ -1166,8 +1166,7 @@ function UI.Drop(item, worth)
 	toast.sub:SetText((Stats.LABELS[key] or key) .. " - " .. Money(worth * count)
 		.. ((worth > (item.value or 0)) and " est" or ""))
 	Ink(toast.sub, theme.muted)
-	local getIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
-	local icon = item.id and ns.Call(getIcon, item.id)
+	local icon = item.id and ns.Call(ns.ItemIcon, item.id)
 	toast.icon:SetTexture((type(icon) == "number" or type(icon) == "string") and icon or UNKNOWN_ICON)
 
 	if toast.out and toast.out:IsPlaying() then

@@ -234,7 +234,7 @@ end
 -- Loot
 --------------------------------------------------------------------------
 
-local GetItem = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local GetItem = ns.ItemInfo
 
 -- What Auctionator last saw one of this item sell for, in copper, or nil:
 -- nothing for an item that binds when picked up or belongs to a quest, when

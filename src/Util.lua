@@ -40,6 +40,24 @@ function ns.Now()
 	return time()
 end
 
+-- Item lookups. Forever moved these under C_Item and dropped some of the old globals
+-- (GetItemIcon is gone: calling it threw in the Kit tab), so every file asks here.
+-- Resolved at each call, and all of GetItemInfo's values are returned (ns.Call keeps
+-- only four). Nothing comes back when the client has neither.
+function ns.ItemInfo(item)
+	local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	if get then
+		return get(item)
+	end
+end
+
+function ns.ItemIcon(id)
+	local get = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+	if get then
+		return get(id)
+	end
+end
+
 function ns.Version()
 	local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 	local version = ns.Call(getMeta, addonName, "Version")

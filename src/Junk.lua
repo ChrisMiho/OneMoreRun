@@ -18,7 +18,7 @@ local Run = ns.Run
 local Junk = {}
 ns.Junk = Junk
 
-local GetItem = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local GetItem = ns.ItemInfo
 
 -- Remembers that a grey item was looted in the instance.
 function Junk.Note(itemID)
