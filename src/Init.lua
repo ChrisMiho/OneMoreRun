@@ -16,7 +16,7 @@ ns.defaults = {
 	hud = {
 		shown = true, auto = true, rx = 620, ry = 260,
 		scale = 1, reduceMotion = false, locked = false, clickThrough = false,
-		toasts = true, ribbons = true, flash = true, tab = "overview", settingsTab = "look",
+		toasts = true, ribbons = true, flash = true, ledgerAll = true, tab = "overview", settingsTab = "look",
 		graph = true, graphAll = false, -- the panel graph: unfolded, and the last 12 runs
 		trash = false, -- the panel's trash can (destroy next grey); off until turned on in settings
 		cardTime = 10, cardRow = 10000, -- boss card: seconds shown; copper a white/grey stack needs for its own row

@@ -1159,6 +1159,11 @@ function Contents.look(pane)
 	end, function(on)
 		db.hud.flash = on
 	end)
+	y = SwitchRow(pane, y, "Farm log: all time", "between sessions the panel shows today, this week and all time", function()
+		return db.hud.ledgerAll ~= false
+	end, function(on)
+		db.hud.ledgerAll = on
+	end)
 	y = SliderRow(pane, y, "Card stays for", 4, 30, 1, function()
 		return math.min(30, math.max(4, tonumber(db.hud.cardTime) or 10))
 	end, function(value)
