@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- A session's first run shows "Run · waiting for first loot" as an in-progress bar across the whole line, "Run" included, until the first loot.
 - Gold per hour against all time is right again: a session ended long after its last run (the flag pressed the next day) no longer counts the idle hours, which had made all time look slow and every session +200%. Sessions saved that way are corrected too.
 - The coin sound is gone: a boss drop plays the cha-ching when it is worth your cha-ching amount, the choir when it is an epic, and nothing otherwise. A freed hourly slot flashes the pips without a sound.
 - In a group, boss loot you win on a roll now plays its drop sound and counts as the boss's, however long the roll takes.

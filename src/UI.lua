@@ -26,8 +26,8 @@ local _, ns = ...
 -- and the stack closes up. Both obey the "Drop cards" switch (db.hud.toasts).
 -- A session's first run opens with a kickoff (View.Kickoff) until it lands: a "SESSION n ·
 -- DUNGEON" ribbon on walking in (once a session: db.session.kicked), last session's rate,
--- muted, in place of the rate and its percentage, and "waiting for first loot" with a
--- slow shimmer in place of the run's gold until the first loot. While the run is the
+-- muted, in place of the rate and its percentage, and "Run · waiting for first loot" as an
+-- in-progress bar across the whole run line until the first loot. While the run is the
 -- session's only one the strip shows last session's graph as a ghost under the live tip
 -- (src/Chart.lua), which fades once the session has two points; no ghost and no strip
 -- on a first session ever.
@@ -78,7 +78,7 @@ local CARD_GAP, CARD_HEAD, CARD_ROW, CARD_LINE = 6, 22, 16, 2 -- boss card: gap,
 local ROW_SLIDE, ROW_STAGGER, ROW_DX = 0.3, 0.38, 10 -- a row slides in from ROW_DX px right
 local RIBBON, RIBBON_IN = 30, 0.25                 -- a ribbon: height, and seconds it takes to open
 local KICKOFF_HOLD = 3.2                              -- seconds the session's kickoff ribbon holds
-local WAIT_WIDTH, SHIMMER, SHIMMER_REST = 130, 1.6, 0.8 -- "waiting for first loot": px, sweep and pause s
+local WAIT_BAND, WAIT_PERIOD = 80, 1.8 -- the waiting bar's gliding band: px wide, seconds a pass
 local CARD_FADE = 0.4                                 -- seconds a card takes to fade out
 local FULL_REFRESH = 15            -- seconds between rebuilds while nothing happens
 local COALESCE = 0.25              -- seconds a burst of tracker changes is gathered into one rebuild
@@ -650,50 +650,85 @@ local function BuildRate(body)
 	w.ledgerHit = hit
 end
 
--- "waiting for first loot" in the run's gold place, a light sweeping across it on a
--- loop (an animation group: nothing runs while it is hidden).
+-- "Run · waiting for first loot" as an in-progress bar over the whole run line (the
+-- "Run" label included: a shine clipped to the words after it never lit "Run"): a
+-- faint track in the theme's colour, a line along its bottom, and a brighter band
+-- gliding across on a loop under the words. Its width follows the split, so the band
+-- is placed each frame by OnUpdate, which runs only while the bar shows. With reduce
+-- motion, the track alone.
 local function BuildWaiting(run)
 	local box = CreateFrame("Frame", nil, run)
-	box:SetSize(WAIT_WIDTH, 16)
-	box:SetPoint("LEFT", w.runLabel, "RIGHT", 4, 0)
+	box:SetHeight(16)
 	pcall(box.SetClipsChildren, box, true)
+	box.track = Solid(box, "BACKGROUND")
+	box.track:SetAllPoints()
+	box.rule = Solid(box, "BORDER")
+	box.rule:SetPoint("BOTTOMLEFT")
+	box.rule:SetPoint("BOTTOMRIGHT")
+	box.rule:SetHeight(1)
+	box.left, box.right = box:CreateTexture(nil, "ARTWORK"), box:CreateTexture(nil, "ARTWORK")
+	for _, tex in ipairs({ box.left, box.right }) do
+		tex:SetSize(WAIT_BAND / 2, 16)
+	end
 	box.text = Text(box, 11)
-	box.text:SetPoint("LEFT", box, "LEFT", 0, 0)
-	box.text:SetText("waiting for first loot")
-	box.shine = Shine(box, 40, 16, 0.35)
-	box.shine:SetPoint("RIGHT", box, "LEFT")
-	local ok, ag = pcall(function()
-		local g = box.shine:CreateAnimationGroup()
-		local move = g:CreateAnimation("Translation")
-		move:SetOffset(WAIT_WIDTH + 40, 0)
-		move:SetDuration(SHIMMER)
-		move:SetSmoothing("IN_OUT")
-		move:SetOrder(1)
-		local rest = g:CreateAnimation("Translation")
-		rest:SetOffset(0, 0)
-		rest:SetDuration(SHIMMER_REST)
-		rest:SetOrder(2)
-		g:SetLooping("REPEAT")
-		return g
-	end)
-	box.anim = ok and ag or nil
+	box.text:SetPoint("LEFT", box, "LEFT", 4, 0)
+	box.t = 0
 	box:Hide()
 	w.waiting = box
 end
 
--- Shows or hides the waiting line; its shimmer only with motion allowed.
+-- Puts the waiting bar's band with its left edge `x` px into the bar.
+local function PlaceBand(box, x)
+	box.left:SetPoint("TOPLEFT", box, "TOPLEFT", x, 0)
+	box.right:SetPoint("TOPLEFT", box, "TOPLEFT", x + WAIT_BAND / 2, 0)
+end
+
+local function GlideBand(box, elapsed)
+	box.t = (box.t + elapsed) % WAIT_PERIOD
+	local p = box.t / WAIT_PERIOD
+	p = 0.5 - 0.5 * math.cos(math.pi * p) -- eased in and out
+	PlaceBand(box, p * (box:GetWidth() + WAIT_BAND) - WAIT_BAND)
+end
+
+-- The waiting bar's colours, from the theme.
+local function PaintWaiting()
+	local box, c = w.waiting, theme.accent
+	Fill(box.track, c, 0.08)
+	Fill(box.rule, c, 0.4)
+	Anim.Gradient(box.left, "HORIZONTAL", { c[1], c[2], c[3], 0 }, { c[1], c[2], c[3], 0.32 })
+	Anim.Gradient(box.right, "HORIZONTAL", { c[1], c[2], c[3], 0.32 }, { c[1], c[2], c[3], 0 })
+	box.text:SetText(Code(theme.muted) .. "Run|r" .. Code(theme.muted) .. " \194\183 |r"
+		.. Code(theme.text) .. "waiting for first loot|r")
+end
+
+-- Shows or hides the waiting bar, in place of the "Run" label and the run's gold,
+-- from the line's left to the split (or the line's end with no split). Call after
+-- the split is drawn.
 local function ShowWaiting(on)
 	local box = w.waiting
 	box:SetShown(on)
-	local shimmer = on and not Anim.Reduced() and box.anim ~= nil
-	if shimmer and not box.anim:IsPlaying() then
-		box.shine:Show()
-		box.anim:Play()
-	elseif not shimmer then
-		if box.anim and box.anim:IsPlaying() then
-			box.anim:Stop()
-		end
-		box.shine:Hide()
+	w.runLabel:SetShown(not on)
+	if not on then
+		box:SetScript("OnUpdate", nil)
+		return
+	end
+	box:ClearAllPoints()
+	box:SetPoint("LEFT", w.run, "LEFT", PAD - 4, 0)
+	local split = w.split:GetText()
+	if split and split ~= "" then
+		box:SetPoint("RIGHT", w.split, "LEFT", -8, 0)
+	else
+		box:SetPoint("RIGHT", w.run, "RIGHT", -(PAD - 4), 0)
+	end
+	local moving = not Anim.Reduced()
+	box.left:SetShown(moving)
+	box.right:SetShown(moving)
+	if moving and not box:GetScript("OnUpdate") then
+		box.t = 0
+		PlaceBand(box, -WAIT_BAND)
+		box:SetScript("OnUpdate", GlideBand)
+	elseif not moving then
+		box:SetScript("OnUpdate", nil)
 	end
 end
 
@@ -1075,7 +1110,7 @@ local function Paint()
 	Ink(w.runGold, theme.text)
 	Ink(w.est, theme.muted)
 	Ink(w.kick, theme.muted)
-	Ink(w.waiting.text, theme.muted)
+	PaintWaiting()
 	Ink(w.split, theme.text)
 	Fill(w.graphRule, theme.accent, 0.2)
 	Fill(w.fold.rule, theme.accent, 0.2)
@@ -1411,10 +1446,10 @@ local function Draw(p, now)
 	CountUp(w.runGold, "run", p.runValue)
 	-- The kickoff's first run reads "waiting for first loot" until its first loot.
 	local waiting = k ~= nil and not (graph and graph.live and graph.live.started)
-	ShowWaiting(waiting)
 	w.runGold:SetShown(not waiting)
 	w.est:SetShown(p.est and not waiting)
 	DrawSplit(p)
+	ShowWaiting(waiting)
 	DrawBar(p.bar or {})
 	w.body:SetHeight(BODY_FULL)
 	frame:SetHeight(HEADER + 3 + BODY_FULL + DrawGraph())
