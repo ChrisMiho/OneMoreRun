@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a MaraFarmer alpha, beta or release. Works out the version number, checks the stage's conditions, writes the changelog, commits, tags v<version> and pushes so the release workflow builds and publishes the zip.
+description: Cut a OneMoreRun alpha, beta or release. Works out the version number, checks the stage's conditions, writes the changelog, commits, tags v<version> and pushes so the release workflow builds and publishes the zip.
 disable-model-invocation: true
 ---
 
@@ -54,7 +54,7 @@ Stop and ask when one is not met.
   a feature, say so and ask.
 - **release**: on `main`, clean, up to date with `origin/main`. There must be a beta tag
   for this version, and the shipped files must not have changed since the last one:
-  `git diff <last beta tag> -- src MaraFarmer.toc .pkgmeta` prints nothing. If it
+  `git diff <last beta tag> -- src OneMoreRun.toc .pkgmeta` prints nothing. If it
   prints something, the code was never in a beta: propose another beta instead.
 
 ## Steps
@@ -72,7 +72,7 @@ Stop and ask when one is not met.
 5. Wait for the run: `gh run list --workflow release.yml --limit 1`, then
    `gh run watch <id> --exit-status`.
 6. Check the names: `gh release view v<version> --json name,assets` must show the title
-   `MaraFarmer v<version>` and a zip named `MaraFarmer-v<version>.zip`. Once CurseForge
+   `OneMoreRun v<version>` and a zip named `OneMoreRun-v<version>.zip`. Once CurseForge
    is set up, check the file there carries the same name. A bare version anywhere is a
    failed release: fix the workflow before the next one.
 7. Save the published zip: `gh release download v<version> -p '*.zip' -D releases --clobber`

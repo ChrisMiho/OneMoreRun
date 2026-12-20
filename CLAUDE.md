@@ -1,11 +1,11 @@
-# MaraFarmer
+# OneMoreRun
 
 World of Warcraft: Forever addon (Lua 5.1, Interface 16001) that tracks a gold farm in
 any 5-man dungeon (it began as Maraudon only): run times, boss splits, gold per hour,
 loot by source (bosses, mobs, pickpocket, boxes, gathering), and the extra mobs dragged
 along. The design for the move to any dungeon is
 `docs/superpowers/specs/2026-12-18-any-dungeon-design.md`.
-Saved account-wide in `MaraFarmerDB`. The comment block at the top of each `src/` file
+Saved account-wide in `OneMoreRunDB`. The comment block at the top of each `src/` file
 holds the "why" for that module.
 
 This file follows https://code.claude.com/docs/en/best-practices: it lists only what
@@ -31,7 +31,7 @@ runs both. When reporting work as done, show the command you ran and its result.
 Agents cannot run the game. Lint and tests cover `src/Run.lua`, `src/Stats.lua`,
 `src/Data.lua`, `src/Source.lua` and the parsing in `src/Util.lua`; everything in `src/Tracker.lua` and `src/UI.lua` is only proven
 by a real run. After installing, tell the user what to do in game and what they should
-see (`/mf debug` prints each tracked event), and say plainly when a change is installed
+see (`/omr debug` prints each tracked event), and say plainly when a change is installed
 but not yet played.
 
 ## Conventions
@@ -41,8 +41,8 @@ but not yet played.
 - Run and stats logic takes `db` and `now` as arguments and makes no game calls, so it
   stays testable. Game calls live in `src/Tracker.lua`, `src/UI.lua` and `src/Init.lua`.
 - Declare every WoW API used in `.luacheckrc` `read_globals`, every global created in
-  `globals`. New `src/` files go in `MaraFarmer.toc` above `src\Init.lua`.
-- A change to the shape of `MaraFarmerDB` must still load runs an older version saved
+  `globals`. New `src/` files go in `OneMoreRun.toc` above `src\Init.lua`.
+- A change to the shape of `OneMoreRunDB` must still load runs an older version saved
   (`src/Run.lua` describes the shape).
 - Player messages go through `ns.Print`; tracking notes through `ns.Debug`.
 - Tabs for Lua indentation (`.editorconfig`).
@@ -77,11 +77,13 @@ but not yet played.
   the only loot credited while outside.
 - A run's time is entry to the last route boss (`Run.Time`). Do not fold herbing,
   looting or the trip out into it; that time belongs to the session clock.
-- The addon is to be renamed (the user is choosing the name). The display name lives
-  only in `ns.TITLE`; media paths use the folder name (`ns.name`). The saved variable,
-  slash command, frame names, `.toc`, packaging and repo still say MaraFarmer.
-- Every `ns.Debug` note is kept in `MaraFarmerDB.log` whether or not `/mf debug` is on.
-  After the user reloads, read it from the SavedVariables file (`MaraFarmer.lua` under
+- The addon was MaraFarmer until v0.2 (repo, folder, `MaraFarmerDB`, `/mf`). The game
+  names the saved file after the addon folder, so old data does not load by itself:
+  `scripts/install.ps1` copies each account's `MaraFarmer.lua` to `OneMoreRun.lua` once
+  and removes the old addon folder, and refuses while the game is open. The display
+  name lives only in `ns.TITLE`; media paths use the folder name (`ns.name`).
+- Every `ns.Debug` note is kept in `OneMoreRunDB.log` whether or not `/omr debug` is on.
+  After the user reloads, read it from the SavedVariables file (`OneMoreRun.lua` under
   the game's `WTF/Account/<account>/SavedVariables`) before asking what they saw.
 - The user runs Leatrix Plus fast loot, which empties the loot window on `LOOT_READY`.
   Anything that reads the loot window must listen to `LOOT_READY` and `LOOT_OPENED`.
@@ -120,7 +122,7 @@ but not yet played.
 - Do not tag or push tags unless asked. Steps and conditions are in the `/release`
   skill. Nothing is called a beta or a release that the user has not played.
 - Every published file is named with the addon and the version, e.g.
-  `MaraFarmer-v0.1.0`, on GitHub and as the CurseForge display name, never the bare
+  `OneMoreRun-v0.1.0`, on GitHub and as the CurseForge display name, never the bare
   version. That is the packager's `-n "<zip name>:<CurseForge name>"` argument in
   `.github/workflows/release.yml`; keep both halves when editing it.
 - CurseForge is not set up yet; the header of `release.yml` lists what turning it on

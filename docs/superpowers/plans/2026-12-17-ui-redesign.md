@@ -29,7 +29,7 @@ plan does not repeat its tables (palettes, animation timings, tab contents).
   except frame names.
 - Tabs for indentation. Lines are at most 120 characters (`.luacheckrc`).
 - Add each WoW API to `.luacheckrc` `read_globals` when it is first used. New files
-  go in `MaraFarmer.toc` above `src\Init.lua`, in this order:
+  go in `OneMoreRun.toc` above `src\Init.lua`, in this order:
   - `src\Util.lua`
   - `src\Data.lua`
   - `src\Run.lua`
@@ -380,7 +380,7 @@ end)
 
 **Files:**
 - Create: `src/Theme.lua`, `src/View.lua`
-- Modify: `MaraFarmer.toc`, `spec/helper.lua` (`LoadModel` loads both, after
+- Modify: `OneMoreRun.toc`, `spec/helper.lua` (`LoadModel` loads both, after
   `Stats.lua`)
 - Modify: `src/Data.lua` (add `Data.mobs = { [npcID] = name }` for Maraudon trash;
   ids from DBM-Party-Vanilla or the user's saved `trash` keys, read-only)
@@ -421,7 +421,7 @@ end)
     tab, holding what the spec's tab lists. `sessionID == "all"` means all runs.
   - `View.Records(db, now)`.
   - `View.ShareLine(db, now, sessionID) -> string`, at most 255 characters, e.g.
-    `"MaraFarmer: 142g/hr over 2:14:05, 7 runs, best clear 12:41 (est. AH prices)"`.
+    `"OneMoreRun: 142g/hr over 2:14:05, 7 runs, best clear 12:41 (est. AH prices)"`.
   - Sources expand rows:
     - boss: `{ name, kills, avgFight, bestFight }`. This differs from the spec,
       which asks for gold per boss: loot is only attributed to "boss" as a whole
@@ -573,7 +573,7 @@ This task has no unit tests: the numbers come from `View.Panel` (tested in Task 
   - **Line 3:** run gold, a small "est" when `est` is set, and the split.
   - **Line 4:** a segmented bar made of one texture per segment, widths from
     `bar[i].value`. On hover, a GameTooltip lists each segment, then vendor-only.
-  - **Empty state:** "MaraFarmer - waiting for a run".
+  - **Empty state:** "OneMoreRun - waiting for a run".
 - [ ] **Step 2:** Add the animations, all off with reduce motion except those the
   spec keeps:
   - `UI.Gained` uses `Anim.Merge`/`Flush` (a 0.5 s ticker), a chip in the source's
@@ -591,11 +591,11 @@ This task has no unit tests: the numbers come from `View.Panel` (tested in Task 
 ### Task 9: The tabbed window
 
 **Files:**
-- Create: `src/Window.lua` (frame name `MaraFarmerWindow`, in `UISpecialFrames` so
+- Create: `src/Window.lua` (frame name `OneMoreRunWindow`, in `UISpecialFrames` so
   Escape closes it)
 - Delete: `src/History.lua` and its `.toc` line. Move any `History.Content` test into
   `spec/View_spec.lua` against `View.Runs`.
-- Modify: `MaraFarmer.toc`, `.luacheckrc` (`UIDropDownMenu_*` or `MenuUtil`, and
+- Modify: `OneMoreRun.toc`, `.luacheckrc` (`UIDropDownMenu_*` or `MenuUtil`, and
   `ChatFrame_OpenChat`, whichever is used)
 
 **Interfaces:**
@@ -630,8 +630,8 @@ This task has no unit tests: the numbers come from `View.Panel` (tested in Task 
 - Modify: `src/Init.lua`:
   - `hud` defaults gain `theme = nil`, `reduceMotion = false`, `locked = false`,
     `clickThrough = false`, `toasts = true`, `shimmer = false`, `tab = "ov"`. `compact` is ignored.
-  - Add `/mf reset`.
-  - `/mf full` and `/mf history` open the window. Drop `/mf mini`.
+  - Add `/omr reset`.
+  - `/omr full` and `/omr history` open the window. Drop `/omr mini`.
   - Update `Help()`.
 - Modify: `src/Settings.lua`:
   - A theme selector: Auto / Neutral / Horde / Alliance, as four checkboxes acting
@@ -640,13 +640,13 @@ This task has no unit tests: the numbers come from `View.Panel` (tested in Task 
     `UI.ApplyTheme` / `UI.Refresh` / `Window.ApplyTheme`.
 - Modify: `CLAUDE.md` (Gotchas, as the spec's "What changes in the repo" says),
   `CHANGELOG.md` (Unreleased lines: panel, window, themes, Mining, the 5% cut,
-  `/mf reset`) and `README.md` (the command list).
+  `/omr reset`) and `README.md` (the command list).
 
 - [ ] **Step 1:** Make the changes above.
 - [ ] **Step 2:** Run `luacheck .` and `busted`. Expected: clean and PASS.
 - [ ] **Step 3:** Run `powershell -File scripts/install.ps1`. Expected: lint and tests
   pass and the addon is copied into the game.
-- [ ] **Step 4:** Commit: `feat: theme and motion settings, /mf reset, docs`.
+- [ ] **Step 4:** Commit: `feat: theme and motion settings, /omr reset, docs`.
 - [ ] **Step 5:** Tell the user it is installed, not yet played, and what to check in
   game:
   - each theme;
@@ -654,4 +654,4 @@ This task has no unit tests: the numbers come from `View.Panel` (tested in Task 
   - every tab, a Sources row expanding, and Share to chat;
   - Reset instance from the panel;
   - a `/reload` with old runs present.
-  - `/mf debug` shows the events.
+  - `/omr debug` shows the events.

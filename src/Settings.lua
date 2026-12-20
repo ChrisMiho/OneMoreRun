@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- The settings window, opened from the panel's cog, the window's Settings button or
--- /mf config. Four small tabs (settings mockup v3, approved by the user):
+-- /omr config. Four small tabs (settings mockup v3, approved by the user):
 --   Look    a theme list; the panel's lock, click-through, animations and drop
 --           cards, with how long a boss card stays and the worth a white or grey
 --           needs for its own row on it; under "More" showing the panel on
@@ -1163,7 +1163,7 @@ function Contents.look(pane)
 	y = CardRowRow(pane, y)
 	local more
 	more, y = Fold(pane, y, "More")
-	y = SwitchRow(more, y, "Show the panel when I enter the dungeon", "brings it back if you hid it with /mf",
+	y = SwitchRow(more, y, "Show the panel when I enter the dungeon", "brings it back if you hid it with /omr",
 		function()
 			return db.hud.auto
 		end, function(on)
@@ -1250,7 +1250,7 @@ local function Paint()
 	Fill(w.footLine, WHITE, 0.06)
 	Kit.PaintCrest(w.crest, key, theme)
 	Kit.PaintClose(w.close, theme)
-	w.title:SetText(Code(theme.muted) .. "MARAFARMER|r " .. Code(theme.text) .. "- SETTINGS|r")
+	w.title:SetText(Code(theme.muted) .. "ONEMORERUN|r " .. Code(theme.text) .. "- SETTINGS|r")
 	Ink(w.footer, theme.muted)
 	Kit.PaintButton(w.done, theme)
 	Kit.PaintTabs(w.tabs, current, theme)
@@ -1282,7 +1282,7 @@ local function Select(key)
 end
 
 local function Build()
-	frame = CreateFrame("Frame", "MaraFarmerSettings", UIParent)
+	frame = CreateFrame("Frame", "OneMoreRunSettings", UIParent)
 	frame:SetPoint("CENTER")
 	frame:SetFrameStrata("DIALOG")
 	frame:SetClampedToScreen(true)
@@ -1295,7 +1295,7 @@ local function Build()
 	frame:SetScript("OnHide", ClosePopup)
 	frame:Hide()
 	if UISpecialFrames then
-		tinsert(UISpecialFrames, "MaraFarmerSettings") -- Escape closes it
+		tinsert(UISpecialFrames, "OneMoreRunSettings") -- Escape closes it
 	end
 
 	w.bg = Solid(frame, "BACKGROUND")

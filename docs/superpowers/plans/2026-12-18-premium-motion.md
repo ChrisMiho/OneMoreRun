@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Read `CLAUDE.md` first. Every file starts `local _, ns = ...`; no new globals; new `src/` files go in `MaraFarmer.toc` above `src\Init.lua`, and game-free ones also in `LoadModel` in `spec/helper.lua`, in .toc order.
+- Read `CLAUDE.md` first. Every file starts `local _, ns = ...`; no new globals; new `src/` files go in `OneMoreRun.toc` above `src\Init.lua`, and game-free ones also in `LoadModel` in `spec/helper.lua`, in .toc order.
 - Events only through `ns.On`. Never register `COMBAT_LOG_EVENT_UNFILTERED`. Declare every new WoW API in `.luacheckrc` `read_globals`.
 - Values from the game go through `ns.Plain` / `ns.Call` before compare, index or concat.
 - New saved fields are optional; runs saved by older versions must still load (`nil` means "not set").
@@ -24,7 +24,7 @@
 - One line per player-facing change under `## [Unreleased]` in `CHANGELOG.md`.
 - Tabs for indentation. Commits `feat:` / `fix:` / `test:` / `docs:` / `chore:`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Done means `luacheck .` and `busted` pass; then `powershell -File scripts/install.ps1`. Say plainly which tasks are installed but not yet played.
-- Work in the worktree `C:\Coding\MaraFarmer-motion` (branch `docs/premium-motion-design`, rename to `feat/premium-motion` before the first code commit). Never switch branches in `C:\Coding\MaraFarmer`.
+- Work in the worktree `C:\Coding\OneMoreRun-motion` (branch `docs/premium-motion-design`, rename to `feat/premium-motion` before the first code commit). Never switch branches in `C:\Coding\OneMoreRun`.
 
 ## Review Focus
 
@@ -43,9 +43,9 @@
 - Modify: `.luacheckrc` only if a new API is called
 
 **Interfaces:**
-- Produces: debug lines tagged `"death"` in `MaraFarmerDB.log`, read after the player's run. Nothing else.
+- Produces: debug lines tagged `"death"` in `OneMoreRunDB.log`, read after the player's run. Nothing else.
 
-- [ ] **Step 1: Create the branch.** In `C:\Coding\MaraFarmer-motion`: `git branch -m feat/premium-motion`.
+- [ ] **Step 1: Create the branch.** In `C:\Coding\OneMoreRun-motion`: `git branch -m feat/premium-motion`.
 - [ ] **Step 2: Register `UNIT_DIED` and `PARTY_KILL` through `ns.On`, inside the instance only** (`ns.db.open and ns.db.open.inside`). For each, `ns.Debug("death", event, ...)` with: each GUID argument passed through `ns.Plain` and reported as `"secret"` when that returns nil for a non-nil input, else the GUID's `ns.NpcID` and its kind prefix (`Creature`, `Pet`, `Player`); for `PARTY_KILL`, whether the attacker equals `UnitGUID("player")` or `UnitGUID("pet")` (through `ns.Call`). No counting, no UI.
 - [ ] **Step 3: Verify.** Run `luacheck .` → 0 warnings; `busted` → all pass.
 - [ ] **Step 4: Commit.** `git commit -m "chore: log death events in the instance to learn what the client gives"`.
@@ -169,7 +169,7 @@ end)
 ### Task 6: The boss card model
 
 **Files:**
-- Create: `src/Card.lua` (add to `MaraFarmer.toc` after `src\Source.lua`, and to `LoadModel`)
+- Create: `src/Card.lua` (add to `OneMoreRun.toc` after `src\Source.lua`, and to `LoadModel`)
 - Modify: `src/Init.lua` (defaults `hud.cardTime = 10`, `hud.cardRow = 10000`)
 - Test: `spec/Card_spec.lua`
 
@@ -250,7 +250,7 @@ end)
 
 ### Checkpoint: read the kill probe
 
-The player has played a run with Task 1 installed. Read `MaraFarmerDB.log` from the SavedVariables file (path in CLAUDE.md) and write down, for `UNIT_DIED` and `PARTY_KILL`: did each fire per death, were GUIDs readable inside, did creature ids match the mobs and bosses of the run, did one death fire one or both events, any repeats. Report this to the player. If GUIDs are secret inside, stop and bring the player a fallback (for example "the next corpse looted names the death") before Task 10. Otherwise record the counting rule (which event, dedupe window) in the comment block at the top of the Tracker kill code and go on.
+The player has played a run with Task 1 installed. Read `OneMoreRunDB.log` from the SavedVariables file (path in CLAUDE.md) and write down, for `UNIT_DIED` and `PARTY_KILL`: did each fire per death, were GUIDs readable inside, did creature ids match the mobs and bosses of the run, did one death fire one or both events, any repeats. Report this to the player. If GUIDs are secret inside, stop and bring the player a fallback (for example "the next corpse looted names the death") before Task 10. Otherwise record the counting rule (which event, dedupe window) in the comment block at the top of the Tracker kill code and go on.
 
 ### Task 10: Kills per mob type
 
@@ -302,5 +302,5 @@ The player has played a run with Task 1 installed. Read `MaraFarmerDB.log` from 
 ### Task 13: Install and hand over
 
 - [ ] **Step 1:** `powershell -File scripts/install.ps1` → lint, tests and install succeed.
-- [ ] **Step 2:** Tell the player what to do in game and what they should see, task by task (panel size slider; sparks and tag on loot; boss cards with two bosses together; a landing moment; a richest-run ribbon if earned; kill counts in Career; the kickoff on the next session's first entry). Say plainly that it is installed but not yet played, and that `/mf debug` shows each event.
+- [ ] **Step 2:** Tell the player what to do in game and what they should see, task by task (panel size slider; sparks and tag on loot; boss cards with two bosses together; a landing moment; a richest-run ribbon if earned; kill counts in Career; the kickoff on the next session's first entry). Say plainly that it is installed but not yet played, and that `/omr debug` shows each event.
 - [ ] **Step 3:** Push the branch and open a PR into `main` only when the player asks.

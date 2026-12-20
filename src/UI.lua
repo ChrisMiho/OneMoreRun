@@ -2115,7 +2115,7 @@ local function Tick(elapsed)
 end
 
 local function Build()
-	frame = CreateFrame("Frame", "MaraFarmerHUD", UIParent)
+	frame = CreateFrame("Frame", "OneMoreRunHUD", UIParent)
 	frame:SetSize(WIDTH, HEADER + 4)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetClampedToScreen(true)

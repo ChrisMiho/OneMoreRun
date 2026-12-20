@@ -6,11 +6,11 @@ name: Release
 # the /release skill (.claude/skills/release/SKILL.md).
 #
 # Every release name carries the addon name: the zip and the CurseForge file
-# are "MaraFarmer-<version>", the GitHub release "MaraFarmer <version>".
+# are "OneMoreRun-<version>", the GitHub release "OneMoreRun <version>".
 #
 # CurseForge: not set up yet. To turn it on, create the project, put its ID in
 # CURSEFORGE_PROJECT_ID below and as "## X-Curse-Project-ID: <id>" in
-# MaraFarmer.toc, and add the CF_API_KEY repository secret. Alphas are never
+# OneMoreRun.toc, and add the CF_API_KEY repository secret. Alphas are never
 # sent to CurseForge: nobody has played them.
 on:
   push:
@@ -21,7 +21,7 @@ permissions:
   contents: write
 
 env:
-  ADDON_NAME: MaraFarmer
+  ADDON_NAME: OneMoreRun
   CURSEFORGE_PROJECT_ID: ""
 
 jobs:
@@ -38,7 +38,7 @@ jobs:
 
       # Stops the release before any upload if the names or the CurseForge
       # project ID in the repo are not this addon's.
-      - name: Check this is MaraFarmer
+      - name: Check this is OneMoreRun
         run: |
           fail() { echo "::error::$1"; exit 1; }
           toc="$ADDON_NAME.toc"

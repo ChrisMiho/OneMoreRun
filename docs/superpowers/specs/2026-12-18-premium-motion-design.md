@@ -196,7 +196,7 @@ may be too. The player is confident this is solvable (DBM tracks kills), and it 
 treated as a requirement, not a maybe.
 
 **Step one, a probe:** register both events through `ns.On` and only log them
-(`ns.Debug`, kept in `MaraFarmerDB.log`): time, every argument's readability, the
+(`ns.Debug`, kept in `OneMoreRunDB.log`): time, every argument's readability, the
 creature id when the GUID reads, and whether a `PARTY_KILL` attacker is the player or
 the pet. The player plays one run; the log is read against the run's boss kills and
 corpses looted (`run.trash` is per creature id). No count is shown and no milestone
