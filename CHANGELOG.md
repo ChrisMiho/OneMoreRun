@@ -35,6 +35,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   destroyed with the trash can now comes off the run that looted it, and a stack
   gathered over several runs is split between them. Before, all of it came off the
   run you were in, so its gold went too low and the bar's shares no longer added up.
+- **A destroyed grey is no longer called refused when the bags are slow.** The
+  trash can now waits for the bags to catch up (up to 4 seconds) before saying the
+  game refused, so a grey that did go always comes off the run's gold.
 - **Runs worth only auction prices are kept.** A run whose only loot has no vendor
   price but sells at auction is no longer dropped from the history.
 - **One error no longer locks a window.** A part that fails is reported once in chat

@@ -11,7 +11,10 @@ local _, ns = ...
 --   * never a stack Auctionator prices at db.junkKeep (1g by default) or more;
 --   * never while something is already on the cursor.
 -- After each destroy the bags are checked again, and only what really went is
--- counted.
+-- counted. The bags can catch up late, so the slot is looked at on each bag update
+-- and at LOOKS seconds; it is called refused only when the last look still finds
+-- the item (a single look at 0.8 s once called a real destroy refused). No other
+-- destroy starts while one is being checked.
 
 local Run = ns.Run
 
@@ -19,6 +22,9 @@ local Junk = {}
 ns.Junk = Junk
 
 local GetItem = ns.ItemInfo
+
+-- Seconds after a destroy to look at its slot; the last look decides "refused".
+local LOOKS = { 0.8, 2, 4 }
 
 -- Remembers that a grey item was looted in the instance.
 function Junk.Note(itemID)
@@ -126,6 +132,16 @@ local function NextCandidate()
 	}
 end
 
+-- What a look at the destroyed item's slot says. `now` is the slot as it is
+-- (SlotInfo, nil when empty), `last` whether this is the final look. No game calls.
+-- Returns "gone" (count it), "wait" (look again) or "refused".
+function Junk.Verdict(item, now, last)
+	if not now or now.itemID ~= item.itemID then
+		return "gone"
+	end
+	return last and "refused" or "wait"
+end
+
 -- After a destroy: the panel, the window and an open settings window catch up.
 local function Refresh()
 	ns.UI.Refresh()
@@ -134,8 +150,38 @@ local function Refresh()
 	end
 end
 
+-- The destroy being checked, { item }, until its verdict; nil otherwise.
+local pending
+local listening
+
+-- Looks at the pending destroy's slot. `last` on the final timed look.
+local function Look(last)
+	local p = pending
+	if not p then
+		return
+	end
+	local item = p.item
+	local verdict = Junk.Verdict(item, SlotInfo(item.bag, item.slot), last)
+	if verdict == "wait" then
+		return
+	end
+	pending = nil
+	ns.Debug("junk destroy", tostring(item.link), "x" .. item.count, verdict)
+	if verdict == "gone" then
+		Run.Destroyed(ns.db, ns.Now(), item.count, item.value, item.worth, item.itemID)
+		ns.Print("Destroyed " .. tostring(item.link) .. (item.count > 1 and ("x" .. item.count) or "") .. ".")
+	else
+		ns.Print("The game refused to destroy " .. tostring(item.link) .. ".")
+	end
+	Refresh()
+end
+
 -- Destroys the next allowed grey; called from a click. Returns true when it tried.
 function Junk.DestroyNext()
+	if pending then
+		ns.Print("Still checking the last destroy; click again in a moment.")
+		return false
+	end
 	if not C_Container or not C_Container.PickupContainerItem or not DeleteCursorItem then
 		ns.Print("This client does not offer what is needed to destroy items from an addon.")
 		return false
@@ -166,17 +212,20 @@ function Junk.DestroyNext()
 	end
 
 	-- The bags catch up a moment later: only then is it known whether it went.
-	ns.After(0.8, function()
-		local now = SlotInfo(item.bag, item.slot)
-		local gone = not now or now.itemID ~= item.itemID
-		ns.Debug("junk destroy", tostring(item.link), "x" .. item.count, "gone", tostring(gone))
-		if gone then
-			Run.Destroyed(ns.db, ns.Now(), item.count, item.value, item.worth, item.itemID)
-			ns.Print("Destroyed " .. tostring(item.link) .. (item.count > 1 and ("x" .. item.count) or "") .. ".")
-		else
-			ns.Print("The game refused to destroy " .. tostring(item.link) .. ".")
-		end
-		Refresh()
-	end)
+	local mine = { item = item }
+	pending = mine
+	if not listening then
+		listening = true
+		ns.On("BAG_UPDATE_DELAYED", function()
+			Look(false)
+		end)
+	end
+	for i, seconds in ipairs(LOOKS) do
+		ns.After(seconds, function()
+			if pending == mine then
+				Look(i == #LOOKS)
+			end
+		end)
+	end
 	return true
 end
