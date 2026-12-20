@@ -1,6 +1,5 @@
 """Synthesises the addon's drop sounds into media/.
 
-    coin.mp3     a coin dropped on a hard surface: it lands, chatters and settles
     chaching.mp3 a cash register: coins jingling, the bell, the drawer slamming
     epic.mp3     a choir opening up on a chord
 
@@ -66,32 +65,6 @@ def strike(rng, scale=1.0, seconds=0.4, damp=1.0, bright=1.0, extra=110, lo=750)
     out += hiss(rng, n, lo) * np.exp(-t * 28 * damp) * 0.9 * bright
     k = int(R * 0.0004); out[:k] *= np.linspace(0, 1, k)
     return out
-
-# Each drop: when the coin touches and how hard (seconds, level), as in the reference:
-# a hard landing, then a quickening chatter as it settles.
-DROPS = [
-    (0.00, 0.96, [(0, .72), (.061, .14), (.098, .25), (.143, .17)]),
-    (0.26, 1.03, [(0, .51), (.022, .71), (.063, .26), (.101, .26), (.137, .40), (.188, .20), (.273, .22), (.312, .15)]),
-    (0.86, 1.00, [(0, 1.0), (.080, .21), (.112, .37), (.140, .31), (.165, .21), (.222, .30), (.257, .14)]),
-    (1.15, 0.94, [(0, .96), (.098, .33), (.128, .19), (.188, .18), (.235, .31), (.282, .16), (.302, .13)]),
-    (1.84, 1.05, [(0, .76), (.022, .41), (.048, .30), (.075, .17), (.096, .28), (.138, .16)]),
-    (2.63, 0.98, [(0, .55), (.056, .26), (.082, .17)]),
-    (3.17, 1.02, [(0, .68), (.045, .24), (.096, .14)]),
-    (3.66, 0.97, [(0, .41), (.033, .20)]),
-]
-
-def coins(drops, seed=3):
-    rng = np.random.default_rng(seed)
-    last = drops[-1]
-    track = buf(last[0] + last[2][-1][0] + 0.45)
-    for start, scale, hits in drops:
-        for dt, level in hits:
-            add(track, 0.01 + start + dt, strike(rng, scale * rng.uniform(0.99, 1.01)), level)
-    return track
-
-def coin():
-    """The first two drops. The player preferred this to all eight (4 s)."""
-    return coins(DROPS[:2])
 
 # --- cha-ching ---------------------------------------------------------------
 # The player called this one perfect: do not change it. Every random draw below
@@ -224,6 +197,5 @@ def write(name, track):
 
 
 if __name__ == "__main__":
-    write("coin.mp3", coin())
     write("chaching.mp3", chaching())
     write("epic.mp3", epic())

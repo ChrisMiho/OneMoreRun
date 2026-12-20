@@ -549,13 +549,6 @@ describe("View", function()
 		assert.truthy(line:find("best clear 4:00", 1, true))
 	end)
 
-	it("keeps the coin at or under the cha-ching when either is typed", function()
-		assert.same({ 500, 20000 }, { View.Thresholds(100, 20000, "good", 500) })
-		assert.same({ 30000, 30000 }, { View.Thresholds(100, 20000, "good", 30000) })
-		assert.same({ 1000, 1000 }, { View.Thresholds(5000, 20000, "great", 1000) })
-		assert.same({ 5000, 50000 }, { View.Thresholds(5000, 20000, "great", 50000) })
-		assert.same({ 0, 0 }, { View.Thresholds(5000, 20000, "great", 0) })
-	end)
 	describe("Graph", function()
 		local D = os.date
 

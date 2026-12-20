@@ -8,7 +8,7 @@ local _, ns = ...
 --      it fills over one slot of the cap (Lockout.RHYTHM) up to a tick at its right end.
 --      When capped the pips and the rule turn amber, and with no run under way the timer
 --      becomes "next m:ss", the wait for the oldest slot to free; when it frees the panel
---      rebuilds, the pips flash (not with reduce motion) and the coin sound plays;
+--      rebuilds, the pips flash (not with reduce motion);
 --   2. the session's gold per hour, large, and its change against the all-time rate;
 --   3. this run's gold ("est" when auction prices raised it) and the last split;
 --   4. a bar of this run's gold by source, with a legend; hovering it lists each source;
@@ -2235,9 +2235,6 @@ local function Rebuild(now)
 		if not Anim.Reduced() then
 			local c = theme.accent2
 			Anim.Flash(w.pipFlash, c[1] * 0.6, c[2] * 0.6, c[3] * 0.6)
-		end
-		if ns.db.sounds.on then
-			ns.Sound.Play("coin")
 		end
 	end
 end

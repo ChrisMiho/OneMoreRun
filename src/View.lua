@@ -23,7 +23,6 @@ local _, ns = ...
 -- source, top items); Runs holds the per-run table plus the kill-times timeline
 -- and the gold-per-run chart; Graph (View.Graph) formats the gold-per-run graph
 -- for the Overview tab and the panel; Loot and Records are as named.
--- View.Thresholds serves the settings window's typed sound amounts.
 
 local Run, Stats, Data, Lockout = ns.Run, ns.Stats, ns.Data, ns.Lockout
 
@@ -1063,15 +1062,4 @@ function View.ShareLine(db, now, sessionID)
 		line = line .. " (est. AH prices)"
 	end
 	return line:sub(1, 255)
-end
-
--- The two sound thresholds after one is typed: `which` is "good" (the coin) or
--- "great" (the cha-ching). The coin never ends above the cha-ching, as Sound checks
--- the cha-ching first and the coin could never play: raising the coin past it
--- raises the cha-ching, lowering the cha-ching under it lowers the coin.
-function View.Thresholds(good, great, which, value)
-	if which == "good" then
-		return value, math.max(great, value)
-	end
-	return math.min(good, value), value
 end

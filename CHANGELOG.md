@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The coin sound is gone: a boss drop plays the cha-ching when it is worth your cha-ching amount, the choir when it is an epic, and nothing otherwise. A freed hourly slot flashes the pips without a sound.
 - In a group, boss loot you win on a roll now plays its drop sound and counts as the boss's, however long the roll takes.
 - The session button is now "End session", and its tooltip says what it does in two lines.
 - The panel cheers and never scolds: a slower session shows its runs and best run instead of a red drop, a slower boss split shows no red time, and the graph strip has no red.
