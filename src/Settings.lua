@@ -1155,7 +1155,8 @@ function Contents.look(pane)
 	end, function(on)
 		db.hud.flash = on
 	end)
-	y = SwitchRow(pane, y, "Farm log: all time", "between sessions the panel shows today, this week and all time", function()
+	y = SwitchRow(pane, y, "Farm log: all time", "between sessions, all time next to today and this week",
+		function()
 		return db.hud.ledgerAll ~= false
 	end, function(on)
 		db.hud.ledgerAll = on
