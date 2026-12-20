@@ -75,8 +75,9 @@ local function Draw(animate)
 	if not frame then
 		return
 	end
+	-- Each protected: one control that throws must not keep the window from opening.
 	for _, fn in ipairs(drawers) do
-		fn(theme, animate)
+		ns.Protect(fn, theme, animate)
 	end
 end
 
@@ -171,15 +172,15 @@ local function Switch(row)
 		sw.knob:SetVertexColor(on and 1 or 0.8, on and 1 or 0.8, on and 1 or 0.8, 1)
 		local to = on and ON or OFF
 		if not animate or not sw.x or Anim.Reduced() or sw.x == to then
-			sw:SetScript("OnUpdate", nil)
+			ns.OnUpdate(sw, nil)
 			Place(to)
 			return
 		end
 		local from, start = sw.x, GetTime()
-		sw:SetScript("OnUpdate", function()
+		ns.OnUpdate(sw, function()
 			local p = (GetTime() - start) / SLIDE
 			if p >= 1 then
-				sw:SetScript("OnUpdate", nil)
+				ns.OnUpdate(sw, nil)
 				Place(to)
 			else
 				Place(from + (to - from) * Anim.EaseOut(p))
@@ -1243,7 +1244,9 @@ local function ScrollList(pane, y, view, rowH, create, entries, fill, empty)
 			row:ClearAllPoints()
 			row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * rowH)
 			row:SetWidth(INNER - 18)
-			fill(row, i, entry, t)
+			if not ns.Protect(fill, row, i, entry, t) then
+				row:Hide() -- half filled: its buttons would act on stale data
+			end
 		end
 		Kit.PoolFinish(list)
 		list.height = #shown * rowH
@@ -1573,21 +1576,35 @@ end
 -- Public
 --------------------------------------------------------------------------
 
+-- A build that throws is thrown away, so the next open builds afresh rather than
+-- painting a half-made window (which failed on every click until a reload).
+local function TryBuild()
+	if ns.Protect(Build) then
+		return true
+	end
+	if frame then
+		frame:Hide()
+	end
+	frame = nil
+	w, panes, folds, drawers = {}, {}, {}, {}
+	return false
+end
+
 function Settings.Toggle()
-	if not frame then
-		Build()
+	if not frame and not TryBuild() then
+		return
 	end
 	if frame:IsShown() then
 		frame:Hide()
 		return
 	end
 	for _, fold in ipairs(folds) do
-		fold.Set(false)
+		ns.Protect(fold.Set, false)
 	end
-	Paint()
+	ns.Protect(Paint)
 	current = nil
 	dungeonKey = nil -- the Route tab opens on the dungeon you're in
-	Select(ns.db.hud.settingsTab)
+	ns.Protect(Select, ns.db.hud.settingsTab)
 	Draw(false)
 	frame:Show()
 end

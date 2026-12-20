@@ -42,19 +42,32 @@ end
 
 -- Item lookups. Forever moved these under C_Item and dropped some of the old globals
 -- (GetItemIcon is gone: calling it threw in the Kit tab), so every file asks here.
--- Resolved at each call, and all of GetItemInfo's values are returned (ns.Call keeps
--- only four). Nothing comes back when the client has neither.
+-- Like ns.Call (resolved at each call, protected, secret values made plain), but
+-- every value comes back: GetItemInfo's useful ones go past ns.Call's four.
+-- Nothing comes back when the client has neither or the lookup throws.
+local function plainAll(ok, ...)
+	if not ok then
+		return
+	end
+	local n = select("#", ...)
+	local out = { ... }
+	for i = 1, n do
+		out[i] = Plain(out[i])
+	end
+	return unpack(out, 1, n)
+end
+
 function ns.ItemInfo(item)
 	local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 	if get then
-		return get(item)
+		return plainAll(pcall(get, item))
 	end
 end
 
 function ns.ItemIcon(id)
 	local get = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
 	if get then
-		return get(id)
+		return (plainAll(pcall(get, id)))
 	end
 end
 
@@ -334,14 +347,32 @@ local handlers = {}
 local reported = {}
 local frame
 
--- Runs fn; an error is told once in chat instead of breaking the game's UI.
+-- Runs fn; an error is told once in chat (and kept in the log, to read after a
+-- reload) instead of breaking the game's UI. Returns false when fn threw.
+-- Use it wherever one failure would stop the rest: each entry of a list of drawers
+-- or listeners, each part of a repaint, each click and slash command.
 function ns.Protect(fn, ...)
 	local ok, err = pcall(fn, ...)
-	if not ok and not reported[err] then
-		reported[err] = true
+	if not ok and not reported[tostring(err)] then
+		reported[tostring(err)] = true
 		ns.Print("error: " .. tostring(err))
+		ns.Debug("error", err)
 	end
 	return ok
+end
+
+-- Sets target's OnUpdate to fn(target, dt), protected. One that throws would throw
+-- again every frame, so after an error it is taken off. A nil fn clears it.
+function ns.OnUpdate(target, fn)
+	if not fn then
+		target:SetScript("OnUpdate", nil)
+		return
+	end
+	target:SetScript("OnUpdate", function(self, dt)
+		if not ns.Protect(fn, self, dt) then
+			self:SetScript("OnUpdate", nil)
+		end
+	end)
 end
 
 -- fn(...) on `event`. An event this client does not know is skipped quietly.

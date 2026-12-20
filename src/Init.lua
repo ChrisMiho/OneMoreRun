@@ -72,9 +72,11 @@ local function LoadSaved()
 	if type(db.hud) == "table" then
 		db.hud.x, db.hud.y = nil, nil
 	end
-	Run.Migrate(db)
+	-- The saved table is used from here on even if a step below throws on an odd
+	-- old save: otherwise this session's changes would go to a copy and be lost.
 	ns.db = db
-	Run.CloseStale(db, ns.Now())
+	ns.Protect(Run.Migrate, db)
+	ns.Protect(Run.CloseStale, db, ns.Now())
 end
 
 --------------------------------------------------------------------------
@@ -279,7 +281,7 @@ end
 
 SLASH_MARAFARMER1 = "/mf"
 SLASH_MARAFARMER2 = "/marafarmer"
-SlashCmdList["MARAFARMER"] = function(msg)
+local function Command(msg)
 	local command, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
 	local db = ns.db
 	if command == "" then
@@ -349,6 +351,11 @@ SlashCmdList["MARAFARMER"] = function(msg)
 	ns.UI.Refresh()
 end
 
+-- Protected: a command that throws is told once in chat instead of as a game error.
+SlashCmdList["MARAFARMER"] = function(msg)
+	ns.Protect(Command, msg)
+end
+
 --------------------------------------------------------------------------
 -- Start-up
 --------------------------------------------------------------------------
@@ -357,8 +364,8 @@ ns.On("ADDON_LOADED", function(name)
 	if name ~= addonName then
 		return
 	end
-	LoadSaved()
-	ns.Tracker.Start()
+	ns.Protect(LoadSaved)
+	ns.Tracker.Start() -- tracking starts even when loading the save went wrong
 end)
 
 ns.On("PLAYER_LOGIN", function()

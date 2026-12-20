@@ -31,6 +31,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
     it with "No room for ...".
   - **Preview first.** The first press after a kit change only shows what it would do;
     press again to do it. `/mf kit preview` shows it any time.
+- **Destroyed greys come off the right run.** A grey looted in an earlier run and
+  destroyed with the trash can now comes off the run that looted it, and a stack
+  gathered over several runs is split between them. Before, all of it came off the
+  run you were in, so its gold went too low and the bar's shares no longer added up.
+- **Runs worth only auction prices are kept.** A run whose only loot has no vendor
+  price but sells at auction is no longer dropped from the history.
+- **One error no longer locks a window.** A part that fails is reported once in chat
+  (and kept in the saved log) while the rest keeps working. The settings and history
+  windows still open, a failed kit refill stops and can be retried, a broken count-up
+  or animation stops instead of erroring every frame, and coin is never counted twice.
 - **New session from the glance panel.** A gold flag in the panel's top row does what
   the window's "Start new session" does. Click it once to arm it (it turns amber),
   then again within 3 seconds, so a stray click mid-farm does nothing. The panel is

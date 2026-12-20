@@ -188,7 +188,8 @@ local function Bar(run)
 		if value > 0 then
 			bar[#bar + 1] = {
 				key = key, label = Stats.LABELS[key], colourKey = key,
-				value = value, gold = Money(value), share = value / total, pct = Percent(value / total),
+				value = value, gold = Money(value),
+				share = total > 0 and value / total or 0, pct = Percent(total > 0 and value / total or 0),
 			}
 		end
 	end

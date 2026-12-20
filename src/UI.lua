@@ -366,7 +366,9 @@ local function BuildPips()
 	pips:RegisterForDrag("LeftButton")
 	pips:SetScript("OnDragStart", DragStart)
 	pips:SetScript("OnDragStop", DragStop)
-	pips:SetScript("OnEnter", PipsTooltip)
+	pips:SetScript("OnEnter", function(self)
+		ns.Protect(PipsTooltip, self)
+	end)
 	pips:SetScript("OnLeave", function()
 		GameTooltip:Hide()
 	end)
@@ -566,7 +568,7 @@ local function BuildRun(body)
 	bar:SetScript("OnDragStart", DragStart)
 	bar:SetScript("OnDragStop", DragStop)
 	bar:SetScript("OnEnter", function(self)
-		UI.BarTooltip(self)
+		ns.Protect(UI.BarTooltip, self)
 	end)
 	bar:SetScript("OnLeave", function()
 		GameTooltip:Hide()
@@ -1316,9 +1318,15 @@ end
 -- Pools of reusable regions on `owner` (a table with a `pools` field): PoolBegin
 -- before a draw, PoolGet for each region the draw needs (made by create(owner)
 -- when the pool has none free), PoolFinish to hide the ones not used this time.
+-- Everything is hidden up front (PoolGet shows what is used, all within one frame):
+-- a draw that throws midway then leaves no stale row showing, whose clicks would
+-- act on what it showed last time (an x removing the wrong kit item).
 local function PoolBegin(owner)
 	for _, pool in pairs(owner.pools) do
 		pool.used = 0
+		for i = 1, #pool.items do
+			pool.items[i]:Hide()
+		end
 	end
 end
 
@@ -1441,7 +1449,8 @@ local function Second(now)
 	elseif run and p.runID == run.id then
 		w.timer:SetText(ns.Duration(Run.Time(run, now)))
 	end
-	if run and p.runID == run.id and p.rhythm and not (p.lockout and p.lockout.capped) then
+	if run and p.runID == run.id and p.rhythm and type(run.startAt) == "number"
+		and not (p.lockout and p.lockout.capped) then
 		DrawRhythm((now - run.startAt) / Lockout.RHYTHM)
 	end
 	if drainAt then
@@ -1543,14 +1552,16 @@ end
 -- Repaints the panel, the window and the settings in the chosen theme, each
 -- fading in over 0.3 s.
 function UI.ApplyTheme()
-	ns.Window.ApplyTheme()
-	ns.Settings.ApplyTheme()
+	-- Each protected: one surface that fails to repaint must not leave the others
+	-- in the old theme.
+	ns.Protect(ns.Window.ApplyTheme)
+	ns.Protect(ns.Settings.ApplyTheme)
 	if not frame then
 		return
 	end
-	Paint()
+	ns.Protect(Paint)
 	ns.Window.Refresh()
-	Redraw()
+	ns.Protect(Redraw)
 	if frame:IsShown() then
 		Anim.FadeIn(frame, 0.3, 0)
 	end

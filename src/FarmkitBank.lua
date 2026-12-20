@@ -198,7 +198,9 @@ local function readyNames()
 			-- isHeader is the 4th and isComplete the 6th result: past ns.Call's four
 			local ok, _, _, _, isHeader, _, isComplete = pcall(GetQuestLogTitle, i)
 			if ok then
-				header, complete = ns.Plain(isHeader), ns.Plain(isComplete) == 1
+				-- 1 on the classic API, true on newer clients; -1 is failed
+				local done = ns.Plain(isComplete)
+				header, complete = ns.Plain(isHeader), done == 1 or done == true
 			end
 		elseif C_QuestLog and C_QuestLog.GetInfo then
 			-- Attune.lua:7177 and DBM-WorldEvents Quests/EscortQuests.lua:45
@@ -489,7 +491,7 @@ local function undoes(move)
 	end
 end
 
-step = function()
+local function stepBody()
 	if not run then
 		return
 	end
@@ -617,6 +619,16 @@ step = function()
 	wait()
 end
 
+-- Protected: a step that throws would leave `run` set with nothing to move it on,
+-- and every later press would do nothing until the bank closed. It ends the run.
+step = function()
+	if not ns.Protect(stepBody) then
+		pcall(ClearCursor)
+		run = nil
+		ns.Print("Kit refill stopped after an error; press again to retry.")
+	end
+end
+
 ns.On("BAG_UPDATE_DELAYED", function()
 	if run and run.waiting then
 		advance(run.token)
@@ -631,7 +643,10 @@ end)
 ns.On("BANKFRAME_CLOSED", function()
 	bankOpen = false
 	if run then
-		finish(summaryOf({}))
+		ns.Protect(function()
+			finish(summaryOf({}))
+		end)
+		run = nil -- even when the summary threw
 	end
 	fireChange()
 end)
@@ -829,6 +844,6 @@ FarmkitBank.OnChange(function(open)
 	button:Show()
 	place()
 	-- Bagnon builds its bank frame after the event, so look again a moment later.
-	C_Timer.After(0, place)
-	C_Timer.After(0.3, place)
+	ns.After(0, place)
+	ns.After(0.3, place)
 end)

@@ -98,7 +98,7 @@ local NEW = {
 		-- Only the window's pane scrolls; over the panel strip the wheel stays the camera's.
 		hit:EnableMouseWheel(chart.style == "full" and chart.mouse)
 		hit:SetScript("OnEnter", function(self)
-			self.chart:Hover(self.index)
+			ns.Protect(self.chart.Hover, self.chart, self.index)
 		end)
 		hit:SetScript("OnLeave", function(self)
 			self.chart:Unhover()
@@ -470,11 +470,11 @@ function Chart:StartReveal(from)
 			next_ = next_ + 1
 		end
 		if not list[next_] then
-			frame:SetScript("OnUpdate", nil)
+			ns.OnUpdate(frame, nil)
 			self.revealT = nil
 		end
 	end
-	self.frame:SetScript("OnUpdate", function(frame, dt)
+	ns.OnUpdate(self.frame, function(frame, dt)
 		self.revealT = self.revealT + dt
 		Step(frame)
 	end)
@@ -482,7 +482,7 @@ function Chart:StartReveal(from)
 end
 
 function Chart:StopReveal()
-	self.frame:SetScript("OnUpdate", nil)
+	ns.OnUpdate(self.frame, nil)
 	self.revealT = nil
 end
 

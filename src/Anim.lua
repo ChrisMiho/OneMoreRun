@@ -80,15 +80,23 @@ local function defaultFormat(v)
 	return tostring(math.floor(v + 0.5))
 end
 
+local function advance(fs, t, now)
+	local p = (now - t.start) / t.seconds
+	if p >= 1 then
+		tweens[fs] = nil
+		fs:SetText(t.format(t.to))
+	else
+		fs:SetText(t.format(t.from + (t.to - t.from) * Anim.EaseOut(p)))
+	end
+end
+
+-- Each tween protected: one that throws is dropped (it would throw every frame)
+-- and the others keep counting.
 local function step()
 	local now = GetTime()
 	for fs, t in pairs(tweens) do
-		local p = (now - t.start) / t.seconds
-		if p >= 1 then
+		if not ns.Protect(advance, fs, t, now) then
 			tweens[fs] = nil
-			fs:SetText(t.format(t.to))
-		else
-			fs:SetText(t.format(t.from + (t.to - t.from) * Anim.EaseOut(p)))
 		end
 	end
 	if next(tweens) == nil then driver:Hide() end
