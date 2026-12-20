@@ -1345,8 +1345,12 @@ local function DrawIdle(p, now)
 	end
 	DrawBar({})
 	last.runID, last.run, last.split, last.rate = nil, nil, nil, 0
-	w.ledger:SetText(muted .. "Today|r " .. idle.today .. dot .. muted .. "Week|r " .. idle.week
-		.. dot .. muted .. "All|r " .. idle.all)
+	-- "All" can be switched off (db.hud.ledgerAll): the player wanted only today and the week.
+	local text = muted .. "Today|r " .. idle.today .. dot .. muted .. "Week|r " .. idle.week
+	if ns.db.hud.ledgerAll ~= false then
+		text = text .. dot .. muted .. "All|r " .. idle.all
+	end
+	w.ledger:SetText(text)
 	Ink(w.ledger, theme.text)
 	w.ledger:Show()
 	w.ledgerHit:Show()
@@ -1536,8 +1540,8 @@ function UI.LedgerTooltip(owner)
 	GameTooltip:SetText("Farming gold by character", t[1], t[2], t[3])
 	for _, c in ipairs(idle.chars) do
 		GameTooltip:AddDoubleLine(c.name, c.runs, t[1], t[2], t[3], m[1], m[2], m[3])
-		GameTooltip:AddDoubleLine("  Today " .. c.today .. "   Week " .. c.week, "All " .. c.all,
-			m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("  Today " .. c.today .. "   Week " .. c.week,
+			ns.db.hud.ledgerAll ~= false and ("All " .. c.all) or "", m[1], m[2], m[3], 1, 1, 1)
 	end
 	GameTooltip:AddLine("Click to open the window", m[1], m[2], m[3])
 	GameTooltip:Show()
