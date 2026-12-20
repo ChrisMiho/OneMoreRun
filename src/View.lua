@@ -178,8 +178,8 @@ local function PanelSplit(db, run)
 	if last then
 		local split = { name = Short(last.id, last.name, db), at = ns.Duration(last.at) }
 		local best = Stats.BestAt(db, last.id, run.id)
-		if best then
-			split.delta, split.ahead = ns.Signed(last.at - best), last.at < best
+		if best and last.at < best then
+			split.delta, split.ahead = ns.Signed(last.at - best), true
 		end
 		return split
 	end
@@ -298,7 +298,92 @@ function View.Kickoff(db, now)
 	return k
 end
 
--- The glance panel. { empty = true } with no runs; outside a run only perHour
+local Time = time or os.time
+
+-- Money for the idle ledger: as the panel shows it, but 10,000g and over as
+-- "24.5k" (100,000g and over "245k") so the line fits.
+local function Ledger(copper)
+	local gold = copper / 10000
+	if gold >= 100000 then
+		return string.format("%dk", math.floor(gold / 1000 + 0.5))
+	elseif gold >= 10000 then
+		return string.format("%.1fk", math.floor(gold / 100 + 0.5) / 10)
+	end
+	return Money(copper)
+end
+
+local function LedgerOrDash(copper)
+	return copper > 0 and Ledger(copper) or "-"
+end
+
+-- Whether a session is being played: the same test as Stats' live session.
+local function Live(db, now)
+	return db.session ~= nil and db.lastAt ~= nil and now - db.lastAt <= Run.SESSION_GAP
+end
+
+-- The idle ledger, the panel between sessions: gold today, this week and all
+-- time over every run, character and dungeon, each run by the day it started in
+-- (local; weeks from Monday). { today, week, all (text), todayValue, weekValue,
+-- allValue (copper), chars = { { name, today, week, all, runs } }, latest played
+-- first; "-" for nothing }.
+function View.Idle(db, now)
+	local d = Date("*t", now)
+	local dayStart = Time({ year = d.year, month = d.month, day = d.day, hour = 0 })
+	local weekStart = ns.Graph.Monday(now)
+	local total = { today = 0, week = 0, all = 0 }
+	local byChar, order = {}, {}
+	for _, run in ipairs(Stats.Runs(db)) do
+		local gold = Run.Market(run)
+		local name = run.char or "?"
+		local c = byChar[name]
+		if not c then
+			c = { name = name, today = 0, week = 0, all = 0, runs = 0, lastAt = 0 }
+			byChar[name] = c
+			order[#order + 1] = c
+		end
+		c.runs, c.lastAt = c.runs + 1, math.max(c.lastAt, run.startAt)
+		for _, t in ipairs({ total, c }) do
+			t.all = t.all + gold
+			if run.startAt >= weekStart then
+				t.week = t.week + gold
+			end
+			if run.startAt >= dayStart then
+				t.today = t.today + gold
+			end
+		end
+	end
+	table.sort(order, function(a, b)
+		if a.lastAt ~= b.lastAt then
+			return a.lastAt > b.lastAt
+		end
+		return a.name < b.name
+	end)
+	local chars = {}
+	for i, c in ipairs(order) do
+		chars[i] = {
+			name = c.name, today = LedgerOrDash(c.today), week = LedgerOrDash(c.week), all = LedgerOrDash(c.all),
+			runs = ns.Count(c.runs, "run"),
+		}
+	end
+	return {
+		today = Ledger(total.today), week = Ledger(total.week), all = Ledger(total.all),
+		todayValue = total.today, weekValue = total.week, allValue = total.all, chars = chars,
+	}
+end
+
+-- What the panel says in place of a fall against all time: the session's runs
+-- and its richest run, "3 runs · best 9g 40s". The panel cheers and never
+-- scolds: a slower session or split is left unsaid (the window still says it).
+local function Cheer(db, s)
+	local best = 0
+	for _, run in ipairs(Stats.Runs(db, View.DefaultSession(db))) do
+		best = math.max(best, Run.Market(run))
+	end
+	return ns.Count(s.runs, "run") .. DOT .. "best " .. Money(best)
+end
+
+-- The glance panel. { empty = true } with no runs; with no session live,
+-- { idle = View.Idle, lockout, countdown } and nothing of the last session; outside a run only perHour
 -- (and perHourValue, copper, for counting it up), delta and lockout. split.best
 -- marks a best time shown before any kill. runValue is runGold in copper.
 -- lockout is the instance cap (PanelLockout); rhythm is how far the open run is
@@ -309,10 +394,20 @@ end
 -- While the open run is its session's only run: ghost (View.Kickoff's, the strip's
 -- faint "last session" line, until the session's own graph has two points), and
 -- until that run lands also kickoff (View.Kickoff), shown in place of the rate, with
--- no delta then.
+-- no delta then. A session behind all time has cheer (Cheer) and no delta; a
+-- split slower than the best has no delta.
 function View.Panel(db, now, char)
 	if #Stats.Runs(db) == 0 then
 		return { empty = true }
+	end
+	if not Live(db, now) then
+		local p = { idle = View.Idle(db, now) }
+		char = PanelChar(db, char)
+		if char then
+			p.lockout = PanelLockout(db, now, char)
+		end
+		p.countdown = p.lockout and p.lockout.capped or nil
+		return p
 	end
 	local lean = { noLoot = true }
 	local s = Stats.Compute(db, now, View.DefaultSession(db), lean)
@@ -321,6 +416,9 @@ function View.Panel(db, now, char)
 		perHour = PerHour(s.marketPerHour), perHourValue = s.marketPerHour,
 		delta = Delta(s, all),
 	}
+	if p.delta and not p.delta.up and not p.delta.flat then
+		p.delta, p.cheer = nil, Cheer(db, s)
+	end
 	char = PanelChar(db, char)
 	if char then
 		p.lockout = PanelLockout(db, now, char)
@@ -347,7 +445,7 @@ function View.Panel(db, now, char)
 		local k = View.Kickoff(db, now)
 		p.ghost = k.ghost
 		if run.landed == nil then
-			p.kickoff, p.delta = k, nil
+			p.kickoff, p.delta, p.cheer = k, nil, nil
 		end
 	end
 	return p

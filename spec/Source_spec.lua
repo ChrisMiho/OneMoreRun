@@ -37,6 +37,33 @@ describe("Source", function()
 		}, twoBosses)
 	end
 
+	describe("group loot rolls", function()
+		it("forgets an item's source after the window time", function()
+			window(T)
+			assert.equal("other", Source.ClaimItem(pool, T + Source.WINDOW + 30, 17732, 1))
+		end)
+
+		it("keeps a rolled item's source until the roll ends", function()
+			window(T)
+			Source.Hold(pool, T + 1, 17732, 60)
+			local kind, npc = Source.ClaimItem(pool, T + 55, 17732, 1)
+			assert.equal("boss", kind)
+			assert.equal(13596, npc)
+		end)
+
+		it("keeps it when the roll starts before the window is read", function()
+			Source.Hold(pool, T, 17732, 60)
+			window(T + 1)
+			assert.equal("boss", (Source.ClaimItem(pool, T + 50, 17732, 1)))
+		end)
+
+		it("lets it go once the roll's time is over", function()
+			window(T)
+			Source.Hold(pool, T, 17732, 60)
+			assert.equal("other", Source.ClaimItem(pool, T + 60 + Source.WINDOW + 1, 17732, 1))
+		end)
+	end)
+
 	it("names the boss an item came from", function()
 		twoBossWindow(T)
 		local kind, npc = Source.ClaimItem(pool, T + 1, 9999, 1)

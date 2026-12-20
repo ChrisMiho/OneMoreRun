@@ -65,6 +65,7 @@ local LABEL_EDGE = 6         -- px between the mini strip's right edge and the l
 local STEPS = 8          -- curve samples per span between points
 local COLUMN = 2         -- fill column width, px
 local DASH, GAP = 3, 4   -- the average line
+local SLIVER = 1e-6       -- px: a dash or a piece shorter than this is done
 local MINI_DOTS = 12     -- the mini style leaves plain dots out past this many points
 local DRAW_IN = 1.1      -- seconds
 local MONEY_ROOM = 38    -- px between points below which ordinary gold labels go (full)
@@ -321,10 +322,12 @@ function Chart:Areas(curve, from, to, base, ay, theme, depth)
 		end
 		if ay and math.abs(ay - cy) > 0.5 then
 			local above = cy < ay
-			local band = self:Box(self:Get("band"), x, math.min(cy, ay), w, math.abs(ay - cy))
-			band:SetDrawLayer("BORDER", 1)
-			Kit().Fill(band, above and theme.pos or theme.neg, 0.2)
-			self:Reveal(x, band)
+			if above or self.style ~= "mini" then
+				local band = self:Box(self:Get("band"), x, math.min(cy, ay), w, math.abs(ay - cy))
+				band:SetDrawLayer("BORDER", 1)
+				Kit().Fill(band, above and theme.pos or theme.neg, 0.2)
+				self:Reveal(x, band)
+			end
 		end
 		x = x + COLUMN
 	end
@@ -350,7 +353,7 @@ function Chart:Point(p, x, y, theme, n, last, money, axis)
 	local full, light = self.style == "full", Light(theme.accent)
 	local coin, epic = theme.bar.coin, Epic()
 	local marker = p.epic and epic or (p.spike and coin or light)
-	local tone = p.above == nil and theme.text or (p.above and theme.pos or theme.neg)
+	local tone = p.above == nil and theme.text or (p.above and theme.pos or self:Below(theme))
 
 	if p.spike then
 		self:Reveal(x, self:Disc(x, y, full and 22 or 16, coin, 0.3, 0))
@@ -668,11 +671,17 @@ function Chart:CheckCross()
 	return true
 end
 
+-- The colour for below average: red in the window's chart, the theme's second
+-- colour in the panel's strip, which never scolds (src/UI.lua).
+function Chart:Below(theme)
+	return self.style == "mini" and theme.accent2 or theme.neg
+end
+
 -- A dashed straight line from a to b (the faint start). `sub` defaults to 2.
 function Chart:Dashed(a, b, thickness, c, alpha, sub)
 	local dx, dy = b[1] - a[1], b[2] - a[2]
 	local length = math.sqrt(dx * dx + dy * dy)
-	if length < 0.5 then
+	if not (length >= 0.5 and length < math.huge) then
 		return
 	end
 	local ux, uy = dx / length, dy / length
@@ -692,16 +701,19 @@ function Chart:DashedPath(pts, thickness, c, alpha, sub)
 		local a, b = pts[i], pts[i + 1]
 		local dx, dy = b[1] - a[1], b[2] - a[2]
 		local length = math.sqrt(dx * dx + dy * dy)
+		if length ~= length or length == math.huge then
+			length = 0
+		end
 		local ux, uy = length > 0 and dx / length or 0, length > 0 and dy / length or 0
 		local d = 0
-		while d < length do
+		while length - d > SLIVER do
 			local e = math.min(d + left, length)
 			if on then
 				self:Segment({ a[1] + ux * d, a[2] + uy * d }, { a[1] + ux * e, a[2] + uy * e }, thickness, c, alpha, sub)
 			end
 			left = left - (e - d)
 			d = e
-			if left <= 0 then
+			if left <= SLIVER then
 				on = not on
 				left = on and DASH or GAP
 			end
@@ -806,7 +818,7 @@ function Chart:DrawLive(register)
 			self.liveArrow = layer:Icon(Kit().ARROW_UP, b[1], b[2] - 5, 8, marker)
 		end
 		-- The gold counts up with the tip (never past the value, through the overshoot).
-		local tone = p.above == nil and theme.text or (p.above and theme.pos or theme.neg)
+		local tone = p.above == nil and theme.text or (p.above and theme.pos or self:Below(theme))
 		local money = live.started and ns.Gold(math.min(self.tip, live.value), COLOUR) or p.money
 		layer:Label(money, self.width - LABEL_EDGE, b[2], 10, live.started and tone or theme.muted, "RIGHT")
 		if register then
@@ -1205,7 +1217,7 @@ function Chart:Tooltip(hit, p, theme)
 	GameTooltip:SetText(tip.title, t[1], t[2], t[3])
 	for i, pair in ipairs(tip.pairs) do
 		if full or i == 1 or pair[3] ~= nil then
-			local c = pair[3] == nil and WHITE or (pair[3] and theme.pos or theme.neg)
+			local c = pair[3] == nil and WHITE or (pair[3] and theme.pos or (full and theme.neg or WHITE))
 			GameTooltip:AddDoubleLine(pair[1], pair[2], m[1], m[2], m[3], c[1], c[2], c[3])
 		end
 	end
@@ -1246,7 +1258,7 @@ function Chart:Hover(i)
 		Kit().Fill(self:Box(piece, x - 0.5, gy, 1, 2), theme.text, 0.35)
 		piece:Show()
 	end
-	local tone = p.above == nil and theme.accent or (p.above and theme.pos or theme.neg)
+	local tone = p.above == nil and theme.accent or (p.above and theme.pos or self:Below(theme))
 	if not self.ring then
 		self.ring = Maker("OVERLAY", true)(self)
 		self.ring:SetDrawLayer("OVERLAY", 6)

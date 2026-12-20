@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- In a group, boss loot you win on a roll now plays its drop sound and counts as the boss's, however long the roll takes.
+- The session button is now "End session", and its tooltip says what it does in two lines.
+- The panel cheers and never scolds: a slower session shows its runs and best run instead of a red drop, a slower boss split shows no red time, and the graph strip has no red.
+- The screen's edges glow in your theme's colour when party lead comes to you, beside the ping (Settings > Screen flash turns it off).
+- Between sessions the panel shows gold made today, this week and all time across your characters (hover for each one, click for the window), instead of the last session's figures.
 - The party lead ping now also plays right after you start a new session, before its
   first run, so passing lead to reset works straight away.
 - **MaraFarmer is now OneMoreRun.** The command is `/omr` (`/mf` is gone), and the

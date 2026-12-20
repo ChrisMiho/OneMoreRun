@@ -425,6 +425,23 @@ local function OnLootMessage(text)
 	end
 end
 
+-- A group loot roll started: the item arrives only once it is won (CHAT_MSG_LOOT),
+-- up to a minute later, so its source is held until then (Source.Hold) and it
+-- still counts as the boss's, with its sound and card row. rollTime is in ms; an
+-- unreadable one is taken as a minute. ROLL_SLACK covers the item's arrival.
+local ROLL_SLACK = 15
+local function OnLootRoll(rollID, rollTime)
+	if not ns.db.open then
+		return
+	end
+	local link = ns.Plain(ns.Call(GetLootRollItemLink, ns.Plain(rollID)))
+	local itemID = type(link) == "string" and ns.ItemID(link) or nil
+	rollTime = ns.Plain(rollTime)
+	local seconds = type(rollTime) == "number" and rollTime > 0 and math.min(rollTime / 1000, 300) or 60
+	ns.Source.Hold(pool, ns.Now(), itemID, seconds + ROLL_SLACK)
+	ns.Debug("roll", tostring(rollID), tostring(link), "held", math.floor(seconds + ROLL_SLACK), "s")
+end
+
 -- Dead creatures, from the loot window or from a unit seen dead. Each GUID is
 -- counted once per run however often it is reported.
 function Tracker.Count(corpses, via)
@@ -708,6 +725,7 @@ function Tracker.Start()
 	-- counted once by GUID, so hearing both is harmless.
 	ns.On("LOOT_READY", OnLootOpened)
 	ns.On("LOOT_OPENED", OnLootOpened)
+	ns.On("START_LOOT_ROLL", OnLootRoll)
 	-- The next window is a new one, even from the same creature or box stack.
 	ns.On("LOOT_CLOSED", function()
 		window = window + 1

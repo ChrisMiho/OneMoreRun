@@ -1153,6 +1153,11 @@ function Contents.look(pane)
 	end, function(on)
 		db.hud.ribbons = on
 	end)
+	y = SwitchRow(pane, y, "Screen flash", "the screen's edges glow when party lead comes to you", function()
+		return db.hud.flash ~= false
+	end, function(on)
+		db.hud.flash = on
+	end)
 	y = SliderRow(pane, y, "Card stays for", 4, 30, 1, function()
 		return math.min(30, math.max(4, tonumber(db.hud.cardTime) or 10))
 	end, function(value)

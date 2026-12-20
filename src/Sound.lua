@@ -174,6 +174,7 @@ function Sound.LeaderCheck(quiet)
 		return
 	end
 	Sound.Play("leader")
+	ns.UI.EdgeFlash()
 	ns.Print("You are party leader now: the instance can be reset.")
 end
 
@@ -190,6 +191,9 @@ function Sound.Test()
 		ns.After((i - 1) * 2, function()
 			ns.Print("Sound: " .. label[kind])
 			Emit(kind)
+			if kind == "leader" then
+				ns.UI.EdgeFlash()
+			end
 		end)
 	end
 end

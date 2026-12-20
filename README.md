@@ -34,7 +34,7 @@ number yet.
 | `/omr` | Show or hide the tracker panel (drag it to move it) |
 | `/omr full`, `/omr history` | Open the window: five tabs for a session or all time, Career for everything farmed (also the panel's window button) |
 | `/omr reset` | Reset the instance, from outside the dungeon (also the panel's reset button) |
-| `/omr new` | End this session; the next run starts a fresh one (the window's Start new session button) |
+| `/omr new` | End this session; the next run starts a fresh one (the panel's flag, clicked twice, or the window's End session button) |
 | `/omr stats`, `/omr session` | All-time numbers, or this session's |
 | `/omr runs [n]` | The last n runs |
 | `/omr bosses`, `/omr mobs`, `/omr loot` | The breakdowns |

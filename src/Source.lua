@@ -38,7 +38,7 @@ local function Total(t)
 end
 
 function Source.New()
-	return { items = {}, coin = Zero(), seen = {} }
+	return { items = {}, coin = Zero(), seen = {}, holds = {} }
 end
 
 local function Expire(pool, now)
@@ -47,14 +47,33 @@ local function Expire(pool, now)
 			pool.seen[key] = nil
 		end
 	end
+	pool.holds = pool.holds or {}
 	for itemID, entry in pairs(pool.items) do
-		if now - entry.at > Source.WINDOW then
+		local hold = pool.holds[itemID]
+		if now - entry.at > Source.WINDOW and not (hold and now <= hold) then
 			pool.items[itemID] = nil
+		end
+	end
+	for itemID, hold in pairs(pool.holds) do
+		if now > hold then
+			pool.holds[itemID] = nil
 		end
 	end
 	if pool.coin.at and now - pool.coin.at > Source.WINDOW then
 		pool.coin = Zero()
 	end
+end
+
+-- A group loot roll for item `itemID` started at `now` and lasts `seconds`: its
+-- source is kept until then (and WINDOW after its last sighting, whichever is
+-- later), since the item only arrives when the roll is won, long after WINDOW.
+-- It can start before or after the window that showed the item is read.
+function Source.Hold(pool, now, itemID, seconds)
+	if not itemID then
+		return
+	end
+	pool.holds = pool.holds or {}
+	pool.holds[itemID] = math.max(pool.holds[itemID] or 0, now + seconds)
 end
 
 -- The kind of one source: `kind` when the caller knows it (a pickpocket window),

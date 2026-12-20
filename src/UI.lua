@@ -31,6 +31,16 @@ local _, ns = ...
 -- session's only one the strip shows last session's graph as a ghost under the live tip
 -- (src/Chart.lua), which fades once the session has two points; no ghost and no strip
 -- on a first session ever.
+-- Between sessions (none live: Run.SESSION_GAP since the last activity, or ended with the
+-- flag) the panel is the idle ledger (View.Idle): "FARM LOG", the cap as always, and one
+-- line of gold today, this week and all time on every character, hovered for each
+-- character and clicked for the window. The player farms on several characters to get
+-- around the cap, and the last session's figures greeted every login, stale. The next
+-- run starts a session and the panel is the session view again.
+-- The panel cheers and never scolds (the player asked for "less loud" when behind):
+-- a session behind all time shows View.Panel's cheer, its runs and best run, muted,
+-- in place of the change; a slower split shows no delta; the strip's below-average
+-- marks are the theme's second colour, not red (src/Chart.lua, mini style only).
 -- Ribbons (UI.Ribbon, queued by src/Ribbon.lua) are a band across the rate and run lines
 -- for a rare moment, opened and faded from the once-a-second tick; "Ribbons" switch
 -- (db.hud.ribbons).
@@ -57,6 +67,7 @@ local WIDTH, PAD, HEADER = 268, 9, 22
 local INNER = WIDTH - PAD * 2      -- the bar's width
 local ICON, BAR_HEIGHT = 14, 7
 local BODY_FULL, BODY_RATE = 86, 38 -- body height with a run open, and with only the rate
+local BODY_IDLE = 26               -- body height for the idle ledger's one line
 local GRAPH, FOLD = 46, 12         -- the graph strip's height and the fold tab's
 local PIP, PIP_GAP = 6, 2          -- an instance-cap pip's size and the gap between two
 local INNER_RULE = WIDTH - 2       -- the header rule's width (the rhythm bar)
@@ -325,6 +336,7 @@ local function ApplyMouse()
 	w.fold:EnableMouse(on)
 	w.graphSwitch:EnableMouse(on)
 	w.deltaTip:EnableMouse(on)
+	w.ledgerHit:EnableMouse(on)
 	w.chart:SetMouse(on)
 end
 
@@ -495,7 +507,7 @@ local function BuildHeader()
 			ns.Tracker.ResetInstance()
 		end)
 	w.reset:SetPoint("RIGHT", w.window, "LEFT", -4, 0)
-	-- The new-session flag, the window's "Start new session": the first click arms it
+	-- The end-session flag, the window's "End session": the first click arms it
 	-- (lit, and the tooltip says so), a second within ARM_TIME seconds ends the session,
 	-- so a stray click mid-farm does nothing.
 	local armedUntil = 0
@@ -529,11 +541,15 @@ local function BuildHeader()
 	w.newSession:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		if GetTime() < armedUntil then
-			GameTooltip:SetText("Click again to start a new session", 1, 0.82, 0)
+			GameTooltip:SetText("Click again to end the session", AMBER[1], AMBER[2], AMBER[3])
+		elseif not ns.db.session then
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("No session running.", theme.muted[1], theme.muted[2], theme.muted[3])
 		else
-			GameTooltip:SetText("Start new session", 1, 1, 1)
-			GameTooltip:AddLine("Ends this session; your next run starts a new one. Nothing is deleted."
-				.. " Click twice: once to arm, again to confirm.", nil, nil, nil, true)
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("Wraps up this session and prints its summary. Nothing is deleted.",
+				nil, nil, nil, true)
+			GameTooltip:AddLine("Click twice to confirm.", 1, 0.82, 0)
 		end
 		GameTooltip:Show()
 	end)
@@ -608,6 +624,30 @@ local function BuildRate(body)
 	w.kick = Text(body, 12)
 	w.kick:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -13)
 	w.kick:Hide()
+	-- The idle ledger (View.Idle), between sessions: one line, a hover listing each
+	-- character, a click opening the window, and a drag moving the panel.
+	w.ledger = Text(body, 11)
+	w.ledger:SetPoint("LEFT", body, "TOPLEFT", PAD, -BODY_IDLE / 2)
+	w.ledger:SetPoint("RIGHT", body, "TOPRIGHT", -PAD, -BODY_IDLE / 2)
+	w.ledger:Hide()
+	local hit = CreateFrame("Button", nil, body)
+	hit:SetPoint("TOPLEFT", body, "TOPLEFT")
+	hit:SetPoint("TOPRIGHT", body, "TOPRIGHT")
+	hit:SetHeight(BODY_IDLE)
+	hit:RegisterForDrag("LeftButton")
+	hit:SetScript("OnDragStart", DragStart)
+	hit:SetScript("OnDragStop", DragStop)
+	hit:SetScript("OnClick", function()
+		ns.Window.Toggle()
+	end)
+	hit:SetScript("OnEnter", function(self)
+		UI.LedgerTooltip(self)
+	end)
+	hit:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	hit:Hide()
+	w.ledgerHit = hit
 end
 
 -- "waiting for first loot" in the run's gold place, a light sweeping across it on a
@@ -1253,6 +1293,35 @@ local function DrawCountdown(nextAt, now)
 	Ink(w.timer, AMBER)
 end
 
+-- Between sessions: "FARM LOG", the cap as always, and the one ledger line in
+-- place of everything about the last session.
+local function DrawIdle(p, now)
+	local idle, muted, dot = p.idle, Code(theme.muted), Code(theme.muted) .. " \194\183 |r"
+	w.title:SetText("FARM LOG")
+	if p.countdown then
+		DrawCountdown(p.lockout.nextAt, now)
+	else
+		w.timer:SetText("")
+	end
+	SetTick(false)
+	w.delta:SetText("")
+	for _, part in ipairs({ w.rate, w.per, w.arrow, w.deltaTip, w.kick, w.run, w.bar }) do
+		part:Hide()
+	end
+	DrawBar({})
+	last.runID, last.run, last.split, last.rate = nil, nil, nil, 0
+	w.ledger:SetText(muted .. "Today|r " .. idle.today .. dot .. muted .. "Week|r " .. idle.week
+		.. dot .. muted .. "All|r " .. idle.all)
+	Ink(w.ledger, theme.text)
+	w.ledger:Show()
+	w.ledgerHit:Show()
+	w.chart:Clear()
+	w.graph:Hide()
+	w.fold:Hide()
+	w.body:SetHeight(BODY_IDLE)
+	frame:SetHeight(HEADER + 3 + BODY_IDLE)
+end
+
 local function Draw(p, now)
 	DrawPips(p.lockout, now)
 	DrawRule(p)
@@ -1268,6 +1337,12 @@ local function Draw(p, now)
 		return
 	end
 	w.body:Show()
+	if p.idle then
+		DrawIdle(p, now)
+		return
+	end
+	w.ledger:Hide()
+	w.ledgerHit:Hide()
 	local k = p.kickoff
 	w.rate:SetShown(not k)
 	w.per:SetShown(not k)
@@ -1292,6 +1367,11 @@ local function Draw(p, now)
 		w.arrow:SetTexture(p.delta.up and "Interface\\Buttons\\Arrow-Up-Up" or "Interface\\Buttons\\Arrow-Down-Up")
 		w.arrow:SetVertexColor(c[1], c[2], c[3])
 		w.arrow:Show()
+	elseif p.cheer then
+		w.delta:SetText(p.cheer)
+		Ink(w.delta, theme.muted)
+		w.arrow:Hide()
+		w.deltaTip:Hide()
 	else
 		w.delta:SetText("")
 		w.arrow:Hide()
@@ -1338,6 +1418,94 @@ local function Draw(p, now)
 	DrawBar(p.bar or {})
 	w.body:SetHeight(BODY_FULL)
 	frame:SetHeight(HEADER + 3 + BODY_FULL + DrawGraph())
+end
+
+--------------------------------------------------------------------------
+-- The screen-edge flash: party lead came to this character
+--------------------------------------------------------------------------
+
+-- A glow from all four edges of the screen in the theme's second colour (the
+-- first is red for the Horde, and a red edge reads as the game's low-health
+-- warning), pulsing twice over FLASH_TIME; with reduce motion one slow fade.
+-- Beside the ping (src/Sound.lua), for when the sound is missed. "Screen flash"
+-- switch (db.hud.flash). Its own frame on UIParent: it shows with the panel hidden.
+local FLASH_TIME, FLASH_DEPTH, FLASH_ALPHA = 1.5, 110, 0.55
+local flash
+
+local function BuildFlash()
+	local f = CreateFrame("Frame", nil, UIParent)
+	f:SetAllPoints(UIParent)
+	f:SetFrameStrata("FULLSCREEN_DIALOG")
+	f:EnableMouse(false)
+	f.edges = {}
+	local sides = {
+		{ "TOPLEFT", "TOPRIGHT", "VERTICAL", false },
+		{ "BOTTOMLEFT", "BOTTOMRIGHT", "VERTICAL", true },
+		{ "TOPLEFT", "BOTTOMLEFT", "HORIZONTAL", true },
+		{ "TOPRIGHT", "BOTTOMRIGHT", "HORIZONTAL", false },
+	}
+	for i, side in ipairs(sides) do
+		local tex = f:CreateTexture(nil, "OVERLAY")
+		tex:SetPoint(side[1])
+		tex:SetPoint(side[2])
+		if side[3] == "VERTICAL" then
+			tex:SetHeight(FLASH_DEPTH)
+		else
+			tex:SetWidth(FLASH_DEPTH)
+		end
+		tex.orientation, tex.edgeFirst = side[3], side[4]
+		f.edges[i] = tex
+	end
+	f:Hide()
+	return f
+end
+
+function UI.EdgeFlash()
+	local db = ns.db
+	if type(db) ~= "table" or (db.hud and db.hud.flash == false) then
+		return
+	end
+	flash = flash or BuildFlash()
+	local c = (theme or Theme.Get(Theme.Key(db, ns.Call(UnitFactionGroup, "player")))).accent2
+	local edge, inner = { c[1], c[2], c[3], 1 }, { c[1], c[2], c[3], 0 }
+	for _, tex in ipairs(flash.edges) do
+		if tex.edgeFirst then
+			Anim.Gradient(tex, tex.orientation, edge, inner)
+		else
+			Anim.Gradient(tex, tex.orientation, inner, edge)
+		end
+	end
+	local reduced, t = Anim.Reduced(), 0
+	flash:SetAlpha(0)
+	flash:Show()
+	flash:SetScript("OnUpdate", function(self, elapsed)
+		t = t + elapsed
+		if t >= FLASH_TIME then
+			self:SetScript("OnUpdate", nil)
+			self:Hide()
+			return
+		end
+		local phase = reduced and t / FLASH_TIME or (t % (FLASH_TIME / 2)) / (FLASH_TIME / 2)
+		self:SetAlpha(FLASH_ALPHA * math.sin(math.pi * phase))
+	end)
+end
+
+-- The idle ledger's tooltip: each character's today / week / all-time gold and runs.
+function UI.LedgerTooltip(owner)
+	local idle = model and model.idle
+	if not idle then
+		return
+	end
+	local m, t = theme.muted, theme.text
+	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+	GameTooltip:SetText("Farming gold by character", t[1], t[2], t[3])
+	for _, c in ipairs(idle.chars) do
+		GameTooltip:AddDoubleLine(c.name, c.runs, t[1], t[2], t[3], m[1], m[2], m[3])
+		GameTooltip:AddDoubleLine("  Today " .. c.today .. "   Week " .. c.week, "All " .. c.all,
+			m[1], m[2], m[3], 1, 1, 1)
+	end
+	GameTooltip:AddLine("Click to open the window", m[1], m[2], m[3])
+	GameTooltip:Show()
 end
 
 -- The bar's tooltip: each source's gold and share, then the vendor-only total.
