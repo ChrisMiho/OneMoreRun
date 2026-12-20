@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The party lead ping now also plays right after you start a new session, before its
+  first run, so passing lead to reset works straight away.
 - **MaraFarmer is now OneMoreRun.** The command is `/omr` (`/mf` is gone), and the
   addon folder and saved file are named OneMoreRun. Coming from a MaraFarmer beta:
   with the game closed, delete `Interface/AddOns/MaraFarmer`, then in
