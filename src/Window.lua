@@ -97,8 +97,11 @@ end
 local function Enter(self)
 	if self.tip and self.data then
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		self.tip(self.data)
-		GameTooltip:Show()
+		if ns.Protect(self.tip, self.data) then
+			GameTooltip:Show()
+		else
+			GameTooltip:Hide()
+		end
 	end
 end
 
@@ -555,7 +558,7 @@ local function RunGraph(pane, db, now, y)
 	-- the pane (Draw.overview) are taken off, so it fits without scrolling.
 	local height = math.max(120, VIEW - (y + 14) - 8)
 	At(pane, pane.chart.frame, 0, y + 14)
-	local key = selected .. ":" .. #g.points .. ":" .. g.unit
+	local key = tostring(selected) .. ":" .. #g.points .. ":" .. tostring(g.unit)
 	pane.chart:Draw(g, INNER, height, key ~= pane.chartKey)
 	pane.chartKey = key
 	return y + 14 + height + 4
@@ -1314,7 +1317,14 @@ local function DrawPane(db, now)
 	pane.view = VIEW
 	pane.content:SetWidth(INNER)
 	Begin(pane)
-	local model, height = Draw[current](pane, db, now)
+	-- Protected so a tab that throws still finishes its pool (no stale rows left
+	-- showing) and the window, its header and the other tabs keep working.
+	local model, height
+	if not ns.Protect(function()
+		model, height = Draw[current](pane, db, now)
+	end) then
+		model, height = {}, 0
+	end
 	Finish(pane)
 	pane.height = height or 0
 	if pane.height > VIEW and Grow(pane.height) then
@@ -1671,17 +1681,31 @@ end
 -- Public
 --------------------------------------------------------------------------
 
+-- A build that throws is thrown away, so the next open builds afresh rather than
+-- painting a half-made window.
+local function TryBuild()
+	if ns.Protect(Build) then
+		return true
+	end
+	if frame then
+		frame:Hide()
+	end
+	frame = nil
+	w, panes = {}, {}
+	return false
+end
+
 function Window.Toggle()
-	if not frame then
-		Build()
+	if not frame and not TryBuild() then
+		return
 	end
 	if frame:IsShown() then
 		frame:Hide()
 		return
 	end
 	selected = View.DefaultSession(ns.db)
-	Sessions(ns.db, ns.Now(), true)
-	Paint()
+	ns.Protect(Sessions, ns.db, ns.Now(), true)
+	ns.Protect(Paint)
 	frame:Show()
 	current = nil
 	Window.Select(ValidTab(ns.db.hud.tab))

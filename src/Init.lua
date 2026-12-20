@@ -29,6 +29,7 @@ ns.defaults = {
 	instances = {},    -- { at, char, name }: other dungeons entered (see src/Lockout.lua)
 	blocks = {},       -- { at, char }: times the game said the hourly cap was reached
 	lastInstance = {}, -- [character] = name of the last other dungeon entered
+	kits = {},         -- [character] = the farm kit (src/Farmkit.lua)
 	junk = {},         -- grey item ids looted in the instance (see src/Junk.lua)
 	junkKeep = 10000,  -- never destroy a grey stack worth this much copper at auction
 	-- routes[dungeon key] is made from the dungeon's default when first asked for
@@ -72,9 +73,11 @@ local function LoadSaved()
 	if type(db.hud) == "table" then
 		db.hud.x, db.hud.y = nil, nil
 	end
-	Run.Migrate(db)
+	-- The saved table is used from here on even if a step below throws on an odd
+	-- old save: otherwise this session's changes would go to a copy and be lost.
 	ns.db = db
-	Run.CloseStale(db, ns.Now())
+	ns.Protect(Run.Migrate, db)
+	ns.Protect(Run.CloseStale, db, ns.Now())
 end
 
 --------------------------------------------------------------------------
@@ -271,13 +274,14 @@ local function Help()
 	print("  /omr history - the window (pick a session at its top);  /omr new - end this session")
 	print("  /omr config - settings (also the cog on the panel)")
 	print("  /omr junk - destroy the next grey item you looted in a dungeon")
+	print("  /omr kit - at the bank, refill your farm kit;  /omr kit preview - what it would do")
 	print("  /omr sound - turn sounds on or off;  /omr sound test - hear each one")
 	print("  /omr end - close the current run now;  /omr pos - put the panel back")
 	print("  /omr debug - print each tracked event;  /omr wipe confirm - delete all saved runs")
 end
 
 SLASH_ONEMORERUN1 = "/omr"
-SlashCmdList["ONEMORERUN"] = function(msg)
+local function Command(msg)
 	local command, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
 	local db = ns.db
 	if command == "" then
@@ -306,6 +310,12 @@ SlashCmdList["ONEMORERUN"] = function(msg)
 		ns.Settings.Toggle()
 	elseif command == "junk" then
 		ns.Junk.DestroyNext()
+	elseif command == "kit" then
+		if rest == "preview" then
+			ns.FarmkitBank.Preview()
+		else
+			ns.FarmkitBank.Press()
+		end
 	elseif command == "sound" then
 		if rest == "test" then
 			ns.Sound.Test()
@@ -341,6 +351,11 @@ SlashCmdList["ONEMORERUN"] = function(msg)
 	ns.UI.Refresh()
 end
 
+-- Protected: a command that throws is told once in chat instead of as a game error.
+SlashCmdList["ONEMORERUN"] = function(msg)
+	ns.Protect(Command, msg)
+end
+
 --------------------------------------------------------------------------
 -- Start-up
 --------------------------------------------------------------------------
@@ -349,8 +364,8 @@ ns.On("ADDON_LOADED", function(name)
 	if name ~= addonName then
 		return
 	end
-	LoadSaved()
-	ns.Tracker.Start()
+	ns.Protect(LoadSaved)
+	ns.Tracker.Start() -- tracking starts even when loading the save went wrong
 end)
 
 ns.On("PLAYER_LOGIN", function()

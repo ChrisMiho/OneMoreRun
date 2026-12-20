@@ -189,7 +189,8 @@ function Run.Finish(db, endAt)
 		run.combat = run.combat + math.max(0, run.endAt - run.combatSince)
 	end
 	run.inside, run.seen, run.combatSince, run.fights = nil, nil, nil, nil
-	if #run.kills == 0 and Run.Gold(run) == 0 then
+	-- Market, not Gold: loot with only an auction price is still a gain.
+	if #run.kills == 0 and Run.Market(run) == 0 then
 		-- Dropped from the history, but the entry still used an instance slot.
 		db.instances = db.instances or {}
 		db.instances[#db.instances + 1] = { at = run.startAt, char = run.char, name = ns.Data.Name(Run.Dungeon(run), db) }
@@ -524,18 +525,12 @@ function Run.Gathered(db, now, kind)
 	return run
 end
 
--- `count` of a looted item worth `value` (vendor) and `worth` (best price)
--- each were destroyed to make bag space: they no longer count as gold.
--- `itemID`, when known, takes them off the run's item counts too. The worth
--- taken off is the loot entry's own where it has one (all of what is left when
--- the last of the item goes), so marketValue stays the sum of the entries' wt.
-function Run.Destroyed(db, now, count, value, worth, itemID)
-	local run = db.open
-	if not run then
-		return nil
-	end
+-- Takes `count` of an item off one run: its gold, its worth, the bucket of the
+-- source it was looted from and, with `entry` (its loot entry), the item count.
+-- The worth taken off is the entry's own where it has one (all of what is left
+-- when the last of the item goes), so marketValue stays the sum of the entries' wt.
+local function TakeOff(run, count, value, worth, entry, itemID)
 	local lost = (worth or value) * count
-	local entry = itemID and run.loot and run.loot[itemID]
 	if entry then
 		entry.n = entry.n - count
 		if entry.n <= 0 then
@@ -561,8 +556,47 @@ function Run.Destroyed(db, now, count, value, worth, itemID)
 	if run.marketValue then
 		run.marketValue = math.max(0, run.marketValue - lost)
 	end
+end
+
+-- `count` of a looted item worth `value` (vendor) and `worth` (best price)
+-- each were destroyed to make bag space: they no longer count as gold.
+-- The trash can clears greys looted in any run, and a stack can hold several
+-- runs' worth, so with `itemID` each piece comes off the run that looted it: the
+-- open run first, then the newest earlier ones, no more than each one holds.
+-- Pieces no run holds were never counted as gold: they are only counted as
+-- destroyed. Without `itemID` (older callers) it all comes off the open run.
+function Run.Destroyed(db, now, count, value, worth, itemID)
+	local open = db.open
+	if not open then
+		return nil
+	end
+	if not itemID then
+		TakeOff(open, count, value, worth)
+		Touch(db, now)
+		return open
+	end
+	local left = count
+	local function From(run)
+		local entry = run.loot and run.loot[itemID]
+		if left > 0 and entry and (entry.n or 0) > 0 then
+			local taken = math.min(left, entry.n)
+			TakeOff(run, taken, value, worth, entry, itemID)
+			left = left - taken
+		end
+	end
+	From(open)
+	local runs = db.runs or {}
+	for i = #runs, 1, -1 do
+		if runs[i] ~= open then
+			From(runs[i])
+		end
+	end
+	if left > 0 then
+		open.destroyed = (open.destroyed or 0) + left
+		open.destroyedValue = (open.destroyedValue or 0) + value * left
+	end
 	Touch(db, now)
-	return run
+	return open
 end
 
 -- The player's money changed by `delta` copper. At a merchant it is a sale

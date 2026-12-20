@@ -115,7 +115,7 @@ function Tracker.CheckZone()
 	end
 	smWaits = 0
 	if key then
-		local ghost = ns.Call(UnitIsDeadOrGhost, "player") == true
+		local ghost = ns.Call(UnitIsDeadOrGhost, "player") and true or false -- 1 on some clients
 		local run, what, closed = Run.Enter(db, now, Char(), ghost, key)
 		run.instanceName = instanceName or run.instanceName
 		if what ~= "same" then
@@ -234,7 +234,7 @@ end
 -- Loot
 --------------------------------------------------------------------------
 
-local GetItem = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local GetItem = ns.ItemInfo
 
 -- What Auctionator last saw one of this item sell for, in copper, or nil:
 -- nothing for an item that binds when picked up or belongs to a quest, when
@@ -590,8 +590,11 @@ local function OnMoney()
 	if type(money) ~= "number" then
 		return
 	end
-	if lastMoney then
-		local delta = money - lastMoney
+	-- Moved on first, so a change that throws below is never counted twice.
+	local before = lastMoney
+	lastMoney = money
+	if before then
+		local delta = money - before
 		local split, bosses
 		local open = ns.db.open
 		local pendingBox = ns.Source.Pending(pool, ns.Now(), "box")
@@ -621,7 +624,6 @@ local function OnMoney()
 			Changed()
 		end
 	end
-	lastMoney = money
 end
 
 --------------------------------------------------------------------------
@@ -668,7 +670,7 @@ end
 function Tracker.Start()
 	ns.On("PLAYER_ENTERING_WORLD", function()
 		lastMoney = ns.Call(GetMoney) or lastMoney
-		ns.Sound.LeaderCheck(true)
+		ns.Protect(ns.Sound.LeaderCheck, true) -- a sound must not stop the zone check
 		Tracker.CheckZone()
 		-- The instance id is not always ready on the first frame of a load screen.
 		ns.After(2, Tracker.CheckZone)
