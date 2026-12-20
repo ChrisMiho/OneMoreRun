@@ -12,8 +12,8 @@ local _, ns = ...
 --           the bags (how many greys can go, which the limit keeps) and Destroy next grey.
 --   Route   the dungeon, its bosses as a scrolling tick list (the last one in
 --           kill order in gold), quick picks; under "Troubleshooting" the notes.
---   Kit     this character's farm kit (src/Farmkit.lua): what to wear, carry or stock
---           (a count is the least to carry), and what is never banked; Preview and Refill kit.
+--   Kit     this character's farm kit (src/Farmkit.lua): what to wear, carry, stock (a
+--           count is the least to carry) or keep as the riding set; Preview and Grab kit.
 -- Every control writes a saved field that existed before; the only ones the window
 -- adds are db.hud.settingsTab, the tab last open, and db.hud.trash, the trash can.
 --
@@ -1243,10 +1243,10 @@ end
 -- Kit
 --------------------------------------------------------------------------
 
-local KIT_ROW, KIT_VIEW, KEEP_VIEW = 22, 66, 24 -- a kit row, the kit list's height, the keep list's
+local KIT_ROW, KIT_VIEW = 22, 110 -- a kit row, the kit list's height
 local ROLE_W = 62
 local TIMES = "\195\151"
-local ROLES = { { "wear", "Wear" }, { "carry", "Carry" }, { "stock", "Stock" } }
+local ROLES = { { "wear", "Wear" }, { "carry", "Carry" }, { "stock", "Stock" }, { "ride", "Ride" } }
 
 local function KitData()
 	return ns.Farmkit.Get(ns.db, ns.Call(UnitName, "player") or "?")
@@ -1490,26 +1490,6 @@ local function NewKitRow(list)
 	return row
 end
 
-local function NewKeepRow(list)
-	local row = CreateFrame("Frame", nil, list.content)
-	row:SetHeight(KIT_ROW)
-	IconAndName(row)
-	row.remove = RemoveButton(row, function(r)
-		ns.Farmkit.Keep(KitData(), r.id, false)
-	end)
-	row.text:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
-	return row
-end
-
-local function KeepIds()
-	local ids = {}
-	for id in pairs(KitData().keep or {}) do
-		ids[#ids + 1] = id
-	end
-	table.sort(ids)
-	return ids
-end
-
 local function FillItemRow(row, id, t)
 	row.id = id
 	row.icon:SetTexture(ns.Call(ns.ItemIcon, id) or "Interface\\Icons\\INV_Misc_QuestionMark")
@@ -1519,7 +1499,8 @@ local function FillItemRow(row, id, t)
 end
 
 function Contents.kit(pane)
-	local y = Lead(pane, 0, "At the bank, one press: wear, carry, restock, and bank the rest.", 2)
+	local y = Lead(pane, 0, "At the bank, one press grabs what you farm with and puts the gear on."
+		.. " Clearing your bags is up to you.", 2)
 	y = ButtonRow(pane, y, "Add what I'm wearing", "Add", 50, function()
 		ns.Farmkit.AddWorn(KitData(), ns.FarmkitBank.Snapshot().worn)
 		Changed()
@@ -1528,6 +1509,11 @@ function Contents.kit(pane)
 		ns.Farmkit.AddBags(KitData(), ns.FarmkitBank.Snapshot().bags, IsGear)
 		Changed()
 	end, "Adds each item you carry: weapons and armour once, everything else at the amount you carry now.")
+	y = ButtonRow(pane, y, "Add riding gear I'm wearing", "Add", 50, function()
+		ns.Farmkit.AddRiding(KitData(), ns.FarmkitBank.Snapshot().worn)
+		Changed()
+	end, "Adds your worn trinkets, boots and gloves as the riding set (Ride): kept in your bags, and"
+		.. " grabbed from the bank whenever one is in there.")
 	y = AddBox(pane, y - 2, "Drop an item here, or type its name", function(id)
 		if ns.Farmkit.Has(KitData(), id) then
 			ns.Print("Already in the kit.")
@@ -1540,27 +1526,19 @@ function Contents.kit(pane)
 		return KitData().items
 	end, function(row, _, e, t)
 		FillItemRow(row, e.id, t)
-		local counted = e.role ~= "wear"
+		local counted = e.role ~= "wear" and e.role ~= "ride"
 		row.count:SetShown(counted)
 		row.count.Paint(t)
 		if counted and not row.count:HasFocus() then
 			row.count:SetText(tostring(e.count or 1))
 		end
 	end, "Nothing in the kit yet.")
-	y = Section(pane, y - 2, "Never bank")
-	y = ScrollList(pane, y, KEEP_VIEW, KIT_ROW, NewKeepRow, KeepIds, function(row, _, id, t)
-		FillItemRow(row, id, t)
-	end, "Nothing kept.")
-	y = AddBox(pane, y, "Drop an item here to keep it in your bags", function(id)
-		ns.Farmkit.Keep(KitData(), id, true)
-		Changed()
-	end)
 
 	local row = CreateFrame("Frame", nil, pane)
 	row:SetPoint("TOPLEFT", 0, y - 4)
 	row:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
 	row:SetHeight(ROW)
-	local refill = Kit.FlatButton(row, "Refill kit", 76, function()
+	local refill = Kit.FlatButton(row, "Grab kit", 76, function()
 		ns.FarmkitBank.Press()
 	end)
 	refill:SetPoint("RIGHT", 0, 0)
@@ -1569,7 +1547,7 @@ function Contents.kit(pane)
 		ns.FarmkitBank.Preview()
 	end)
 	preview:SetPoint("RIGHT", refill, "LEFT", -6, 0)
-	Tip(preview, "Prints what a press would do, without doing it.")
+	Tip(preview, "Prints what a press would grab and put on, without doing it.")
 	drawers[#drawers + 1] = function(t)
 		Kit.PaintButton(refill, t)
 		Kit.PaintButton(preview, t)

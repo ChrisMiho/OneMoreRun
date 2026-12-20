@@ -1,60 +1,31 @@
 local _, ns = ...
 
 -- The farm kit planner: given what the character should have (the kit) and where
--- everything is now, it says what to move so that one press at the bank leaves the
--- right gear worn, the kit's spares and consumables in the bags at least at their
--- counts, and the clutter in the bank. It makes no game calls, so it is tested.
---   * The trip it is for: the player comes back from questing or a dungeon, sells,
---     and walks to the bank. One press puts away what they carry around (materials,
---     soulbound gear, quest items for quests not yet done) and puts the farm gear on.
---     Stays decides by kind: unbound means sellable, so unbound gear and odd finds
---     stay to be sold, mailed or auctioned; consumables and reagents stay for use; any
---     item (a quest item, or a material such as Deeprock Salt) stays while a quest that
---     is ready to turn in wants it (s.questReady), and a quest item whose quest is not
---     ready is banked. Kit items stay at any
---     count: a kit count is a minimum, and extras are never banked.
---   * When the bank is short, deposits go by priority (Group): stacks that merge into
---     a bank stack first (they need no slot), then gear the kit takes off, other
---     soulbound items, quest items, and materials last (the easiest to sell instead).
---     Within a group the most valuable goes first. Gear coming off only reaches the
---     bags after its equip, so slots are kept back for it. What gets no slot is
---     returned in didntFit, with no move planned. state.bankFree nil means no limit.
---   * Always kept, never banked: conjured items, the Hearthstone (6948), Soul
---     Shards (6265), the warlock stones (see ALWAYS), anything on the kit's keep list,
---     and special bags (profession bags, the keyring). Things the player made or must
---     carry are not "excess".
+-- everything is now, it says what to take from the bank and what to put on, so one
+-- press at the bank leaves the farm gear worn and the kit's spares and consumables in
+-- the bags at least at their counts. It makes no game calls, so it is tested.
+--   * It only grabs. Nothing is ever put back in the bank: the player clears their
+--     own bags before farming. Gear an equip takes off stays in the bags. (An earlier
+--     build also banked the clutter by kind and by bank room; the player cut it, as
+--     every player's idea of clutter is different and the rules kept growing.)
+--   * A kit count is a minimum: extra copies are left alone.
+--   * Roles: wear (put on), carry (in the bags, or worn in a slot no wear entry
+--     claims), stock (a consumable count) and ride, the riding set (riding
+--     trinkets, boots, gloves). Ride plans as carry: the player once banked the
+--     riding set by mistake, and the next press brings it back. It is its own role
+--     so the kit tab can show it and add it from what is worn in one click.
 --   * One rule per slot and per id: only the first wear entry of a slot counts, and
 --     every carry/stock entry of one id adds up to a single target count. Two rules
 --     for one thing would move it back and forth forever. Editing keeps the kit that
 --     way; Plan copes with older saved data that is not.
---   * state.skip = { ["bag:slot"] = true } lists bag slots the caller gave up banking
---     (the bank was full); Plan plans no deposit from them.
---   * An empty kit plans nothing at all, so a press never empties the bags by
---     accident. A locked slot (mid-move) is never touched.
---   * Moves come back as deposits, then equips, then takes: space is freed first.
+--   * An empty kit plans nothing. A locked slot (mid-move) is never touched.
+--   * Moves come back as equips, then takes.
 --   * The caller does one move, waits for the bag update, then plans again. Each
 --     plan is made from fresh state; Stalled tells it a move did not take effect,
 --     so it stops instead of repeating forever.
 
 local Farmkit = {}
 ns.Farmkit = Farmkit
-
--- Hearthstone and Soul Shard, plus the warlock stones as a backstop in case the
--- client does not mark them conjured: Soulstones 5232, 16892, 16893, 16895, 16896;
--- Healthstones 5509-5512, 9421, 19004-19013; Spellstones 5522, 13602, 13603;
--- Firestones 1254, 13699-13701.
-Farmkit.ALWAYS = { [6948] = true, [6265] = true }
-for _, id in ipairs({
-	5232, 16892, 16893, 16895, 16896,
-	5509, 5510, 5511, 5512, 9421,
-	5522, 13602, 13603,
-	1254, 13699, 13700, 13701,
-}) do
-	Farmkit.ALWAYS[id] = true
-end
-for id = 19004, 19013 do
-	Farmkit.ALWAYS[id] = true
-end
 
 local function copyMove(kind, s, extra)
 	local m = { kind = kind, bag = s.bag, slot = s.slot, id = s.id }
@@ -84,65 +55,20 @@ local function draw(kind, stacks, need, out)
 	return need
 end
 
--- A quest item: class 12, or bind type 4 (as Mastercraft reads it).
-local function isQuest(s)
-	return s.class == 12 or s.bindType == 4
-end
-
--- True when a bag stack that is not in the kit stays in the bags; first match wins.
-function Farmkit.Stays(s)
-	if s.class == nil then
-		return true
-	elseif s.questReady then
-		return true
-	elseif s.class == 0 or s.class == 5 then
-		return true
-	elseif isQuest(s) then
-		return s.questReady == true
-	elseif s.class == 7 then
-		return false
-	elseif s.bound then
-		return false
-	end
-	return true
-end
-
--- The deposit priority group of a stack that needs a bank slot: 2 gear the kit took
--- off, 3 other soulbound, 4 quest items, 5 materials. (1, a stack that merges into
--- the bank, is decided in Plan.)
-function Farmkit.Group(s, swapped)
-	if swapped and swapped[s.id] then
-		return 2
-	elseif isQuest(s) then
-		return 4
-	elseif s.class == 7 then
-		return 5
-	end
-	return 3
-end
-
-local function slotKey(s)
-	return s.bag .. ":" .. s.slot
-end
-Farmkit.SlotKey = slotKey
-
 function Farmkit.Plan(kit, state)
-	local plan = { moves = {}, missing = {}, didntFit = {} }
+	local plan = { moves = {}, missing = {} }
 	if not kit or not kit.items or #kit.items == 0 then
 		return plan
 	end
-	local keep, skip = kit.keep or {}, state.skip or {}
 	local bags, bank, worn = state.bags or {}, state.bank or {}, state.worn or {}
-	local deposits, equips, takes = {}, {}, {}
-	local inKit, claimed = {}, {}
-	local usedBag, usedBank = {}, {}
+	local equips, takes = {}, {}
+	local claimed, usedBag, usedBank = {}, {}, {}
 	-- The rules: the first wear entry of each slot, and one target per carry/stock id.
 	local wear, targets, order = {}, {}, {}
 	for _, e in ipairs(kit.items) do
 		if e.role == "wear" then
 			if e.slot and not claimed[e.slot] then
 				claimed[e.slot] = true
-				inKit[e.id] = true
 				wear[#wear + 1] = e
 			end
 		else
@@ -153,44 +79,32 @@ function Farmkit.Plan(kit, state)
 				order[#order + 1] = t
 			end
 			t.want = t.want + (e.count or 1)
-			t.carry = t.carry or e.role == "carry"
-			inKit[e.id] = true
+			t.carry = t.carry or e.role == "carry" or e.role == "ride"
 		end
 	end
 
-	local function bankable(s)
-		return not (s.locked or s.special or s.conjured or Farmkit.ALWAYS[s.id] or keep[s.id] or skip[slotKey(s)])
-	end
-
-	local function find(list, id, used, allowSpecial)
+	local function find(list, id, used)
 		for _, s in ipairs(list) do
-			if s.id == id and not used[s] and not s.locked and (allowSpecial or not s.special) then
+			if s.id == id and not used[s] and not s.locked then
 				return s
 			end
 		end
 	end
 
-	-- Bank slots kept back for gear that comes off when a found wear item goes on.
-	local reserve = 0
 	for _, e in ipairs(wear) do
 		if worn[e.slot] ~= e.id then
-			local found = true
 			local s = find(bags, e.id, usedBag)
 			if s then
 				usedBag[s] = true
 				equips[#equips + 1] = copyMove("equip", s, { invSlot = e.slot })
 			else
-				s = find(bank, e.id, usedBank, true)
+				s = find(bank, e.id, usedBank)
 				if s then
 					usedBank[s] = true
 					takes[#takes + 1] = copyMove("take", s)
 				else
-					found = false
 					plan.missing[#plan.missing + 1] = { id = e.id, short = 1 }
 				end
-			end
-			if found and worn[e.slot] ~= nil and not inKit[worn[e.slot]] then
-				reserve = reserve + 1
 			end
 		end
 	end
@@ -212,7 +126,7 @@ function Farmkit.Plan(kit, state)
 		if have < t.want then
 			local from = {}
 			for _, s in ipairs(bank) do
-				if s.id == t.id and not s.locked then
+				if s.id == t.id and not s.locked and not usedBank[s] then
 					from[#from + 1] = s
 				end
 			end
@@ -223,45 +137,7 @@ function Farmkit.Plan(kit, state)
 		end
 	end
 
-	-- The fit pass. Room per id is what the bank's stacks of that id can still take.
-	local room = {}
-	for _, s in ipairs(bank) do
-		if not (s.special or s.locked) then
-			room[s.id] = (room[s.id] or 0) + math.max(0, (s.stackMax or s.count) - s.count)
-		end
-	end
-	local rest = {}
-	for _, s in ipairs(bags) do
-		if bankable(s) and not (usedBag[s] or inKit[s.id]) and not Farmkit.Stays(s) then
-			if (room[s.id] or 0) >= s.count then
-				room[s.id] = room[s.id] - s.count
-				deposits[#deposits + 1] = copyMove("deposit", s)
-			else
-				rest[#rest + 1] = { s = s, group = Farmkit.Group(s, state.swapped), worth = (s.value or 0) * s.count,
-					n = #rest + 1 }
-			end
-		end
-	end
-	table.sort(rest, function(a, b)
-		if a.group ~= b.group then
-			return a.group < b.group
-		elseif a.worth ~= b.worth then
-			return a.worth > b.worth
-		end
-		return a.n < b.n
-	end)
-	local free, used = state.bankFree or math.huge, 0
-	for _, c in ipairs(rest) do
-		local limit = c.group == 2 and free or free - reserve
-		if used < limit then
-			used = used + 1
-			deposits[#deposits + 1] = copyMove("deposit", c.s)
-		else
-			plan.didntFit[#plan.didntFit + 1] = { id = c.s.id, count = c.s.count }
-		end
-	end
-
-	for _, list in ipairs({ deposits, equips, takes }) do
+	for _, list in ipairs({ equips, takes }) do
 		for _, m in ipairs(list) do
 			plan.moves[#plan.moves + 1] = m
 		end
@@ -279,8 +155,7 @@ function Farmkit.Stalled(last, move)
 		and last.id == move.id
 end
 
--- Kit data and editing. Every edit clears `confirmed`, so the next press shows the
--- preview again. A wear entry always carries the inventory slot it goes in.
+-- Kit data and editing. A wear entry always carries the inventory slot it goes in.
 
 local TIMES = "\195\151" -- the multiplication sign, UTF-8
 
@@ -300,9 +175,11 @@ function Farmkit.Get(db, char)
 	db.kits = db.kits or {}
 	local kit = db.kits[char]
 	if not kit then
-		kit = { items = {}, keep = { [7005] = true }, confirmed = false }
+		kit = { items = {} }
 		db.kits[char] = kit
 	end
+	-- Older builds kept a never-bank list and a preview flag; nothing reads them now.
+	kit.keep, kit.confirmed = nil, nil
 	return kit
 end
 
@@ -353,13 +230,11 @@ function Farmkit.Add(kit, id, role, extra)
 		entry.slot = nil
 		entry.count = extra.count or entry.count or 1
 	end
-	kit.confirmed = false
 	return true
 end
 
 function Farmkit.Remove(kit, index)
 	table.remove(kit.items, index)
-	kit.confirmed = false
 end
 
 -- Rings and trinkets have a twin slot (11/12, 13/14).
@@ -393,8 +268,7 @@ function Farmkit.SetRole(kit, index, role, slot)
 		if other then
 			kit.items[other].role = role
 			table.remove(kit.items, index)
-			kit.confirmed = false
-			return true
+					return true
 		end
 		e.slot = nil
 		e.count = e.count or 1
@@ -403,7 +277,6 @@ function Farmkit.SetRole(kit, index, role, slot)
 	if other then
 		table.remove(kit.items, other)
 	end
-	kit.confirmed = false
 	return true
 end
 
@@ -411,14 +284,7 @@ function Farmkit.SetCount(kit, index, n)
 	local e = kit.items[index]
 	if e then
 		e.count = math.max(1, math.floor(n))
-		kit.confirmed = false
-	end
-end
-
-function Farmkit.Keep(kit, id, on)
-	kit.keep = kit.keep or {}
-	kit.keep[id] = on and true or nil
-	kit.confirmed = false
+		end
 end
 
 -- worn[invSlot] = id, slots 1-19. What is worn now becomes the whole wear set: the
@@ -434,18 +300,39 @@ function Farmkit.AddWorn(kit, worn)
 			Farmkit.Add(kit, worn[slot], "wear", { slot = slot })
 		end
 	end
-	kit.confirmed = false
+end
+
+-- The slots a riding set is worn in: feet, hands and both trinkets.
+Farmkit.RIDING_SLOTS = { 8, 10, 13, 14 }
+
+-- Adds what is worn in the riding slots as ride entries (two of one trinket count 2).
+-- An id already in the kit as carry or stock becomes ride; a wear entry is left as it is.
+function Farmkit.AddRiding(kit, worn)
+	local counts, order = {}, {}
+	for _, slot in ipairs(Farmkit.RIDING_SLOTS) do
+		local id = worn[slot]
+		if id then
+			if not counts[id] then
+				order[#order + 1] = id
+			end
+			counts[id] = (counts[id] or 0) + 1
+		end
+	end
+	for _, id in ipairs(order) do
+		Farmkit.Add(kit, id, "ride", { count = counts[id] })
+	end
 end
 
 -- bags is a list of stacks { id, count, conjured? }. An id not yet in the kit becomes
--- stock at the total carried, or carry x1 when isGear(id).
+-- stock at the total carried, or carry x1 when isGear(id). Conjured items are left
+-- out: the player makes them, the bank never has them.
 function Farmkit.AddBags(kit, bags, isGear)
 	local present, totals, order = {}, {}, {}
 	for _, e in ipairs(kit.items) do
 		present[e.id] = true
 	end
 	for _, s in ipairs(bags) do
-		if not (present[s.id] or s.conjured or Farmkit.ALWAYS[s.id]) then
+		if not (present[s.id] or s.conjured) then
 			if not totals[s.id] then
 				order[#order + 1] = s.id
 				totals[s.id] = 0
@@ -462,14 +349,10 @@ function Farmkit.AddBags(kit, bags, isGear)
 	end
 end
 
-function Farmkit.NeedsPreview(kit)
-	return not kit.confirmed
-end
-
--- Preview lines for a plan. `state` is optional: it lets a whole-stack take show the
--- stack's size (looked up by bag and slot); without it the size reads x1.
+-- What a press would do, in lines. `state` is optional: it lets a whole-stack take
+-- show the stack's size (looked up by bag and slot); without it the size reads x1.
 function Farmkit.Describe(plan, nameOf, state)
-	local banked, equipped, taken, missing = {}, {}, {}, {}
+	local equipped, taken, missing = {}, {}, {}
 	local function stackCount(m)
 		for _, s in ipairs(state and state.bank or {}) do
 			if s.bag == m.bag and s.slot == m.slot then
@@ -479,9 +362,7 @@ function Farmkit.Describe(plan, nameOf, state)
 		return 1
 	end
 	for _, m in ipairs(plan.moves) do
-		if m.kind == "deposit" then
-			banked[#banked + 1] = nameOf(m.id)
-		elseif m.kind == "equip" then
+		if m.kind == "equip" then
 			equipped[#equipped + 1] = nameOf(m.id)
 		elseif m.kind == "take" then
 			taken[#taken + 1] = nameOf(m.id) .. " " .. TIMES .. (m.count or stackCount(m))
@@ -491,51 +372,26 @@ function Farmkit.Describe(plan, nameOf, state)
 		missing[#missing + 1] = nameOf(x.id) .. " " .. TIMES .. x.short
 	end
 	local lines = {}
-	-- Stacks of one id that won't fit read as one entry.
-	local wont, wontAt = {}, {}
-	for _, x in ipairs(plan.didntFit or {}) do
-		local i = wontAt[x.id]
-		if not i then
-			i = #wont + 1
-			wontAt[x.id] = i
-			wont[i] = { id = x.id, count = 0 }
-		end
-		wont[i].count = wont[i].count + x.count
-	end
-	local wontFit = {}
-	for _, x in ipairs(wont) do
-		wontFit[#wontFit + 1] = nameOf(x.id) .. " " .. TIMES .. x.count
-	end
-	for _, row in ipairs({
-		{ "Bank", banked }, { "Equip", equipped }, { "Take", taken }, { "Missing", missing }, { "Won't fit", wontFit },
-	}) do
+	for _, row in ipairs({ { "Equip", equipped }, { "Take", taken }, { "Missing", missing } }) do
 		if #row[2] > 0 then
 			lines[#lines + 1] = row[1] .. ": " .. table.concat(row[2], ", ")
 		end
 	end
 	if #lines == 0 then
-		return { "Kit ready, nothing to move." }
+		return { "Kit ready, nothing to grab." }
 	end
 	return lines
 end
 
--- done = { equipped, taken, banked }; missing as in a plan; didntFit, optional, the
--- ids left in the bags because the bank had no room.
-function Farmkit.Summary(done, missing, nameOf, didntFit)
-	local text = string.format("Kit ready: %d equipped, %d taken, %d banked.", done.equipped, done.taken, done.banked)
+-- done = { equipped, taken }; missing as in a plan.
+function Farmkit.Summary(done, missing, nameOf)
+	local text = string.format("Kit ready: %d equipped, %d taken.", done.equipped, done.taken)
 	if missing and #missing > 0 then
 		local parts = {}
 		for _, x in ipairs(missing) do
 			parts[#parts + 1] = nameOf(x.id) .. " " .. TIMES .. x.short
 		end
 		text = text .. " Missing: " .. table.concat(parts, ", ") .. "."
-	end
-	if didntFit and #didntFit > 0 then
-		local parts = {}
-		for _, id in ipairs(didntFit) do
-			parts[#parts + 1] = nameOf(id)
-		end
-		text = text .. " Didn't fit: " .. table.concat(parts, ", ") .. "."
 	end
 	return text
 end

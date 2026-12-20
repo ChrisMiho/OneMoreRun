@@ -19,32 +19,20 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - The graph's live run springs up with sparks and a +gold tag on each loot; the graph eases when it rescales.
 - The panel's rate now says 'vs all-time' (this session against every session), and the graph's last gold label has room to breathe.
 - Panel size setting (80-200%); the panel keeps its top-left corner when resized.
-- **Farm kit at the bank.** One press at the bank wears your farm gear (what it
-  replaces goes to the bank), tops up spares and consumables to at least their count, and
-  banks what's yours to keep out of the way.
-  - **Stays in your bags:** unbound gear and odd finds (sell, mail or auction them),
-    consumables, reagents, quest items whose quest is ready to turn in, and the kit at any count.
-  - **Goes in the bank:** soulbound items, materials, and quest items whose quest isn't
-    ready yet (4/15 of a collect quest).
-  - **When the bank is short,** the gear you just took off goes first, then other
-    soulbound items, then quest items, then materials, dearest first within each; what
-    doesn't fit is named in the summary.
+- **Farm kit at the bank.** One press at the bank grabs what you farm with: it puts on
+  your farm gear and takes your spares, consumables and riding set out of the bank, up to
+  at least their count. It only grabs: nothing is ever put back in the bank, so clearing
+  your bags before you farm is up to you, and gear it takes off stays in your bags.
   - **Set it up in Settings > Kit.** Add what you wear or carry, or drop an item on the
-    box; mark each Wear, Carry or Stock with a count; list items never to bank. "Add
-    what I'm wearing" replaces the kit's gear with what you wear now, so an upgrade
-    takes the old piece's place. Dropping an item already in the kit keeps its count
-    ("Already in the kit.").
-  - **Press it.** The "Refill kit" button on the bank window, `/omr kit`, or a key set
+    box; mark each Wear, Carry, Stock (with a count) or Ride. "Add what I'm wearing"
+    replaces the kit's gear with what you wear now, so an upgrade takes the old piece's
+    place. Dropping an item already in the kit keeps its count ("Already in the kit.").
+  - **Riding set.** "Add riding gear I'm wearing" adds your worn trinkets, boots and
+    gloves as Ride. If any of them ends up in the bank, the next press brings it back.
+  - **Press it.** The "Grab kit" button on the bank window, `/omr kit`, or a key set
     under Key Bindings > AddOns > OneMoreRun. Away from the bank, `/omr kit` lists what's
-    missing.
-  - **Never banked:** conjured items (mage food and water, healthstones, soulstones),
-    soul shards, the Hearthstone, profession and soul bags, the keyring, and your
-    never-bank list. Nothing is ever destroyed or sold.
-  - **A full bank doesn't stop it.** What won't fit stays in your bags and the summary
-    lists it ("Didn't fit: ..."); your gear and supplies still come out. Full bags stop
-    it with "No room for ...".
-  - **Preview first.** The first press after a kit change only shows what it would do;
-    press again to do it. `/omr kit preview` shows it any time.
+    missing; `/omr kit preview` shows what a press would grab. Full bags stop it with
+    "No room for ...". Nothing is ever destroyed, sold or banked.
 - **Destroyed greys come off the right run.** A grey looted in an earlier run and
   destroyed with the trash can now comes off the run that looted it, and a stack
   gathered over several runs is split between them. Before, all of it came off the
@@ -56,7 +44,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
   price but sells at auction is no longer dropped from the history.
 - **One error no longer locks a window.** A part that fails is reported once in chat
   (and kept in the saved log) while the rest keeps working. The settings and history
-  windows still open, a failed kit refill stops and can be retried, a broken count-up
+  windows still open, a failed kit grab stops and can be retried, a broken count-up
   or animation stops instead of erroring every frame, and coin is never counted twice.
 - **New session from the glance panel.** A gold flag in the panel's top row does what
   the window's "Start new session" does. Click it once to arm it (it turns amber),

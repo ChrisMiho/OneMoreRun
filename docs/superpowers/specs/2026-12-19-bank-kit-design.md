@@ -1,6 +1,6 @@
 # Farm kit: one press at the bank
 
-Date: 2026-12-19. Status: written for the user's approval.
+Date: 2026-12-19. Status: built; **Amendment 2 (2026-12-20) replaces the banking parts.**
 
 ## Intent
 
@@ -28,6 +28,27 @@ Players set up their own kit, so it works for anyone using the addon, not only t
    expected to sell first. *Amendment 1 says more about that trip.*
 6. **Things the player made are never banked**: conjured items (mage food and water,
    healthstones, soulstones and the like).
+
+## Amendment 2 (2026-12-20): grab only, and a riding set
+
+The user, after living with the build: automation that suits every player is very hard,
+and deciding what is clutter is the player's business. So the kit **only grabs**. One
+press puts on the farm gear and takes the kit's items out of the bank, up to at least
+their counts. **Nothing is ever put back in the bank.** Clearing the bags before a farm is
+the player's job; gear an equip takes off stays in the bags.
+
+Cut with it: everything Amendment 1 describes (what stays, what is banked, bank-room
+priority, "Didn't fit"), the "always kept" list, the keep list and its settings section,
+and the first-press preview (it guarded against surprise banking; grabbing needs no
+guard). `/omr kit preview` still prints what a press would do. The button and key are
+now "Grab kit". Old saves' `keep` and `confirmed` fields are dropped on load.
+
+Added: a **Ride** role for the riding set (riding trinkets, boots, gloves). The user once
+banked theirs by mistake. Ride plans as Carry x1 (present in the bags, or worn in a slot
+no Wear entry claims), so the next press grabs it back. "Add riding gear I'm wearing"
+adds what is worn in slots 8, 10, 13 and 14 as Ride.
+
+Everything below about deposits is kept as history only.
 
 ## Amendment 1 (2026-12-19): what goes in the bank, and what goes first
 

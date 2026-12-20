@@ -5,21 +5,20 @@ describe("Farmkit", function()
 		Farmkit = LoadModel().Farmkit
 	end)
 
-	-- A bag or bank stack. Unless `extra` says otherwise it is an unbound material
-	-- (class 7) worth 1 copper that stacks to 20, so it is banked when not in the kit.
+	-- A bag or bank stack; `extra` adds fields (locked, conjured).
 	local function stack(bag, slot, id, count, extra)
-		local s = { bag = bag, slot = slot, id = id, count = count, class = 7, bound = false, value = 1, stackMax = 20 }
+		local s = { bag = bag, slot = slot, id = id, count = count }
 		for k, v in pairs(extra or {}) do
 			s[k] = v
 		end
 		return s
 	end
 
-	local function plan(items, state, keep)
+	local function plan(items, state)
 		state.bags = state.bags or {}
 		state.bank = state.bank or {}
 		state.worn = state.worn or {}
-		return Farmkit.Plan({ items = items, keep = keep or {} }, state)
+		return Farmkit.Plan({ items = items }, state)
 	end
 
 	it("plans nothing for an empty kit", function()
@@ -40,162 +39,57 @@ describe("Farmkit", function()
 		assert.equals(0, #p.missing)
 	end)
 
-	-- Was "banks exactly the excess": a kit count is now a minimum.
 	it("keeps kit items above their count", function()
 		local p = plan({ { id = 13446, role = "stock", count = 10 } }, {
 			bags = { stack(0, 1, 13446, 5), stack(0, 2, 13446, 5), stack(0, 3, 13446, 4) },
 		})
 		assert.equals(0, #p.moves)
-		assert.equals(0, #p.didntFit)
 	end)
 
-	it("banks what is not in the kit", function()
+
+
+
+
+
+
+
+
+
+
+
+	it("never plans a deposit, whatever the bags hold", function()
 		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 5) },
-		})
-		assert.same({ { kind = "deposit", bag = 0, slot = 2, id = 2589 } }, p.moves)
-	end)
-
-	it("a state with no bankFree has no limit", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 5) },
-		})
-		assert.is_nil(p.didntFit[1])
-		local bags = {}
-		for i = 1, 30 do
-			bags[i] = stack(0, i, 1000 + i, 1, { class = 2, bound = true })
-		end
-		p = plan({ { id = 13446, role = "stock", count = 1 } }, { bags = bags })
-		assert.equals(30, #p.moves)
-		assert.equals(0, #p.didntFit)
-	end)
-
-	it("Stays: the kinds that stay", function()
-		local function stays(t)
-			return Farmkit.Stays(t)
-		end
-		assert.is_true(stays({ id = 1, bound = true }), "class nil")
-		assert.is_true(stays({ id = 1, class = 0, bound = true }), "consumable, bound")
-		assert.is_true(stays({ id = 1, class = 5, bound = false }), "reagent")
-		assert.is_false(stays({ id = 1, class = 12, bound = true, questReady = false }), "quest, not ready")
-		assert.is_true(stays({ id = 1, class = 12, bound = true, questReady = true }), "quest, ready")
-		assert.is_true(stays({ id = 1, class = 4, bindType = 4, bound = true, questReady = true }), "bind type 4, ready")
-		assert.is_false(stays({ id = 1, class = 7, bound = false }), "material, unbound")
-		assert.is_true(stays({ id = 1, class = 7, bound = false, questReady = true }), "material for a ready quest")
-		assert.is_false(stays({ id = 1, class = 7, bound = false, questReady = false }), "material, quest not ready")
-		assert.equals(5, Farmkit.Group({ id = 1, class = 7, questReady = false }))
-		assert.is_false(stays({ id = 1, class = 4, bindType = 4, bound = true, questReady = false }), "bind 4, not ready")
-		assert.is_true(stays({ id = 1, class = 0, bindType = 4, bound = true }), "consumable with bind type 4")
-		assert.is_false(stays({ id = 1, class = 2, bound = true }), "weapon, bound")
-		assert.is_true(stays({ id = 1, class = 2, bound = false }), "weapon, unbound")
-		assert.is_true(stays({ id = 1, class = 9, bound = false }), "recipe, unbound")
-	end)
-
-	it("Group orders taken-off gear, other bound, quest, materials", function()
-		local swapped = { [100] = true }
-		assert.equals(2, Farmkit.Group({ id = 100, class = 4, bound = true }, swapped))
-		assert.equals(3, Farmkit.Group({ id = 101, class = 4, bound = true }, swapped))
-		assert.equals(4, Farmkit.Group({ id = 102, class = 12, bound = true }, swapped))
-		assert.equals(4, Farmkit.Group({ id = 103, class = 4, bindType = 4, bound = true }, swapped))
-		assert.equals(5, Farmkit.Group({ id = 104, class = 7 }, swapped))
-	end)
-
-	it("leaves unbound gear, consumables and ready quest items in the bags", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bags = {
-				stack(0, 1, 13446, 1),
-				stack(0, 2, 300, 1, { class = 4, bound = false }),
-				stack(0, 3, 301, 5, { class = 0 }),
-				stack(0, 4, 302, 15, { class = 12, bound = true, questReady = true }),
-				stack(0, 5, 303, 4, { class = 12, bound = true, questReady = false }),
-				stack(0, 6, 304, 1, { class = 4, bound = true }),
-			},
-		})
-		assert.same({
-			{ kind = "deposit", bag = 0, slot = 6, id = 304 },
-			{ kind = "deposit", bag = 0, slot = 5, id = 303 },
-		}, p.moves)
-	end)
-
-	it("merges first even with no free slot", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bankFree = 0,
-			bank = { stack(-1, 1, 2589, 10) },
-			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 8), stack(0, 3, 500, 1, { class = 2, bound = true }) },
-		})
-		assert.same({ { kind = "deposit", bag = 0, slot = 2, id = 2589 } }, p.moves)
-		assert.same({ { id = 500, count = 1 } }, p.didntFit)
-	end)
-
-	it("two bag stacks of one id compete for the bank's room", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bankFree = 0,
-			bank = { stack(-1, 1, 2589, 10) },
-			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 8), stack(0, 3, 2589, 8) },
-		})
-		assert.same({ { kind = "deposit", bag = 0, slot = 2, id = 2589 } }, p.moves)
-		assert.same({ { id = 2589, count = 8 } }, p.didntFit)
-	end)
-
-	it("a stack that only partly fits the room goes to didntFit whole", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bankFree = 0,
-			bank = { stack(-1, 1, 2589, 15) },
-			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 8) },
+			bags = { stack(0, 1, 13446, 1), stack(0, 2, 2589, 5), stack(0, 3, 500, 1, { class = 2, bound = true }) },
 		})
 		assert.same({}, p.moves)
-		assert.same({ { id = 2589, count = 8 } }, p.didntFit)
 	end)
 
-	it("priority when space is short", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bankFree = 2,
-			bags = {
-				stack(0, 1, 13446, 1),
-				stack(0, 2, 600, 1, { value = 1000 }),
-				stack(0, 3, 601, 4, { class = 12, bound = true, questReady = false }),
-				stack(0, 4, 602, 1, { class = 4, bound = true, value = 50 }),
-				stack(0, 5, 603, 1, { class = 2, bound = true, value = 500 }),
-			},
+	it("grabs a banked riding set and leaves it in the bags", function()
+		local items = {
+			{ id = 11122, role = "ride", count = 1 }, -- Carrot on a Stick
+			{ id = 25653, role = "ride", count = 1 }, -- a riding crop
+			{ id = 7187, role = "ride", count = 1 }, -- boots
+			{ id = 7188, role = "ride", count = 1 }, -- gloves
+		}
+		local p = plan(items, {
+			bags = { stack(0, 1, 7187, 1) },
+			worn = { [10] = 7188 }, -- worn in a slot no wear entry claims: present
+			bank = { stack(-1, 1, 11122, 1), stack(-1, 2, 25653, 1) },
 		})
 		assert.same({
-			{ kind = "deposit", bag = 0, slot = 5, id = 603 },
-			{ kind = "deposit", bag = 0, slot = 4, id = 602 },
+			{ kind = "take", bag = -1, slot = 1, id = 11122 },
+			{ kind = "take", bag = -1, slot = 2, id = 25653 },
 		}, p.moves)
-		assert.same({ { id = 601, count = 4 }, { id = 600, count = 1 } }, p.didntFit)
+		assert.equals(0, #p.missing)
 	end)
 
-	it("keeps a slot for gear coming off", function()
-		local p = plan({ { id = 200, role = "wear", slot = 1 } }, {
-			bankFree = 1,
-			worn = { [1] = 100 },
-			bags = { stack(0, 1, 200, 1, { class = 4, bound = true }), stack(0, 2, 2589, 5) },
+	it("grabs a riding item the farm gear took the slot of", function()
+		-- Farm trinket worn in 13 by the kit; the riding trinket is in the bank.
+		local p = plan({ { id = 900, role = "wear", slot = 13 }, { id = 11122, role = "ride", count = 1 } }, {
+			worn = { [13] = 900 },
+			bank = { stack(-1, 1, 11122, 1) },
 		})
-		assert.same({ { kind = "equip", bag = 0, slot = 1, id = 200, invSlot = 1 } }, p.moves)
-		assert.same({ { id = 2589, count = 5 } }, p.didntFit)
-	end)
-
-	it("a wear item found nowhere reserves no slot", function()
-		local p = plan({ { id = 200, role = "wear", slot = 1 } }, {
-			bankFree = 1,
-			worn = { [1] = 100 },
-			bags = { stack(0, 2, 2589, 5) },
-		})
-		assert.same({ { kind = "deposit", bag = 0, slot = 2, id = 2589 } }, p.moves)
-	end)
-
-	it("never banks conjured, Hearthstone, Soul Shard, keep list, special bags", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bags = {
-				stack(0, 1, 13446, 1),
-				stack(0, 2, 5349, 20, { conjured = true }),
-				stack(0, 3, 6948, 1),
-				stack(0, 4, 6265, 5),
-				stack(0, 5, 777, 1),
-				stack(0, 6, 888, 1, { special = true }),
-			},
-		}, { [777] = true })
-		assert.equals(0, #p.moves)
+		assert.same({ { kind = "take", bag = -1, slot = 1, id = 11122 } }, p.moves)
 	end)
 
 	it("does nothing for a worn wear item", function()
@@ -256,7 +150,7 @@ describe("Farmkit", function()
 		assert.equals(0, #p.moves)
 	end)
 
-	it("orders deposits before equips before takes", function()
+	it("orders equips before takes", function()
 		local p = plan({
 			{ id = 11815, role = "wear", slot = 14 },
 			{ id = 13446, role = "stock", count = 2 },
@@ -264,7 +158,7 @@ describe("Farmkit", function()
 			bags = { stack(0, 1, 2589, 5), stack(0, 2, 11815, 1) },
 			bank = { stack(-1, 1, 13446, 2) },
 		})
-		assert.same({ "deposit", "equip", "take" }, { p.moves[1].kind, p.moves[2].kind, p.moves[3].kind })
+		assert.same({ "equip", "take" }, { p.moves[1].kind, p.moves[2].kind })
 	end)
 
 	it("defaults a carry count to 1 and leaves a worn replaced item alone", function()
@@ -276,18 +170,6 @@ describe("Farmkit", function()
 		assert.equals(1, #p.moves)
 	end)
 
-	it("never banks an always-kept item even when it is in the kit above its count", function()
-		local p = plan({ { id = 6948, role = "stock", count = 1 }, { id = 5350, role = "stock", count = 1 } }, {
-			bags = {
-				stack(0, 1, 6948, 1),
-				stack(0, 2, 6948, 1),
-				stack(0, 3, 5350, 20, { conjured = true }),
-				stack(0, 4, 777, 3),
-			},
-		}, { [777] = true })
-		assert.equals(0, #p.moves)
-		assert.equals(0, #p.missing)
-	end)
 
 	it("Stalled is true only for the same move", function()
 		local m = { kind = "take", bag = -1, slot = 2, id = 5 }
@@ -299,7 +181,7 @@ describe("Farmkit", function()
 	it("uses only the first wear entry of a slot", function()
 		local items = { { id = 100, role = "wear", slot = 1 }, { id = 200, role = "wear", slot = 1 } }
 		local p = plan(items, { worn = { [1] = 100 }, bags = { stack(0, 1, 200, 1) } })
-		assert.same({ { kind = "deposit", bag = 0, slot = 1, id = 200 } }, p.moves)
+		assert.same({}, p.moves)
 		p = plan(items, { worn = { [1] = 200 }, bags = { stack(0, 1, 100, 1) } })
 		assert.same({ { kind = "equip", bag = 0, slot = 1, id = 100, invSlot = 1 } }, p.moves)
 	end)
@@ -312,26 +194,8 @@ describe("Farmkit", function()
 		assert.same({ { kind = "take", bag = -1, slot = 1, id = 5, count = 1 } }, p.moves)
 	end)
 
-	it("does not plan a deposit from a skipped slot", function()
-		local p = plan({ { id = 13446, role = "stock", count = 1 } }, {
-			bags = { stack(0, 1, 13446, 3), stack(0, 2, 2589, 5), stack(1, 4, 2590, 1) },
-			skip = { ["0:2"] = true, ["0:1"] = true },
-		})
-		assert.same({ { kind = "deposit", bag = 1, slot = 4, id = 2590 } }, p.moves)
-	end)
 
-	it("ALWAYS holds the warlock stones as a backstop", function()
-		for _, id in ipairs({ 5232, 16896, 5509, 9421, 19004, 19013, 5522, 13603, 1254, 13701 }) do
-			assert.is_true(Farmkit.ALWAYS[id], tostring(id))
-		end
-	end)
 
-	it("Summary lists what did not fit", function()
-		local text = Farmkit.Summary({ equipped = 0, taken = 0, banked = 1 }, {}, function(id)
-			return "Item" .. id
-		end, { 7, 8 })
-		assert.equals("Kit ready: 0 equipped, 0 taken, 1 banked. Didn't fit: Item7, Item8.", text)
-	end)
 
 	describe("converges", function()
 		-- A small world: bags and bank are lists of stacks, worn maps slot to id.
@@ -343,11 +207,9 @@ describe("Farmkit", function()
 				end
 			end
 		end
-		-- Gear the kit takes off is soulbound armour and goes in `swapped`.
-		local function offGear(w, bag, slot, id)
-			w.swapped = w.swapped or {}
-			w.swapped[id] = true
-			return { bag = bag, slot = slot, id = id, count = 1, class = 4, bound = true, value = 1, stackMax = 1 }
+		-- Gear an equip takes off lands in the bags.
+		local function offGear(_, bag, slot, id)
+			return { bag = bag, slot = slot, id = id, count = 1 }
 		end
 		local function put(list, bag, from, n)
 			local slot = 1
@@ -375,21 +237,14 @@ describe("Farmkit", function()
 					w.worn[17] = nil
 				end
 			else
-				local from, to, bag = w.bags, w.bank, -1
-				if m.kind == "take" then
-					from, to, bag = w.bank, w.bags, 0
-				end
-				local i, s = at(from, m.bag, m.slot)
+				assert.equals("take", m.kind)
+				local i, s = at(w.bank, m.bag, m.slot)
 				local n = m.count or s.count
 				s.count = s.count - n
 				if s.count == 0 then
-					table.remove(from, i)
+					table.remove(w.bank, i)
 				end
-				if w.bankFree then
-					w.bankFree = w.bankFree + (m.kind == "take" and s.count == 0 and 1 or 0)
-					w.bankFree = w.bankFree - (m.kind == "deposit" and 1 or 0)
-				end
-				put(to, bag, s, n)
+				put(w.bags, 0, s, n)
 			end
 		end
 		local function settle(kit, w)
@@ -405,13 +260,13 @@ describe("Farmkit", function()
 		end
 
 		it("an upgraded helm added again", function()
-			local kit = { items = {}, keep = {} }
+			local kit = { items = {} }
 			Farmkit.AddWorn(kit, { [1] = 100 })
 			Farmkit.AddWorn(kit, { [1] = 200 })
 			Farmkit.Add(kit, 100, "wear", { slot = 1 })
 			Farmkit.Add(kit, 200, "wear", { slot = 1 })
 			local w = { worn = { [1] = 200 }, bags = { stack(0, 1, 100, 1) } }
-			assert.equals(1, settle(kit, w))
+			assert.equals(0, settle(kit, w)) -- the old helm stays in the bags
 			assert.same({ [1] = 200 }, w.worn)
 			-- Old saved data with both entries settles too.
 			kit = { items = { { id = 100, role = "wear", slot = 1 }, { id = 200, role = "wear", slot = 1 } } }
@@ -420,13 +275,14 @@ describe("Farmkit", function()
 		end)
 
 		it("a two-hander replacing main and off-hand", function()
-			local kit = { items = {}, keep = {} }
+			local kit = { items = {} }
 			Farmkit.AddWorn(kit, { [16] = 30, [17] = 31 })
 			Farmkit.AddWorn(kit, { [16] = 40 })
 			local w = { worn = { [16] = 30, [17] = 31 }, bags = { stack(0, 1, 40, 1) }, twoHand = { [40] = true } }
-			assert.equals(3, settle(kit, w))
+			assert.equals(1, settle(kit, w))
 			assert.same({ [16] = 40 }, w.worn)
-			assert.equals(0, #w.bags)
+			-- What came off stays in the bags: putting it away is the player's.
+			assert.equals(2, #w.bags)
 		end)
 
 		it("stock and carry of one id", function()
@@ -445,20 +301,6 @@ describe("Farmkit", function()
 			assert.same({ [13] = 9 }, w.worn)
 		end)
 
-		it("keeps a slot for gear coming off, then banks it", function()
-			local kit = { items = { { id = 200, role = "wear", slot = 1 } } }
-			local w = {
-				bankFree = 1,
-				worn = { [1] = 100 },
-				bags = { stack(0, 1, 200, 1, { class = 4, bound = true }), stack(0, 2, 2589, 5) },
-			}
-			assert.equals(2, settle(kit, w))
-			assert.same({ [1] = 200 }, w.worn)
-			assert.equals(1, #w.bank)
-			assert.equals(100, w.bank[1].id)
-			assert.equals(2589, w.bags[1].id)
-			assert.same({ { id = 2589, count = 5 } }, Farmkit.Plan(kit, w).didntFit)
-		end)
 	end)
 
 	describe("editing", function()
@@ -466,19 +308,17 @@ describe("Farmkit", function()
 			return "Item" .. id
 		end
 
-		it("Get creates the defaults once", function()
-			local db = { kits = {} }
+		it("Get creates the defaults once and drops old banking fields", function()
+			local db = { kits = { Old = { items = {}, keep = { [7005] = true }, confirmed = true } } }
 			local kit = Farmkit.Get(db, "Mara")
-			assert.same({}, kit.items)
-			assert.is_true(kit.keep[7005])
-			assert.is_false(kit.confirmed)
+			assert.same({ items = {} }, kit)
 			assert.equals(kit, Farmkit.Get(db, "Mara"))
+			assert.same({ items = {} }, Farmkit.Get(db, "Old"))
 		end)
 
 		it("Add dedupes wear by slot and carry/stock by id", function()
-			local kit = { items = {}, keep = {}, confirmed = true }
+			local kit = { items = {} }
 			assert.is_true(Farmkit.Add(kit, 100, "wear", { slot = 13 }))
-			assert.is_false(kit.confirmed)
 			Farmkit.Add(kit, 100, "wear", { slot = 13 })
 			assert.equals(1, #kit.items)
 			Farmkit.Add(kit, 100, "wear", { slot = 14 })
@@ -492,21 +332,21 @@ describe("Farmkit", function()
 		end)
 
 		it("Add replaces the wear entry already in a slot", function()
-			local kit = { items = { { id = 7, role = "stock", count = 3 } }, keep = {} }
+			local kit = { items = { { id = 7, role = "stock", count = 3 } } }
 			Farmkit.Add(kit, 100, "wear", { slot = 1 })
 			Farmkit.Add(kit, 200, "wear", { slot = 1 })
 			assert.same({ { id = 7, role = "stock", count = 3 }, { id = 200, role = "wear", slot = 1 } }, kit.items)
 		end)
 
 		it("Add updates the one carry/stock entry of an id", function()
-			local kit = { items = {}, keep = {} }
+			local kit = { items = {} }
 			Farmkit.Add(kit, 5, "stock", { count = 10 })
 			Farmkit.Add(kit, 5, "carry", { count = 1 })
 			assert.same({ { id = 5, role = "carry", count = 1 } }, kit.items)
 		end)
 
 		it("Add keeps the count of an id already in the kit", function()
-			local kit = { items = {}, keep = {} }
+			local kit = { items = {} }
 			Farmkit.Add(kit, 5, "stock", { count = 10 })
 			Farmkit.Add(kit, 5, "stock")
 			assert.equals(10, kit.items[1].count)
@@ -554,46 +394,46 @@ describe("Farmkit", function()
 		end)
 
 		it("Add refuses a wear entry without a slot", function()
-			local kit = { items = {}, keep = {} }
+			local kit = { items = {} }
 			assert.is_false(Farmkit.Add(kit, 100, "wear"))
 			assert.equals(0, #kit.items)
 		end)
 
-		it("Remove, SetCount and Keep clear confirmed", function()
-			local kit = { items = { { id = 1, role = "stock", count = 2 } }, keep = {}, confirmed = true }
+		it("Remove and SetCount", function()
+			local kit = { items = { { id = 1, role = "stock", count = 2 } } }
 			Farmkit.SetCount(kit, 1, 4.7)
 			assert.equals(4, kit.items[1].count)
-			assert.is_false(kit.confirmed)
 			Farmkit.SetCount(kit, 1, 0)
 			assert.equals(1, kit.items[1].count)
-			kit.confirmed = true
-			Farmkit.Keep(kit, 55, true)
-			assert.is_true(kit.keep[55])
-			assert.is_false(kit.confirmed)
-			Farmkit.Keep(kit, 55, false)
-			assert.is_nil(kit.keep[55])
-			kit.confirmed = true
 			Farmkit.Remove(kit, 1)
 			assert.equals(0, #kit.items)
-			assert.is_false(kit.confirmed)
+		end)
+
+		it("AddRiding adds worn trinkets, boots and gloves as the riding set", function()
+			local kit = { items = { { id = 7187, role = "carry", count = 1 }, { id = 50, role = "wear", slot = 1 } } }
+			Farmkit.AddRiding(kit, { [1] = 50, [8] = 7187, [10] = 7188, [13] = 11122, [14] = 11122, [16] = 60 })
+			assert.same({
+				{ id = 7187, role = "ride", count = 1 },
+				{ id = 50, role = "wear", slot = 1 },
+				{ id = 7188, role = "ride", count = 1 },
+				{ id = 11122, role = "ride", count = 2 },
+			}, kit.items)
 		end)
 
 		it("SetRole needs a slot for wear and clears it when leaving wear", function()
-			local kit = { items = { { id = 1, role = "carry", count = 1 } }, keep = {}, confirmed = true }
+			local kit = { items = { { id = 1, role = "carry", count = 1 } } }
 			assert.is_false(Farmkit.SetRole(kit, 1, "wear"))
 			assert.equals("carry", kit.items[1].role)
-			assert.is_true(kit.confirmed)
 			assert.is_true(Farmkit.SetRole(kit, 1, "wear", 13))
 			assert.equals(13, kit.items[1].slot)
-			assert.is_false(kit.confirmed)
-			assert.is_true(Farmkit.SetRole(kit, 1, "stock"))
+			assert.is_true(Farmkit.SetRole(kit, 1, "ride"))
 			assert.is_nil(kit.items[1].slot)
 			assert.equals(1, kit.items[1].count)
-			assert.equals("stock", kit.items[1].role)
+			assert.equals("ride", kit.items[1].role)
 		end)
 
 		it("AddWorn maps slots", function()
-			local kit = { items = {}, keep = {} }
+			local kit = { items = {} }
 			Farmkit.AddWorn(kit, { [1] = 10, [13] = 20, [0] = 99, [20] = 98 })
 			assert.equals(2, #kit.items)
 			local by = {}
@@ -604,13 +444,12 @@ describe("Farmkit", function()
 			assert.same({ [1] = 10, [13] = 20 }, by)
 		end)
 
-		it("AddBags sums stacks, skips always-kept and conjured, gear carries x1", function()
-			local kit = { items = { { id = 7, role = "carry", count = 1 } }, keep = {} }
+		it("AddBags sums stacks, skips conjured, gear carries x1", function()
+			local kit = { items = { { id = 7, role = "carry", count = 1 } } }
 			Farmkit.AddBags(kit, {
 				{ id = 200, count = 10 },
 				{ id = 200, count = 5 },
 				{ id = 300, count = 1 },
-				{ id = 6948, count = 1 },
 				{ id = 5, count = 20, conjured = true },
 				{ id = 7, count = 3 },
 			}, function(id)
@@ -621,16 +460,10 @@ describe("Farmkit", function()
 			assert.same({ id = 300, role = "carry", count = 1 }, kit.items[3])
 		end)
 
-		it("NeedsPreview follows confirmed", function()
-			assert.is_true(Farmkit.NeedsPreview({ confirmed = false }))
-			assert.is_false(Farmkit.NeedsPreview({ confirmed = true }))
-		end)
 
 		it("Describe words the plan", function()
 			local p = {
 				moves = {
-					{ kind = "deposit", id = 1 },
-					{ kind = "deposit", id = 2 },
 					{ kind = "equip", id = 3 },
 					{ kind = "take", id = 4, count = 2 },
 					{ kind = "take", id = 5, bag = -1, slot = 3 },
@@ -639,7 +472,6 @@ describe("Farmkit", function()
 			}
 			local state = { bank = { { bag = -1, slot = 3, id = 5, count = 20 } } }
 			assert.same({
-				"Bank: Item1, Item2",
 				"Equip: Item3",
 				"Take: Item4 \195\1512, Item5 \195\15120",
 				"Missing: Item6 \195\1513",
@@ -648,19 +480,10 @@ describe("Farmkit", function()
 				moves = { { kind = "take", id = 5, bag = -1, slot = 3 } },
 				missing = {},
 			}, nameOf))
-			assert.same({ "Kit ready, nothing to move." }, Farmkit.Describe({ moves = {}, missing = {} }, nameOf))
+			assert.same({ "Kit ready, nothing to grab." }, Farmkit.Describe({ moves = {}, missing = {} }, nameOf))
 		end)
 
-		it("Describe lists what won't fit", function()
-			local lines = Farmkit.Describe({ moves = {}, missing = {}, didntFit = { { id = 7, count = 3 } } }, nameOf)
-			assert.same({ "Won't fit: Item7 \195\1513" }, lines)
-		end)
 
-		it("Describe sums two stacks of one id that won't fit", function()
-			local lines = Farmkit.Describe({ moves = {}, missing = {},
-				didntFit = { { id = 7, count = 3 }, { id = 7, count = 4 } } }, nameOf)
-			assert.same({ "Won't fit: Item7 \195\1517" }, lines)
-		end)
 
 		it("SLOT_OF maps equip locations to inventory slots", function()
 			assert.equals(13, Farmkit.SLOT_OF.INVTYPE_TRINKET)
@@ -670,13 +493,10 @@ describe("Farmkit", function()
 		end)
 
 		it("Summary words the result", function()
+			assert.equals("Kit ready: 2 equipped, 5 taken.", Farmkit.Summary({ equipped = 2, taken = 5 }, {}, nameOf))
 			assert.equals(
-				"Kit ready: 2 equipped, 5 taken, 14 banked.",
-				Farmkit.Summary({ equipped = 2, taken = 5, banked = 14 }, {}, nameOf)
-			)
-			assert.equals(
-				"Kit ready: 2 equipped, 5 taken, 14 banked. Missing: Item9 \195\1513.",
-				Farmkit.Summary({ equipped = 2, taken = 5, banked = 14 }, { { id = 9, short = 3 } }, nameOf)
+				"Kit ready: 2 equipped, 5 taken. Missing: Item9 \195\1513.",
+				Farmkit.Summary({ equipped = 2, taken = 5 }, { { id = 9, short = 3 } }, nameOf)
 			)
 		end)
 	end)
