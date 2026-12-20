@@ -1188,7 +1188,6 @@ function Contents.sound(pane)
 	y = Section(pane, y - 4, "Boss loot sounds")
 	y = SoundTable(pane, y)
 	y = Lead(pane, y - 8, "Cheaper drops play nothing.", 1)
-	y = Lead(pane, y - 1, "Cha-ching is never set below Coin.", 1)
 	return -y
 end
 
