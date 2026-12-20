@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Repairs are tracked on their own: Repair All records its bill (not a guild-bank repair), and the window shows Repairs and Purchases apart. Selling or repairing between sessions is no longer lost: before your first run it counts for the new session, after ending a session it counts for that one. Selling the next day no longer keeps yesterday's session going.
 - A session's first run shows "Run · waiting for first loot" as an in-progress bar across the whole line, "Run" included, until the first loot.
 - Gold per hour against all time is right again: a session ended long after its last run (the flag pressed the next day) no longer counts the idle hours, which had made all time look slow and every session +200%. Sessions saved that way are corrected too.
 - The coin sound is gone: a boss drop plays the cha-ching when it is worth your cha-ching amount, the choir when it is an epic, and nothing otherwise. A freed hourly slot flashes the pips without a sound.

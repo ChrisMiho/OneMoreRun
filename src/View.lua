@@ -731,7 +731,8 @@ end
 
 -- Loot: items (most valuable first: id, name, q, n, each, total, value, priced;
 -- each, total and priced are "-" for an item gathered in an older run, which has no price),
--- quality = { q, label, count, n, share } and cash (vendored, spent, destroyed,
+-- quality = { q, label, count, n, share } and cash (vendored, repairs, purchases (spent
+-- less repairs), destroyed,
 -- destroyedValue).
 function View.Loot(db, now, sessionID)
 	local s = Stats.Compute(db, now, Scope(sessionID))
@@ -759,7 +760,8 @@ function View.Loot(db, now, sessionID)
 		destroyedValue = destroyedValue + (run.destroyedValue or 0)
 	end
 	v.cash = {
-		vendored = Money(s.vendored), spent = Money(s.spent),
+		vendored = Money(s.vendored), repairs = Money(s.repairs),
+		purchases = Money(math.max(0, s.spent - s.repairs)),
 		destroyed = tostring(s.destroyed), destroyedValue = Money(destroyedValue),
 	}
 	return v

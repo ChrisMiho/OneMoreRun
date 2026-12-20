@@ -737,9 +737,40 @@ function Tracker.Start()
 
 	ns.On("PLAYER_MONEY", OnMoney)
 	local visits = 0
+	-- Repairs: the bill is the repair-all cost when Repair All is clicked (by the
+	-- vendor's button or another addon's auto-repair: both call RepairAllItems).
+	-- The cost is read again in the hook, and taken from when the vendor opened if
+	-- the game has already cleared it. A guild-bank repair is not the player's gold.
+	-- Its money still arrives as spending (Run.Money); Run.Repair says how much of
+	-- that was repairs. A single item repaired with the repair cursor is not seen.
+	-- Seen working: GetRepairAllCost and RepairAllItems in Leatrix_Plus and Mastercraft QoL.lua.
+	local repairCost = 0
+	local function ReadCost()
+		local cost = ns.Plain(ns.Call(GetRepairAllCost))
+		return type(cost) == "number" and cost or 0
+	end
+	if type(hooksecurefunc) == "function" and type(RepairAllItems) == "function" then
+		hooksecurefunc("RepairAllItems", function(guild)
+			ns.Protect(function()
+				if guild then
+					ns.Debug("repair", "from the guild bank: not counted")
+					return
+				end
+				local cost = ReadCost()
+				if cost <= 0 then
+					cost = repairCost
+				end
+				repairCost = 0
+				if Run.Repair(ns.db, ns.Now(), cost) then
+					ns.Debug("repair", ns.Coins(cost))
+				end
+			end)
+		end)
+	end
 	ns.On("MERCHANT_SHOW", function()
 		visits = visits + 1
 		atMerchant = true
+		repairCost = ReadCost()
 	end)
 	ns.On("MERCHANT_CLOSED", function()
 		-- The money for the last sale can land just after the window closes.

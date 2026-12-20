@@ -205,7 +205,7 @@ end
 --   and their items are all in buckets.other)
 --   market (gold with auction prices where better), marketPerHour, destroyed
 --   gather[key] = { [name] = count }, gathered[key] = totals, casts[key] (key per Data.gathering)
---   runs, clears, gold, coin, itemValue, vendored, spent, itemCount
+--   runs, clears, gold, coin, itemValue, vendored, spent, repairs, itemCount
 --   killTime (run times: entry to last route boss), inside (seconds spent in
 --   the instance), elapsed (seconds of the sessions,
 --   vendor trips and resets included), perHour (gold over elapsed), insidePerHour, killPerHour
@@ -225,7 +225,7 @@ function Stats.Compute(db, now, sessionID, opts)
 		gold = 0, market = 0, destroyed = 0, splitRuns = 0,
 		buckets = Stats.NewBuckets(),
 		gather = {}, gathered = {}, casts = {},
-		coin = 0, itemValue = 0, vendored = 0, spent = 0, itemCount = 0,
+		coin = 0, itemValue = 0, vendored = 0, spent = 0, repairs = 0, itemCount = 0,
 		inside = 0, killTime = 0, elapsed = 0,
 		trashTotal = 0, pulls = 0, combat = 0, deaths = 0,
 		bosses = {}, trash = {}, items = {}, quality = {},
@@ -270,6 +270,7 @@ function Stats.Compute(db, now, sessionID, opts)
 		s.itemValue = s.itemValue + run.itemValue
 		s.vendored = s.vendored + run.vendored
 		s.spent = s.spent + run.spent
+		s.repairs = s.repairs + (run.repairs or 0)
 		s.itemCount = s.itemCount + run.itemCount
 		s.inside = s.inside + Run.Duration(run, now)
 		s.killTime = s.killTime + Run.Time(run, now)
