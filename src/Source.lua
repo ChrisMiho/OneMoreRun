@@ -88,21 +88,57 @@ function Source.Add(pool, now, slots, bosses, kind, window)
 				pool.seen[key] = now
 				local which = Source.Kind(from.guid, from.npc, bosses, kind)
 				local quantity = (type(from.quantity) == "number" and from.quantity > 0) and from.quantity or 1
+				local boss = (which == "boss" and type(from.npc) == "number") and from.npc or nil
 				if slot.item then
 					local entry = pool.items[slot.item] or Zero()
 					entry[which] = entry[which] + quantity
 					entry.at = now
+					if boss then
+						entry.byBoss = entry.byBoss or {}
+						entry.byBoss[boss] = (entry.byBoss[boss] or 0) + quantity
+					end
 					pool.items[slot.item] = entry
 				else
 					pool.coin[which] = pool.coin[which] + quantity
 					pool.coin.at = now
+					if boss then
+						pool.coin.byBoss = pool.coin.byBoss or {}
+						pool.coin.byBoss[boss] = (pool.coin.byBoss[boss] or 0) + quantity
+					end
 				end
 			end
 		end
 	end
 end
 
--- Which kind of source `count` of an item just looted came from.
+-- Creature ids of a byBoss table in a fixed order (pairs order is not stable).
+local function SortedBosses(byBoss)
+	local npcs = {}
+	for npc in pairs(byBoss or {}) do
+		npcs[#npcs + 1] = npc
+	end
+	table.sort(npcs)
+	return npcs
+end
+
+-- Takes `count` units from byBoss, first boss first; returns the first boss
+-- that had any left.
+local function TakeFromBoss(entry, count)
+	local first
+	for _, npc in ipairs(SortedBosses(entry.byBoss)) do
+		local have = entry.byBoss[npc]
+		if have > 0 and count > 0 then
+			first = first or npc
+			local take = math.min(have, count)
+			entry.byBoss[npc] = have - take
+			count = count - take
+		end
+	end
+	return first
+end
+
+-- Which kind of source `count` of an item just looted came from, and for a boss
+-- the creature id of that boss.
 function Source.ClaimItem(pool, now, itemID, count)
 	Expire(pool, now)
 	local entry = itemID and pool.items[itemID]
@@ -111,11 +147,15 @@ function Source.ClaimItem(pool, now, itemID, count)
 	end
 	for _, kind in ipairs(Source.KINDS) do
 		if entry[kind] > 0 then
+			local npc
+			if kind == "boss" and entry.byBoss then
+				npc = TakeFromBoss(entry, count or 1)
+			end
 			entry[kind] = math.max(0, entry[kind] - (count or 1))
 			if Total(entry) <= 0 then
 				pool.items[itemID] = nil
 			end
-			return kind
+			return kind, npc
 		end
 	end
 	return "other"
@@ -130,7 +170,9 @@ end
 
 -- Splits `amount` copper just looted between the kinds, in the proportions the
 -- loot windows showed. Returns a table keyed by every kind, adding up to `amount`
--- (all of it "other" when no window showed money).
+-- (all of it "other" when no window showed money). A second value shares
+-- split.boss out by boss: { [npc] = copper } adding up exactly to split.boss, or
+-- nil when no boss showed money. The split itself stays flat (Run.Money walks it).
 function Source.ClaimCoin(pool, now, amount)
 	Expire(pool, now)
 	local coin = pool.coin
@@ -149,6 +191,21 @@ function Source.ClaimCoin(pool, now, amount)
 		end
 	end
 	split.other = left
+	-- The last boss takes the rounding so the parts add up exactly.
+	local bosses
+	if split.boss > 0 and coin.byBoss then
+		local npcs = SortedBosses(coin.byBoss)
+		local shown = coin.boss
+		if #npcs > 0 and shown > 0 then
+			local rest = split.boss
+			bosses = {}
+			for i, npc in ipairs(npcs) do
+				local part = (i == #npcs) and rest or math.min(rest, math.floor(split.boss * coin.byBoss[npc] / shown + 0.5))
+				bosses[npc] = part
+				rest = rest - part
+			end
+		end
+	end
 	pool.coin = Zero()
-	return split
+	return split, bosses
 end

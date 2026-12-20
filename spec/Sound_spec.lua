@@ -47,6 +47,40 @@ describe("Sound", function()
 		assert.is_true(Sound.Queue(state, 110, "coin"))
 	end)
 
+	describe("the party lead ping", function()
+		local Run
+
+		before_each(function()
+			local ns = LoadModel()
+			Run = ns.Run
+			Sound = LoadAddonFile("src/Sound.lua", ns).Sound
+		end)
+
+		it("plays outside while a session runs", function()
+			assert.is_true(Sound.LeaderWanted({ session = { id = 1 }, lastAt = 1000 }, 1100))
+		end)
+
+		it("stays quiet inside the instance", function()
+			local db = { session = { id = 1 }, lastAt = 1000, open = { inside = true } }
+			assert.is_false(Sound.LeaderWanted(db, 1100))
+		end)
+
+		it("plays right after a new session was started, before its first run", function()
+			-- The player pressed the new-session flag, then passes lead to the bank alt
+			-- to reset: db.session is nil until the next run starts.
+			local db = { session = { id = 1, startAt = 0 }, lastAt = 900 }
+			Run.EndSession(db, 1000)
+			assert.is_nil(db.session)
+			assert.is_true(Sound.LeaderWanted(db, 1000 + 60))
+		end)
+
+		it("stays quiet once the last session ended long ago", function()
+			local db = { lastAt = 1000 }
+			assert.is_false(Sound.LeaderWanted(db, 1000 + Run.SESSION_GAP + 1))
+			assert.is_false(Sound.LeaderWanted({}, 1000))
+		end)
+	end)
+
 	it("stays quiet when the value is unknown", function()
 		assert.is_nil(Sound.Pick(3, nil, cfg))
 		assert.is_nil(Sound.Pick(nil, nil, cfg))

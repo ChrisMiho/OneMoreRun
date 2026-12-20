@@ -69,6 +69,38 @@ function Anim.Reduced()
 	return type(hud) == "table" and hud.reduceMotion == true
 end
 
+-- Spring and Approach work in copper (the tip's gold, the plot's lo / hi): not for 0..1 values.
+-- Spring for the graph's live tip: overshoots once, then settles. Semi-implicit
+-- Euler (velocity first, then position). dt is clamped to 1/30 so a loading hitch
+-- cannot make it diverge. Returns pos, vel, settled; when settled it returns the
+-- target exactly with zero velocity, so callers can stop ticking.
+local SPRING_STIFFNESS, SPRING_DAMPING, SPRING_MAX_DT = 180, 13, 1 / 30
+function Anim.Spring(pos, vel, target, dt)
+	dt = math.min(dt, SPRING_MAX_DT)
+	local force = -SPRING_STIFFNESS * (pos - target) - SPRING_DAMPING * vel
+	vel = vel + force * dt
+	pos = pos + vel * dt
+	local eps = math.max(1, math.abs(target) * 0.001)
+	if math.abs(target - pos) <= eps and math.abs(vel) <= eps then
+		return target, 0, true
+	end
+	return pos, vel, false
+end
+
+-- Copper units (the plot's lo / hi), like Spring: not for 0..1 values.
+-- Exponential approach, frame-rate independent: each call closes min(1, dt*rate)
+-- of the gap. Returns target once within eps of it, eps = max(1, |target| * 0.001)
+-- (the same tolerance as Spring, so a target of 0 still settles). Rate for scale.
+Anim.SCALE_RATE = 7
+function Anim.Approach(cur, target, dt, rate)
+	local v = cur + (target - cur) * math.min(1, dt * rate)
+	local eps = math.max(1, math.abs(target) * 0.001)
+	if math.abs(target - v) <= eps then
+		return target
+	end
+	return v
+end
+
 -- Game side from here on. Every call is guarded: a client that lacks a feature
 -- gets the plain result, never an error in a loot handler.
 

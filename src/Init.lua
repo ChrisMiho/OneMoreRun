@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
--- Saved data and the /mf command. Loaded last.
+-- Saved data and the /omr command. Loaded last.
 
 local Run, Stats, Data = ns.Run, ns.Stats, ns.Data
 
@@ -15,10 +15,11 @@ ns.defaults = {
 	-- theme is left nil for "follow the faction" (a nil cannot sit in a defaults table).
 	hud = {
 		shown = true, auto = true, rx = 620, ry = 260,
-		reduceMotion = false, locked = false, clickThrough = false,
-		toasts = true, tab = "overview", settingsTab = "look",
+		scale = 1, reduceMotion = false, locked = false, clickThrough = false,
+		toasts = true, ribbons = true, tab = "overview", settingsTab = "look",
 		graph = true, graphAll = false, -- the panel graph: unfolded, and the last 12 runs
 		trash = false, -- the panel's trash can (destroy next grey); off until turned on in settings
+		cardTime = 10, cardRow = 10000, -- boss card: seconds shown; copper a white/grey stack needs for its own row
 		-- winW / winH: the window's size, left nil until the player resizes it (src/Window.lua)
 	},
 	debug = false,
@@ -54,10 +55,10 @@ ns.db = {}
 ApplyDefaults(ns.db, ns.defaults)
 
 local function LoadSaved()
-	if type(MaraFarmerDB) ~= "table" then
-		MaraFarmerDB = {}
+	if type(OneMoreRunDB) ~= "table" then
+		OneMoreRunDB = {}
 	end
-	local db = MaraFarmerDB
+	local db = OneMoreRunDB
 	-- Earlier builds saved other cut-offs (1g / 3g, then a 30s floor that kept
 	-- a 28s drop silent in a real run). The user asked for a coin on anything
 	-- under the cha-ching, so move saved values to the current defaults once.
@@ -251,11 +252,11 @@ local function Route(text)
 	end
 	if #names == 0 then
 		ns.Print(dungeon.name .. ": no route, so a run is timed from entry to exit."
-			.. " Add a boss with /mf route <boss name>.")
+			.. " Add a boss with /omr route <boss name>.")
 		return
 	end
 	ns.Print(dungeon.name .. ": a run counts as cleared after " .. table.concat(names, ", ")
-		.. ". Change with /mf route <boss name>.")
+		.. ". Change with /omr route <boss name>.")
 end
 
 --------------------------------------------------------------------------
@@ -264,23 +265,22 @@ end
 
 local function Help()
 	ns.Print("version " .. ns.Version())
-	print("  /mf - show or hide the tracker panel;  /mf full - open the window")
-	print("  /mf reset - reset the instance (from outside the dungeon)")
-	print("  /mf stats - all-time numbers;  /mf session - this session's")
-	print("  /mf runs [n] - the last n runs (10 by default)")
-	print("  /mf bosses,  /mf mobs,  /mf loot - the breakdowns")
-	print("  /mf route [boss] - this dungeon's route: list, or add / remove a boss that makes a clear")
-	print("  /mf history - the window (pick a session at its top);  /mf new - end this session")
-	print("  /mf config - settings (also the cog on the panel)")
-	print("  /mf junk - destroy the next grey item you looted in a dungeon")
-	print("  /mf kit - at the bank, refill your farm kit;  /mf kit preview - what it would do")
-	print("  /mf sound - turn sounds on or off;  /mf sound test - hear each one")
-	print("  /mf end - close the current run now;  /mf pos - put the panel back")
-	print("  /mf debug - print each tracked event;  /mf wipe confirm - delete all saved runs")
+	print("  /omr - show or hide the tracker panel;  /omr full - open the window")
+	print("  /omr reset - reset the instance (from outside the dungeon)")
+	print("  /omr stats - all-time numbers;  /omr session - this session's")
+	print("  /omr runs [n] - the last n runs (10 by default)")
+	print("  /omr bosses,  /omr mobs,  /omr loot - the breakdowns")
+	print("  /omr route [boss] - this dungeon's route: list, or add / remove a boss that makes a clear")
+	print("  /omr history - the window (pick a session at its top);  /omr new - end this session")
+	print("  /omr config - settings (also the cog on the panel)")
+	print("  /omr junk - destroy the next grey item you looted in a dungeon")
+	print("  /omr kit - at the bank, refill your farm kit;  /omr kit preview - what it would do")
+	print("  /omr sound - turn sounds on or off;  /omr sound test - hear each one")
+	print("  /omr end - close the current run now;  /omr pos - put the panel back")
+	print("  /omr debug - print each tracked event;  /omr wipe confirm - delete all saved runs")
 end
 
-SLASH_MARAFARMER1 = "/mf"
-SLASH_MARAFARMER2 = "/marafarmer"
+SLASH_ONEMORERUN1 = "/omr"
 local function Command(msg)
 	local command, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
 	local db = ns.db
@@ -321,7 +321,7 @@ local function Command(msg)
 			ns.Sound.Test()
 		else
 			db.sounds.on = not db.sounds.on
-			ns.Print("Sounds " .. (db.sounds.on and "on." or "off.") .. " /mf sound test plays them.")
+			ns.Print("Sounds " .. (db.sounds.on and "on." or "off.") .. " /omr sound test plays them.")
 		end
 	elseif command == "end" then
 		local closed = Run.Finish(db)
@@ -343,7 +343,7 @@ local function Command(msg)
 			ns.Print("All saved runs deleted.")
 			ns.Tracker.CheckZone()
 		else
-			ns.Print("This deletes every saved run. Type /mf wipe confirm to do it.")
+			ns.Print("This deletes every saved run. Type /omr wipe confirm to do it.")
 		end
 	else
 		Help()
@@ -352,7 +352,7 @@ local function Command(msg)
 end
 
 -- Protected: a command that throws is told once in chat instead of as a game error.
-SlashCmdList["MARAFARMER"] = function(msg)
+SlashCmdList["ONEMORERUN"] = function(msg)
 	ns.Protect(Command, msg)
 end
 
@@ -374,5 +374,5 @@ ns.On("PLAYER_LOGIN", function()
 		ns.UI.Show()
 	end
 	ns.Debug("loaded on", ns.Call(UnitName, "player"), "version", ns.Version())
-	ns.Print("loaded. /mf shows the tracker, /mf help lists the commands.")
+	ns.Print("loaded. /omr shows the tracker, /omr help lists the commands.")
 end)

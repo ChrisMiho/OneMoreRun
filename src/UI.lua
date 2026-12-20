@@ -16,7 +16,24 @@ local _, ns = ...
 --      the last 12 runs, or the whole session through the small switch at its top-left,
 --      and under it a 12 px tab that folds the strip away. Both choices are saved
 --      (db.hud.graphAll, db.hud.graph). The strip shows from two points on; the tab is
---      always the last row, and nothing of either shows before the first run.
+--      always the last row, and nothing of either shows before the first run. While a
+--      run is open its tip springs up with sparks and a "+gold" tag on each merged
+--      gain (UI.Gained, Chart:Gain); the chart keeps that motion across rebuilds.
+-- Under the panel hang the boss cards (UI.BossCard), newest on top, and under them the
+-- drop box (UI.Drop) for a mob's or other good drop. A card opens when a boss's corpse is
+-- in a loot window and fills as its items and coin arrive (src/Card.lua sorts the rows);
+-- a line along its bottom drains over db.hud.cardTime, hovering holds it, then it fades
+-- and the stack closes up. Both obey the "Drop cards" switch (db.hud.toasts).
+-- A session's first run opens with a kickoff (View.Kickoff) until it lands: a "SESSION n ·
+-- DUNGEON" ribbon on walking in (once a session: db.session.kicked), last session's rate,
+-- muted, in place of the rate and its percentage, and "waiting for first loot" with a
+-- slow shimmer in place of the run's gold until the first loot. While the run is the
+-- session's only one the strip shows last session's graph as a ghost under the live tip
+-- (src/Chart.lua), which fades once the session has two points; no ghost and no strip
+-- on a first session ever.
+-- Ribbons (UI.Ribbon, queued by src/Ribbon.lua) are a band across the rate and run lines
+-- for a rare moment, opened and faded from the once-a-second tick; "Ribbons" switch
+-- (db.hud.ribbons).
 -- Everything shown comes from View.Panel (src/View.lua), which is tested; this file only
 -- places text and textures, so it is proven in game only. Colours come from the active
 -- theme (src/Theme.lua) and are read-only there. Motion goes through src/Anim.lua, which
@@ -30,7 +47,8 @@ local _, ns = ...
 -- built beside the panel's on those rebuilds, and it draws in only when its newest point,
 -- its point count or the switch changed (last.graphKey); every other draw is instant.
 
-local Run, View, Theme, Anim, Stats, Lockout = ns.Run, ns.View, ns.Theme, ns.Anim, ns.Stats, ns.Lockout
+local Run, View, Theme, Anim, Stats, Lockout, Card = ns.Run, ns.View, ns.Theme, ns.Anim, ns.Stats, ns.Lockout, ns.Card
+local Ribbon = ns.Ribbon
 
 local UI = {}
 ns.UI = UI
@@ -45,6 +63,12 @@ local INNER_RULE = WIDTH - 2       -- the header rule's width (the rhythm bar)
 local AMBER = { 1, 0.70, 0.28 }    -- capped: the pips, the rule and the countdown
 local BUTTON_HEIGHT = 18
 local TWEEN, TOAST_TIME = 0.45, 4
+local CARD_GAP, CARD_HEAD, CARD_ROW, CARD_LINE = 6, 22, 16, 2 -- boss card: gap, header, row, drain line
+local ROW_SLIDE, ROW_STAGGER, ROW_DX = 0.3, 0.38, 10 -- a row slides in from ROW_DX px right
+local RIBBON, RIBBON_IN = 30, 0.25                 -- a ribbon: height, and seconds it takes to open
+local KICKOFF_HOLD = 3.2                              -- seconds the session's kickoff ribbon holds
+local WAIT_WIDTH, SHIMMER, SHIMMER_REST = 130, 1.6, 0.8 -- "waiting for first loot": px, sweep and pause s
+local CARD_FADE = 0.4                                 -- seconds a card takes to fade out
 local FULL_REFRESH = 15            -- seconds between rebuilds while nothing happens
 local COALESCE = 0.25              -- seconds a burst of tracker changes is gathered into one rebuild
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -70,6 +94,10 @@ local drainAt                      -- when the draining pip's slot frees (nil wi
 local chipState = {}               -- Anim.Merge's state
 local chips, nextChip = {}, 1
 local toastToken = 0
+local cards = {}                   -- the boss cards up, newest first
+local cardPool, rowPool = {}, {}   -- card and row frames not in use
+local PaintCard                    -- colours a boss card (defined with the cards)
+local ribbons = {}                 -- the ribbon queue (src/Ribbon.lua)
 local pending                      -- a coalesced rebuild is waiting
 local Redraw                       -- rebuilds and draws the panel now (defined with the frame)
 
@@ -254,6 +282,19 @@ local function Place()
 	frame:SetPoint("TOPRIGHT", UIParent, "CENTER", ns.db.hud.rx, ns.db.hud.ry)
 end
 
+-- Where the panel's top-right corner sits from the screen's centre, in the
+-- panel's own units (an offset is scaled by the frame it moves). Both go through
+-- screen pixels, so a panel that is not at scale 1 saves the right numbers.
+local function SaveCorner(rightPx, topPx)
+	local es = frame:GetEffectiveScale()
+	local px, py = UIParent:GetCenter()
+	if rightPx and topPx and px and es and es > 0 then
+		local ues = UIParent:GetEffectiveScale()
+		ns.db.hud.rx = math.floor((rightPx - px * ues) / es + 0.5)
+		ns.db.hud.ry = math.floor((topPx - py * ues) / es + 0.5)
+	end
+end
+
 local function DragStart()
 	if not ns.db.hud.locked then
 		frame:StartMoving()
@@ -263,10 +304,9 @@ end
 local function DragStop()
 	frame:StopMovingOrSizing()
 	local right, top = frame:GetRight(), frame:GetTop()
-	local px, py = UIParent:GetCenter()
-	if right and top and px then
-		ns.db.hud.rx = math.floor(right - px + 0.5)
-		ns.db.hud.ry = math.floor(top - py + 0.5)
+	local es = frame:GetEffectiveScale()
+	if right and top and es then
+		SaveCorner(right * es, top * es)
 	end
 	Place() -- dragging re-anchors the frame; pin it by its corner again
 end
@@ -284,6 +324,7 @@ local function ApplyMouse()
 	w.pips:EnableMouse(on)
 	w.fold:EnableMouse(on)
 	w.graphSwitch:EnableMouse(on)
+	w.deltaTip:EnableMouse(on)
 	w.chart:SetMouse(on)
 end
 
@@ -303,6 +344,24 @@ function UI.SetTrash(on)
 	if frame then
 		PlaceTrash()
 	end
+end
+
+-- Resizes the panel (80 to 200 %) and keeps its top-left corner where it was on
+-- screen, so it grows to the right and down. The new corner is saved like a drag.
+function UI.SetScale(scale)
+	scale = View.Scale(scale)
+	ns.db.hud.scale = scale
+	if not frame then
+		return
+	end
+	local left, top = frame:GetLeft(), frame:GetTop()
+	local es = frame:GetEffectiveScale()
+	frame:SetScale(scale)
+	if left and top and es then
+		local newEs = frame:GetEffectiveScale()
+		SaveCorner(left * es + frame:GetWidth() * newEs, top * es)
+	end
+	Place()
 end
 
 function UI.SetLocked(locked)
@@ -534,6 +593,70 @@ local function BuildRate(body)
 	w.arrow = body:CreateTexture(nil, "OVERLAY")
 	w.arrow:SetSize(12, 12)
 	w.arrow:SetPoint("RIGHT", w.delta, "LEFT", -1, 0)
+	-- A hover area over the rate's change (a text cannot take the mouse): it says what
+	-- the change is measured against. Off with click-through (ApplyMouse).
+	w.deltaTip = CreateFrame("Frame", nil, body)
+	w.deltaTip:SetPoint("TOPLEFT", w.arrow, "TOPLEFT", 0, 2)
+	w.deltaTip:SetPoint("BOTTOMRIGHT", w.delta, "BOTTOMRIGHT", 0, -2)
+	w.deltaTip:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText("This session's gold per hour compared with your all-time gold per hour.", 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	w.deltaTip:HookScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	-- The kickoff's "last session ..." in the rate's place.
+	w.kick = Text(body, 12)
+	w.kick:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -13)
+	w.kick:Hide()
+end
+
+-- "waiting for first loot" in the run's gold place, a light sweeping across it on a
+-- loop (an animation group: nothing runs while it is hidden).
+local function BuildWaiting(run)
+	local box = CreateFrame("Frame", nil, run)
+	box:SetSize(WAIT_WIDTH, 16)
+	box:SetPoint("LEFT", w.runLabel, "RIGHT", 4, 0)
+	pcall(box.SetClipsChildren, box, true)
+	box.text = Text(box, 11)
+	box.text:SetPoint("LEFT", box, "LEFT", 0, 0)
+	box.text:SetText("waiting for first loot")
+	box.shine = Shine(box, 40, 16, 0.35)
+	box.shine:SetPoint("RIGHT", box, "LEFT")
+	local ok, ag = pcall(function()
+		local g = box.shine:CreateAnimationGroup()
+		local move = g:CreateAnimation("Translation")
+		move:SetOffset(WAIT_WIDTH + 40, 0)
+		move:SetDuration(SHIMMER)
+		move:SetSmoothing("IN_OUT")
+		move:SetOrder(1)
+		local rest = g:CreateAnimation("Translation")
+		rest:SetOffset(0, 0)
+		rest:SetDuration(SHIMMER_REST)
+		rest:SetOrder(2)
+		g:SetLooping("REPEAT")
+		return g
+	end)
+	box.anim = ok and ag or nil
+	box:Hide()
+	w.waiting = box
+end
+
+-- Shows or hides the waiting line; its shimmer only with motion allowed.
+local function ShowWaiting(on)
+	local box = w.waiting
+	box:SetShown(on)
+	local shimmer = on and not Anim.Reduced() and box.anim ~= nil
+	if shimmer and not box.anim:IsPlaying() then
+		box.shine:Show()
+		box.anim:Play()
+	elseif not shimmer then
+		if box.anim and box.anim:IsPlaying() then
+			box.anim:Stop()
+		end
+		box.shine:Hide()
+	end
 end
 
 local function BuildRun(body)
@@ -557,6 +680,7 @@ local function BuildRun(body)
 	w.splitFlash:SetPoint("TOPLEFT", w.split, "TOPLEFT", -4, 2)
 	w.splitFlash:SetPoint("BOTTOMRIGHT", w.split, "BOTTOMRIGHT", 4, -2)
 	w.splitFlash:SetAlpha(0)
+	BuildWaiting(run)
 
 	-- Line 4: the source bar, its shine and the legend.
 	local bar = CreateFrame("Frame", nil, body)
@@ -759,6 +883,125 @@ local function BuildToast()
 	w.toast = toast
 end
 
+-- The ribbon (src/Ribbon.lua queues them): a dark band across the rate and run lines
+-- with a rule above and below. It is built on the first one shown.
+local function BuildRibbon()
+	local band = CreateFrame("Frame", nil, frame)
+	band:SetFrameLevel(frame:GetFrameLevel() + 20)
+	band:SetHeight(RIBBON)
+	band:SetPoint("LEFT", frame, "LEFT", 0, 0)
+	band:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
+	band:SetPoint("TOP", w.body, "TOP", 0, -12)
+	band.bg = Solid(band, "BACKGROUND")
+	band.bg:SetAllPoints()
+	band.bg:SetColorTexture(0, 0, 0, 0.9)
+	band.top, band.bottom = Solid(band, "BORDER"), Solid(band, "BORDER")
+	band.top:SetPoint("TOPLEFT")
+	band.top:SetPoint("TOPRIGHT")
+	band.top:SetHeight(1)
+	band.bottom:SetPoint("BOTTOMLEFT")
+	band.bottom:SetPoint("BOTTOMRIGHT")
+	band.bottom:SetHeight(1)
+	band.text = Text(band, 13, "CENTER")
+	band.text:SetPoint("CENTER")
+	band:Hide()
+	-- The opening light crosses the header crest: a clipped square over it.
+	local clip = CreateFrame("Frame", nil, frame)
+	clip:SetAllPoints(w.box)
+	clip:SetFrameLevel(frame:GetFrameLevel() + 21)
+	pcall(clip.SetClipsChildren, clip, true)
+	band.glint = Shine(clip, 16, 18, 0.8)
+	band.glint:SetPoint("RIGHT", clip, "LEFT")
+	band.glintAnim = Sweep(band.glint, 18 + 16, 0.5)
+	pcall(function()
+		local g = band:CreateAnimationGroup()
+		local fade = g:CreateAnimation("Alpha")
+		fade:SetFromAlpha(0)
+		fade:SetToAlpha(1)
+		fade:SetDuration(RIBBON_IN)
+		local grow = g:CreateAnimation("Scale")
+		grow:SetScaleFrom(1, 0.01)
+		grow:SetScaleTo(1, 1)
+		grow:SetDuration(RIBBON_IN)
+		grow:SetSmoothing("OUT")
+		band.open = g
+	end)
+	pcall(function()
+		local g = band:CreateAnimationGroup()
+		local fade = g:CreateAnimation("Alpha")
+		fade:SetFromAlpha(1)
+		fade:SetToAlpha(0)
+		fade:SetDuration(Ribbon.FADE)
+		g:SetToFinalAlpha(true)
+		g:SetScript("OnFinished", function()
+			band:Hide()
+		end)
+		band.close = g
+	end)
+	w.ribbon = band
+end
+
+local function PaintRibbon()
+	local band = w.ribbon
+	if not band then
+		return
+	end
+	Fill(band.top, theme.accent)
+	Fill(band.bottom, theme.accent)
+	Ink(band.text, theme.bar.coin)
+end
+
+-- Shows one ribbon: opens, sweeps the shine, and the "big" ones ring the cha-ching.
+local function ShowRibbon(r)
+	if not w.ribbon then
+		BuildRibbon()
+		PaintRibbon()
+	end
+	local band = w.ribbon
+	local text = string.upper(r.text or "")
+	if r.detail then
+		text = text .. Code(theme.muted) .. " \194\183 " .. r.detail .. "|r"
+	end
+	band.text:SetText(text)
+	if band.close and band.close:IsPlaying() then
+		band.close:Stop()
+	end
+	band:SetAlpha(1)
+	band:Show()
+	if not Anim.Reduced() then
+		if band.open then
+			if band.open:IsPlaying() then
+				band.open:Stop()
+			end
+			band.open:Play()
+		end
+		Play(band.glint, band.glintAnim)
+	end
+	if r.big and ns.db.sounds.on then
+		ns.Sound.Play("chaching")
+	end
+end
+
+-- From the once-a-second tick (and when a ribbon is pushed): fades the showing ribbon
+-- once its hold is over, and shows the next one when it has gone.
+local function RibbonStep(now)
+	local band = w.ribbon
+	local cur = ribbons.showing
+	if band and band:IsShown() and cur and now >= cur.shownAt + (cur.r.hold or 3) then
+		if band.close and not Anim.Reduced() then
+			if not band.close:IsPlaying() then
+				band.close:Play()
+			end
+		else
+			band:Hide()
+		end
+	end
+	local r = Ribbon.Next(ribbons, now)
+	if r then
+		ShowRibbon(r)
+	end
+end
+
 --------------------------------------------------------------------------
 -- Painting (theme colours) and drawing (the model)
 --------------------------------------------------------------------------
@@ -786,12 +1029,15 @@ local function Paint()
 	shown:Show()
 	hidden:Hide()
 
+	PaintRibbon()
 	Ink(w.title, theme.muted)
 	Ink(w.rate, theme.text)
 	Ink(w.per, theme.muted)
 	Ink(w.runLabel, theme.muted)
 	Ink(w.runGold, theme.text)
 	Ink(w.est, theme.muted)
+	Ink(w.kick, theme.muted)
+	Ink(w.waiting.text, theme.muted)
 	Ink(w.split, theme.text)
 	Fill(w.graphRule, theme.accent, 0.2)
 	Fill(w.fold.rule, theme.accent, 0.2)
@@ -801,6 +1047,9 @@ local function Paint()
 		FillAll(chip.edges, theme.accent2, 0.6)
 	end
 	Anim.Gradient(w.toast.bg, "VERTICAL", Faded(theme.bg, 0.94), Faded(theme.panel, 0.94))
+	for _, card in ipairs(cards) do
+		PaintCard(card)
+	end
 end
 
 -- Segment widths from the values, rounded so they meet edge to edge.
@@ -911,7 +1160,8 @@ end
 -- more) and then the fold tab. Returns the height the two add to the panel.
 local function DrawGraph()
 	local g, on = graph, ns.db.hud.graph
-	local shown = on and g and not g.empty and #g.points >= 2 or false
+	-- A session's first run shows with last session's ghost under it.
+	local shown = on and g and not g.empty and (#g.points >= 2 or g.ghost ~= nil) or false
 	if shown then
 		-- The newest point's key too: in LAST 12 the count stays 12 as runs come in.
 		local key = tostring(g.points[#g.points].key) .. ":" .. #g.points .. ":" .. tostring(ns.db.hud.graphAll)
@@ -1020,14 +1270,26 @@ local function Draw(p, now)
 		return
 	end
 	w.body:Show()
-	CountUp(w.rate, "rate", p.perHourValue)
+	local k = p.kickoff
+	w.rate:SetShown(not k)
+	w.per:SetShown(not k)
+	w.kick:SetShown(k ~= nil)
+	if k then
+		w.kick:SetText(k.ghost and ("last session " .. k.last) or k.last)
+		-- The live rate counts up from nothing when it takes over.
+		last.rate = 0
+	else
+		CountUp(w.rate, "rate", p.perHourValue)
+	end
 	if p.delta and p.delta.flat then
-		w.delta:SetText(p.delta.pct .. " vs avg")
+		w.delta:SetText(p.delta.pct .. " vs all-time")
 		Ink(w.delta, theme.text)
 		w.arrow:Hide()
+		w.deltaTip:Show()
 	elseif p.delta then
 		local c = p.delta.up and theme.pos or theme.neg
-		w.delta:SetText(p.delta.pct .. " vs avg")
+		w.delta:SetText(p.delta.pct .. " vs all-time")
+		w.deltaTip:Show()
 		Ink(w.delta, c)
 		w.arrow:SetTexture(p.delta.up and "Interface\\Buttons\\Arrow-Up-Up" or "Interface\\Buttons\\Arrow-Down-Up")
 		w.arrow:SetVertexColor(c[1], c[2], c[3])
@@ -1035,6 +1297,7 @@ local function Draw(p, now)
 	else
 		w.delta:SetText("")
 		w.arrow:Hide()
+		w.deltaTip:Hide()
 	end
 
 	if not p.runID then
@@ -1068,7 +1331,11 @@ local function Draw(p, now)
 		SetTick(p.cleared)
 	end
 	CountUp(w.runGold, "run", p.runValue)
-	w.est:SetShown(p.est)
+	-- The kickoff's first run reads "waiting for first loot" until its first loot.
+	local waiting = k ~= nil and not (graph and graph.live and graph.live.started)
+	ShowWaiting(waiting)
+	w.runGold:SetShown(not waiting)
+	w.est:SetShown(p.est and not waiting)
 	DrawSplit(p)
 	DrawBar(p.bar or {})
 	w.body:SetHeight(BODY_FULL)
@@ -1123,6 +1390,14 @@ local function ShowChip(shown)
 	end
 end
 
+-- The same merged amount on the graph strip: sparks and a "+gold" tag at the live
+-- tip (with reduce motion only the tag, which ShowChip's chip does not cover then).
+local function GraphGain(amount)
+	if w.chart and w.graph and w.graph:IsShown() then
+		w.chart:Gain(amount, "+" .. Money(amount))
+	end
+end
+
 -- Gold just gained: `key` is the source (a Stats.BUCKETS key), `amount` copper.
 -- A burst of fast loot becomes one chip; what is held shows from the ticker.
 function UI.Gained(key, amount)
@@ -1132,6 +1407,7 @@ function UI.Gained(key, amount)
 	local shown = Anim.Merge(chipState, GetTime(), amount, key)
 	if shown then
 		ShowChip(shown)
+		GraphGain(shown.amount)
 	end
 end
 
@@ -1142,6 +1418,7 @@ local function Flush()
 	local shown = Anim.Flush(chipState, GetTime())
 	if shown then
 		ShowChip(shown)
+		GraphGain(shown.amount)
 	end
 end
 
@@ -1188,6 +1465,320 @@ function UI.Drop(item, worth)
 			toast:Hide()
 		end
 	end)
+end
+
+--------------------------------------------------------------------------
+-- Boss cards
+--------------------------------------------------------------------------
+
+-- Hangs the cards under the panel, newest on top, and the drop box under them.
+local function Stack()
+	local above = frame
+	for _, card in ipairs(cards) do
+		card:ClearAllPoints()
+		card:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -CARD_GAP)
+		above = card
+	end
+	w.toast:ClearAllPoints()
+	w.toast:SetPoint("TOPRIGHT", above, "BOTTOMRIGHT", 0, -CARD_GAP)
+end
+
+local function FindCard(npc)
+	for _, card in ipairs(cards) do
+		if card.npc == npc then
+			return card
+		end
+	end
+	return nil
+end
+
+-- Seconds a card stays: the setting, kept to the slider's 4 to 30.
+local function CardTime()
+	local t = tonumber(ns.db.hud.cardTime) or 10
+	return math.min(30, math.max(4, t))
+end
+
+local function ItemIcon(id)
+	local icon = id and ns.ItemIcon(id)
+	return (type(icon) == "number" or type(icon) == "string") and icon or UNKNOWN_ICON
+end
+
+local function NewRow()
+	local row = CreateFrame("Frame")
+	row:SetSize(INNER, CARD_ROW)
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(CARD_ROW - 2, CARD_ROW - 2)
+	row.icon:SetPoint("LEFT", 0, 0)
+	row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	row.value = Text(row, 11, "RIGHT")
+	row.value:SetPoint("RIGHT", 0, 0)
+	row.tag = Text(row, 9, "RIGHT")
+	row.tag:SetPoint("RIGHT", row.value, "LEFT", -4, 0)
+	row.tag:SetText("AH")
+	row.name = Text(row, 11)
+	return row
+end
+
+-- Writes one of Card.Rows' rows into a row frame, in the theme's colours.
+local function FillRow(row, r)
+	local named = r.kind == "item" or r.kind == "valuable"
+	row.icon:SetShown(named)
+	row.tag:SetShown(r.kind == "valuable" and r.ah == true)
+	row.name:ClearAllPoints()
+	row.name:SetPoint("LEFT", row, "LEFT", named and CARD_ROW + 3 or 0, 0)
+	row.name:SetPoint("RIGHT", row.tag:IsShown() and row.tag or row.value, "LEFT", -4, 0)
+	row.value:SetText(Money(r.value))
+	Ink(row.tag, theme.accent2)
+	if named then
+		local item, count = r.item, r.count or 1
+		row.icon:SetTexture(ItemIcon(item.id))
+		row.name:SetText("[" .. tostring(item.name) .. "]" .. (count > 1 and (" x" .. count) or ""))
+		row.name:SetTextColor(QualityColour(item.quality or 1))
+	elseif r.kind == "common" then
+		row.name:SetText("+ " .. r.n .. " common")
+		Ink(row.name, theme.muted)
+	else
+		row.name:SetText("Coin")
+		Ink(row.name, theme.accent)
+	end
+	row.data = r
+end
+
+-- Where a row sits: `dx` px right of its place while it slides in.
+local function PlaceRow(row, dx)
+	row:ClearAllPoints()
+	row:SetPoint("TOPLEFT", row:GetParent(), "TOPLEFT", PAD + (dx or 0), row.y)
+end
+
+function PaintCard(card)
+	Anim.Gradient(card.bg, "VERTICAL", Faded(theme.bg, 0.94), Faded(theme.panel, 0.94))
+	FillAll(card.edges, theme.accent, 0.55)
+	Ink(card.name, theme.accent)
+	Ink(card.total, theme.text)
+	Fill(card.line, theme.accent2, 0.8)
+	for _, row in pairs(card.rows) do
+		FillRow(row, row.data)
+	end
+end
+
+local function ReleaseCard(card)
+	for i, c in ipairs(cards) do
+		if c == card then
+			table.remove(cards, i)
+			break
+		end
+	end
+	card:SetScript("OnUpdate", nil)
+	card:Hide()
+	for _, row in pairs(card.rows) do
+		row:Hide()
+		row.start, row.data, row.counted = nil, nil, nil
+		rowPool[#rowPool + 1] = row
+	end
+	card.rows, card.model, card.npc = {}, nil, nil
+	cardPool[#cardPool + 1] = card
+	Stack()
+end
+
+-- The header's number as it is on screen now: easing from card.from to card.to
+-- over TWEEN from card.t0.
+local function CardShown(card, now)
+	local p = (now - card.t0) / TWEEN
+	if p >= 1 or Anim.Reduced() then
+		return card.to
+	end
+	return card.from + (card.to - card.from) * Anim.EaseOut(p)
+end
+
+-- Adds to the header's target each row's value once the player can see the row
+-- (it has started sliding in, or never slides), so the total counts up in step
+-- with the rows. A new target eases on from the number on screen.
+local function CountRows(card, now)
+	local target = card.to
+	for _, row in pairs(card.rows) do
+		local value = row.data and row.data.value or 0
+		if (not row.start or now >= row.start) and row.counted ~= value then
+			target = target + value - (row.counted or 0)
+			row.counted = value
+		end
+	end
+	if target ~= card.to then
+		card.from, card.to, card.t0 = CardShown(card, now), target, now
+		card.counting = true
+	end
+	if card.counting then
+		local shown = CardShown(card, now)
+		card.total:SetText(Money(shown))
+		card.counting = shown ~= card.to
+	end
+end
+
+-- Every frame while the card is up: rows sliding in, the header counting with
+-- them, the line draining (held while the mouse is over the card), then the fade out.
+local function CardUpdate(card, dt)
+	local now = GetTime()
+	CountRows(card, now)
+	for _, row in pairs(card.rows) do
+		if row.start then
+			local p = (now - row.start) / ROW_SLIDE
+			if p >= 1 then
+				row.start = nil
+				row:SetAlpha(1)
+				PlaceRow(row, 0)
+			elseif p < 0 then
+				row:SetAlpha(0)
+			else
+				local e = Anim.EaseOut(p)
+				row:SetAlpha(e)
+				PlaceRow(row, ROW_DX * (1 - e))
+			end
+		end
+	end
+	if card.IsMouseOver and card:IsMouseOver() then
+		if card.fade then
+			card.fade = nil
+			card:SetAlpha(1)
+		end
+		return
+	end
+	card.left = card.left - dt
+	card.line:SetWidth(math.max(0.01, (WIDTH - 2) * math.max(0, card.left) / card.life))
+	if card.left > 0 then
+		return
+	end
+	if Anim.Reduced() then
+		ReleaseCard(card)
+		return
+	end
+	card.fade = (card.fade or 0) + dt
+	if card.fade >= CARD_FADE then
+		ReleaseCard(card)
+	else
+		card:SetAlpha(1 - card.fade / CARD_FADE)
+	end
+end
+
+local function NewCard()
+	local card = CreateFrame("Frame", nil, frame)
+	card:SetWidth(WIDTH)
+	card.bg = Solid(card, "BACKGROUND")
+	card.bg:SetAllPoints()
+	card.edges = Border(card)
+	card.name = Text(card, 12)
+	card.name:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -6)
+	card.total = Text(card, 12, "RIGHT")
+	card.total:SetPoint("TOPRIGHT", card, "TOPRIGHT", -PAD, -6)
+	card.name:SetPoint("RIGHT", card.total, "LEFT", -6, 0)
+	card.line = Solid(card, "ARTWORK")
+	card.line:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 1, 1)
+	card.line:SetHeight(CARD_LINE)
+	card.rows = {}
+	return card
+end
+
+-- Lays out the card's rows from Card.Rows, in its order. A row new to the card
+-- slides in, ROW_STAGGER after the last one started (or at once if that was
+-- longer ago); rows already up move to their new place without a slide.
+local function DrawCard(card)
+	local now, reduced = GetTime(), Anim.Reduced()
+	local list, total = Card.Rows(card.model, ns.db.hud.cardRow)
+	local seen = {}
+	for i, r in ipairs(list) do
+		local key = r.item or r.kind
+		seen[key] = true
+		local row = card.rows[key]
+		local new = row == nil
+		if new then
+			row = table.remove(rowPool) or NewRow()
+			row:SetParent(card)
+			card.rows[key] = row
+		end
+		FillRow(row, r)
+		row.y = -(CARD_HEAD + (i - 1) * CARD_ROW)
+		if new and not reduced then
+			row.start = math.max(now, card.lastStart + ROW_STAGGER)
+			card.lastStart = row.start
+			row:SetAlpha(0)
+			PlaceRow(row, ROW_DX)
+		elseif not row.start then
+			row:SetAlpha(1)
+			PlaceRow(row, 0)
+		end
+		row:Show()
+	end
+	for key, row in pairs(card.rows) do
+		if not seen[key] then
+			-- A row that leaves takes its share off the target.
+			local shown = CardShown(card, now)
+			card.from, card.to, card.t0 = shown, card.to - (row.counted or 0), now
+			card.counting = true
+			card.rows[key] = nil
+			row:Hide()
+			row.start, row.data, row.counted = nil, nil, nil
+			rowPool[#rowPool + 1] = row
+		end
+	end
+	card:SetHeight(CARD_HEAD + #list * CARD_ROW + 4 + CARD_LINE)
+	-- Rows already in sight count now; the rest as each starts sliding in
+	-- (CardUpdate). With reduce motion every row is in sight: the full total at once.
+	CountRows(card, now)
+	if reduced then
+		card.total:SetText(Money(total))
+	end
+end
+
+-- A boss's loot window opened: a card for `npc` (its creature id) headed `name`.
+-- A second window on the same boss keeps its card and starts its time again.
+function UI.BossCard(npc, name)
+	if not frame or not frame:IsShown() or ns.db.hud.toasts == false or npc == nil then
+		return
+	end
+	local card = FindCard(npc)
+	if not card then
+		card = table.remove(cardPool) or NewCard()
+		card.npc, card.model = npc, Card.New(npc, name)
+		card.lastStart = -math.huge
+		card.from, card.to, card.t0, card.counting = 0, 0, 0, false
+		card.total:SetText("")
+		card:SetHeight(CARD_HEAD + 4 + CARD_LINE)
+		table.insert(cards, 1, card)
+		Stack()
+		PaintCard(card)
+		card:Show()
+		Anim.FadeIn(card, 0.3, 8)
+		-- A card whose update throws would throw every frame: it is taken down.
+		card:SetScript("OnUpdate", function(self, dt)
+			if not ns.Protect(CardUpdate, self, dt) then
+				ns.Protect(ReleaseCard, self)
+			end
+		end)
+	end
+	card.name:SetText(tostring(name or card.model.name or "?"))
+	card.life = CardTime()
+	card.left, card.fade = card.life, nil
+	card:SetAlpha(1)
+	card.line:SetWidth(WIDTH - 2)
+end
+
+-- A boss item arrived: `item` as given to Run.Loot, `worth` the value of one.
+-- Nothing when that boss has no card up.
+function UI.CardItem(npc, item, worth, count)
+	local card = npc ~= nil and FindCard(npc)
+	if not card then
+		return
+	end
+	Card.AddItem(card.model, item, worth or 0, count or item.count or 1)
+	DrawCard(card)
+end
+
+-- A boss's share of coin just looted, in copper.
+function UI.CardCoin(npc, copper)
+	local card = npc ~= nil and FindCard(npc)
+	if not card or type(copper) ~= "number" or copper <= 0 then
+		return
+	end
+	Card.AddCoin(card.model, copper)
+	DrawCard(card)
 end
 
 -- A flat bordered button for the window and the settings; PaintButton colours it.
@@ -1412,16 +2003,71 @@ end
 
 local DING_LATE = 5 -- seconds after nextAt past which a freed slot is not announced
 
+-- The open run's landing moment (src/Landing.lua), or nil. Checked on each rebuild,
+-- so it plays only while the panel shows; run.landed keeps it from playing twice.
+local function CheckLanding(now)
+	local db = ns.db
+	if not db.open then
+		return nil
+	end
+	-- The character as Run.Enter keeps it in run.char: never land on the alt.
+	local char = ns.Plain(ns.Call(UnitName, "player"))
+	local moment = ns.Landing.Check(db, now, ns.Data.Route(db, Run.Dungeon(db.open)), char)
+	if moment then
+		ns.Debug("run", db.open.id, "landed, tier", moment.tier)
+	end
+	return moment
+end
+
+local LANDING_TEXT = {
+	[0] = function(m) return Money(m.value) end,
+	[1] = function(m) return "+" .. Money(m.value - (m.avg or 0)) .. " over avg" end,
+	[2] = function(m) return "Session best " .. Money(m.value) end,
+	[3] = function(m) return "Richest run " .. Money(m.value) end,
+}
+
+-- The session's kickoff ribbon, once a session (saved, so a reload never replays it),
+-- when the player is in the instance for the session's first run.
+local function CheckKickoff(k)
+	local db = ns.db
+	if not k or not db.session or db.session.kicked or not (db.open and db.open.inside) then
+		return
+	end
+	db.session.kicked = true
+	ns.Debug("session", db.session.id, "kickoff")
+	UI.Ribbon({ text = k.title, hold = KICKOFF_HOLD })
+end
+
+-- Plays a landing moment on the graph strip (when it shows).
+local function PlayLanding(moment)
+	if w.chart and w.graph and w.graph:IsShown() then
+		w.chart:Land(moment.tier, LANDING_TEXT[moment.tier](moment))
+	end
+	if moment.tier == 3 then
+		local was = moment.was
+		UI.Ribbon({ text = "RICHEST RUN", detail = was and was > 0 and "was " .. Money(was) or nil, hold = 4, big = true })
+	end
+end
+
 -- Builds the panel's model and the graph's (the slow part: the stats run each time)
 -- and draws them.
 local function Rebuild(now)
 	-- Whichever rebuild first sees the capped wait over says so, once per nextAt;
 	-- more than a few seconds late (the panel was hidden) it stays quiet.
 	local prev = model and model.lockout and model.lockout.nextAt
+	-- Before the graph's model, which stars the landed run (point.best).
+	local landing = CheckLanding(now)
 	-- With no run open, the cap shown is the logged-in character's.
 	model = View.Panel(ns.db, now, ns.Call(UnitName, "player"))
 	graph = View.Graph(ns.db, now, nil, true, ns.db.hud.graphAll)
+	if model.ghost and not graph.empty then
+		graph.ghost = model.ghost
+	end
 	Draw(model, now)
+	CheckKickoff(model.kickoff)
+	if landing then
+		PlayLanding(landing)
+	end
 	if prev and now >= prev and last.freed ~= prev then
 		last.freed = prev
 		if now - prev >= DING_LATE then
@@ -1460,6 +2106,7 @@ end
 
 local function Tick(elapsed)
 	local now = ns.Now()
+	RibbonStep(now)
 	local nextAt = model and model.lockout and model.lockout.nextAt
 	if Run.CloseStale(ns.db, now) then
 		elapsed.full = 0
@@ -1478,7 +2125,7 @@ local function Tick(elapsed)
 end
 
 local function Build()
-	frame = CreateFrame("Frame", "MaraFarmerHUD", UIParent)
+	frame = CreateFrame("Frame", "OneMoreRunHUD", UIParent)
 	frame:SetSize(WIDTH, HEADER + 4)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetClampedToScreen(true)
@@ -1524,6 +2171,7 @@ local function Build()
 	end)
 
 	Paint()
+	frame:SetScale(View.Scale(ns.db.hud.scale))
 	Place()
 end
 
@@ -1565,6 +2213,16 @@ function UI.ApplyTheme()
 	if frame:IsShown() then
 		Anim.FadeIn(frame, 0.3, 0)
 	end
+end
+
+-- Queues a ribbon: { text, detail, hold, big }. Dropped (not kept for later) while
+-- "Ribbons" is off or the panel is not showing.
+function UI.Ribbon(r)
+	if ns.db.hud.ribbons == false or not frame or not frame:IsShown() then
+		return
+	end
+	Ribbon.Push(ribbons, r)
+	RibbonStep(ns.Now())
 end
 
 function UI.Show()

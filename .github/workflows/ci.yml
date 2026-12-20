@@ -48,7 +48,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: MaraFarmer-build
+          name: OneMoreRun-build
           path: .release/*.zip
           include-hidden-files: true
           if-no-files-found: error

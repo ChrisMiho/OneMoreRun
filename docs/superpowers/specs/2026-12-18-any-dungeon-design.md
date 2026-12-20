@@ -6,7 +6,7 @@ have not approved this doc yet. The decisions below are mine unless marked as th
 
 ## Intent
 
-MaraFarmer tracks a Maraudon farm well. The user wants the same tracking for any
+OneMoreRun tracks a Maraudon farm well. The user wants the same tracking for any
 dungeon farm on WoW: Forever. Their examples were rogues pickpocketing, Dire Maul jump
 runs, and players pulling all of SM. They also want a new name, which they are choosing
 themselves.
@@ -152,12 +152,12 @@ The rename itself still needs:
 
 - the TOC file name and title;
 - `SavedVariables`;
-- the slash command (keep `/mf` as an alias);
+- the slash command (keep `/omr` as an alias);
 - the packaging files;
 - the GitHub repo.
 
 **Keeping saved history across the rename.** The game reads saved variables from a file
-named after the addon folder, so a renamed folder cannot see `MaraFarmer.lua`, and an
+named after the addon folder, so a renamed folder cannot see `OneMoreRun.lua`, and an
 addon cannot read another addon's file. The history survives only if the old file is
 copied to the new name once, with the variable renamed inside it. A small script can do
 that; it is written when the name is chosen.

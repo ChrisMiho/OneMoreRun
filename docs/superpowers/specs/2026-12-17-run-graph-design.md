@@ -183,7 +183,7 @@ the glance panel they keep on screen while they farm.
 - **`src/UI.lua`:** a 46 px strip and the fold tab below the source bar and legend.
   The panel's height accounts for them (`BODY_FULL` plus the strip when it's shown and
   there are 2 or more points).
-- **New files** go in `MaraFarmer.toc` above `src\Init.lua`. Every new WoW API used
+- **New files** go in `OneMoreRun.toc` above `src\Init.lua`. Every new WoW API used
   (`CreateLine` / `SetStartPoint` / `SetEndPoint` / `SetThickness`, `date`) goes in
   `.luacheckrc` `read_globals`.
 

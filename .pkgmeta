@@ -1,4 +1,4 @@
-package-as: MaraFarmer
+package-as: OneMoreRun
 
 # No libraries. If one is needed, add it under "externals:" pinned to a release
 # tag, and never commit Libs/.

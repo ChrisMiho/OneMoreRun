@@ -1,4 +1,4 @@
-# MaraFarmer UI redesign: glance panel, deep window, themes
+# OneMoreRun UI redesign: glance panel, deep window, themes
 
 Date: 2026-12-17. Status: approved for planning by the user after the mockup
 (`.superpowers/mockups/hud-v1.html`, local only, git-ignored).
@@ -41,7 +41,7 @@ What they want now:
    has mining nodes too. Mining is added as its own source in this round (see
    "Gathering sources").
 7. **Reset instance stays one click away.** The panel keeps a small row of icon
-   buttons: Reset instance, open the window, Settings. `/mf reset` does the same. The
+   buttons: Reset instance, open the window, Settings. `/omr reset` does the same. The
    window's session button is labelled "Start new session" so it can't be mistaken
    for an instance reset.
 8. **A session dropdown in the window header drives every tab.** It opens on the
@@ -60,8 +60,8 @@ What they want now:
 - **"Share to chat" pre-fills the chat box with a one-line summary** and never sends
   it. The player presses Enter, and can pick the channel first.
 - **The deep window replaces the History window and the full-table mode of the
-  panel.** Chat commands (`/mf stats`, `/mf runs` and the rest) stay as they are.
-  `/mf full` and `/mf history` now open the window.
+  panel.** Chat commands (`/omr stats`, `/omr runs` and the rest) stay as they are.
+  `/omr full` and `/omr history` now open the window.
 
 ## Goals, non-goals and anti-goals
 
@@ -106,7 +106,7 @@ From CLAUDE.md and the client:
 - Declare every new global and API in `.luacheckrc`.
 - No logic in UI files that a test could cover. Anything numeric goes in
   `src/Stats.lua` / `src/Run.lua` and takes `db` and `now`.
-- A change to the shape of `MaraFarmerDB` must still load older saves.
+- A change to the shape of `OneMoreRunDB` must still load older saves.
 - Buckets must still add up to the run totals (there is a test). That holds for the
   best-of figure as well as vendor.
 - Fast loot (Leatrix) means loot can arrive in bursts. Throttle animations: at most
@@ -345,7 +345,7 @@ Alliance), reduce motion, lock panel, click-through, and drop pop-ups on or off.
     after the 5% cut, vendor for soulbound items).
 - **CHANGELOG.md**: lines under Unreleased for the new panel, window, themes, Mining
   and the 5% cut.
-- **`MaraFarmer.toc`**: add `src\Theme.lua` and `src\Window.lua`, and remove
+- **`OneMoreRun.toc`**: add `src\Theme.lua` and `src\Window.lua`, and remove
   `src\History.lua` if it is retired. Keep the order above `src\Init.lua`.
 
 ## Smaller calls settled after review (Claude's)

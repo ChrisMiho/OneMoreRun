@@ -146,8 +146,21 @@ end
 
 local wasLeader
 
+-- Whether a lead ping is wanted: outside the instance, with a session running or
+-- one ended within Run.SESSION_GAP. Starting a new session leaves db.session nil
+-- until the next run, and passing lead to reset is the very next step.
+function Sound.LeaderWanted(db, now)
+	if db.open and db.open.inside then
+		return false
+	end
+	if db.session then
+		return true
+	end
+	return db.lastAt ~= nil and now - db.lastAt <= ns.Run.SESSION_GAP
+end
+
 -- Party lead changed hands. Tells the player, once, when it lands on them
--- outside the instance while a farming session is running.
+-- outside the instance while farming (Sound.LeaderWanted).
 function Sound.LeaderCheck(quiet)
 	local leader = ns.Call(UnitIsGroupLeader, "player") == true
 	local grouped = ns.Call(IsInGroup) == true
@@ -156,8 +169,8 @@ function Sound.LeaderCheck(quiet)
 	if not gained or quiet then
 		return
 	end
-	local db = ns.db
-	if not db.session or (db.open and db.open.inside) then
+	if not Sound.LeaderWanted(ns.db, ns.Now()) then
+		ns.Debug("sound", "leader skipped: not farming")
 		return
 	end
 	Sound.Play("leader")

@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- The game side of the farm kit (planning is src/Farmkit.lua): reads the bags, the
 -- bank and the worn gear, then does the plan one move at a time. One entry point,
--- Press, serves the /mf kit command, the key binding and the panel button.
+-- Press, serves the /omr kit command, the key binding and the panel button.
 --   * It only moves things at an open bank, and never in combat.
 --   * After each move it waits for BAG_UPDATE_DELAYED (or half a second) and plans
 --     again from fresh state, so a move that did not happen cannot be repeated
@@ -54,8 +54,8 @@ local Farmkit = ns.Farmkit
 local FarmkitBank = {}
 ns.FarmkitBank = FarmkitBank
 
-BINDING_HEADER_MARAFARMER = "MaraFarmer"
-BINDING_NAME_MARAFARMER_KIT = "Refill farm kit"
+BINDING_HEADER_ONEMORERUN = "OneMoreRun"
+BINDING_NAME_ONEMORERUN_KIT = "Refill farm kit"
 
 local MAX_MOVES = 200
 local STALL_LIMIT = 3
@@ -676,7 +676,7 @@ function FarmkitBank.Preview()
 	end
 end
 
--- The one entry point: the key, /mf kit and the panel button.
+-- The one entry point: the key, /omr kit and the panel button.
 function FarmkitBank.Press()
 	if run then
 		return
@@ -769,7 +769,7 @@ local function anchorTarget()
 	if BankFrame and ns.Call(BankFrame.IsShown, BankFrame) then
 		return BankFrame
 	end
-	return _G["MaraFarmerHUD"] or UIParent
+	return _G["OneMoreRunHUD"] or UIParent
 end
 
 local function place()

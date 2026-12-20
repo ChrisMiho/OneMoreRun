@@ -1,7 +1,10 @@
-# MaraFarmer
+# OneMoreRun
 
-A World of Warcraft: Forever addon that answers one question: is my dungeon gold farm
-actually worth the time? A Maraudon clear, a rogue picking pockets in Blackrock Depths,
+*Because it's never really the last run.*
+
+A dungeon tracking and analytics companion for World of Warcraft: Forever. It began as a
+Maraudon gold farm tracker (as MaraFarmer) and now answers one question for any dungeon:
+is my farm actually worth the time? A Maraudon clear, a rogue picking pockets in Blackrock Depths,
 a Dire Maul jump run or a mage pulling all of SM.
 
 Walk into a dungeon and it starts a run. It records how long the run took, when each boss
@@ -28,23 +31,23 @@ number yet.
 
 | Command | |
 |---|---|
-| `/mf` | Show or hide the tracker panel (drag it to move it) |
-| `/mf full`, `/mf history` | Open the window: five tabs for a session or all time, Career for everything farmed (also the panel's window button) |
-| `/mf reset` | Reset the instance, from outside the dungeon (also the panel's reset button) |
-| `/mf new` | End this session; the next run starts a fresh one (the window's Start new session button) |
-| `/mf stats`, `/mf session` | All-time numbers, or this session's |
-| `/mf runs [n]` | The last n runs |
-| `/mf bosses`, `/mf mobs`, `/mf loot` | The breakdowns |
-| `/mf route [boss]` | The route of the dungeon you're in: list it, or add / remove a boss that makes a clear |
-| `/mf config` | Settings: theme and the panel, sounds and their amounts, prices and grey items, which bosses make a clear (the panel's cog) |
-| `/mf junk` | Destroy the next grey item you looted in a dungeon |
-| `/mf sound`, `/mf sound test` | Turn sounds on or off; hear each one |
-| `/mf end` | Close the current run now |
-| `/mf pos` | Put the panel back where it started |
-| `/mf debug` | Print each tracked event as it happens |
-| `/mf wipe confirm` | Delete all saved runs |
+| `/omr` | Show or hide the tracker panel (drag it to move it) |
+| `/omr full`, `/omr history` | Open the window: five tabs for a session or all time, Career for everything farmed (also the panel's window button) |
+| `/omr reset` | Reset the instance, from outside the dungeon (also the panel's reset button) |
+| `/omr new` | End this session; the next run starts a fresh one (the window's Start new session button) |
+| `/omr stats`, `/omr session` | All-time numbers, or this session's |
+| `/omr runs [n]` | The last n runs |
+| `/omr bosses`, `/omr mobs`, `/omr loot` | The breakdowns |
+| `/omr route [boss]` | The route of the dungeon you're in: list it, or add / remove a boss that makes a clear |
+| `/omr config` | Settings: theme and the panel, sounds and their amounts, prices and grey items, which bosses make a clear (the panel's cog) |
+| `/omr junk` | Destroy the next grey item you looted in a dungeon |
+| `/omr sound`, `/omr sound test` | Turn sounds on or off; hear each one |
+| `/omr end` | Close the current run now |
+| `/omr pos` | Put the panel back where it started |
+| `/omr debug` | Print each tracked event as it happens |
+| `/omr wipe confirm` | Delete all saved runs |
 
-With click-through on, the panel ignores the mouse except its cog, which still opens settings; `/mf config` opens them too.
+With click-through on, the panel ignores the mouse except its cog, which still opens settings; `/omr config` opens them too.
 
 ## Good to know
 
@@ -55,11 +58,19 @@ With click-through on, the panel ignores the mouse except its cog, which still o
   come from Auctionator's last scan, so a figure they raised is marked "est": nothing
   is sold until it sells. Tooltips give the vendor-only figure.
 - Greys are only destroyed when you click (Destroy next grey in the settings, or
-  `/mf junk`), one per click: the game allows no more. It only touches grey items the
+  `/omr junk`), one per click: the game allows no more. It only touches grey items the
   addon saw you loot in a dungeon, and never a stack Auctionator prices at your limit
   (1g unless you change it) or more. Destroyed items cannot be restored.
 - A new run starts when you walk back in alive after killing a boss. Walking in as a
   ghost continues the run you died in.
+
+## Coming from MaraFarmer
+
+The addon was called MaraFarmer. The game keeps saved data under the addon's name, so
+to keep your runs: close the game, delete `Interface/AddOns/MaraFarmer`, and in
+`WTF/Account/<account>/SavedVariables` copy `MaraFarmer.lua` to `OneMoreRun.lua`, then
+change the first word inside it from `MaraFarmerDB` to `OneMoreRunDB`.
+`scripts/install.ps1` does this for you. The command is now `/omr`.
 
 ## Development
 

@@ -14,12 +14,11 @@ exclude_files = {
 
 -- Globals this addon creates
 globals = {
-	"MaraFarmerDB",
-	"SLASH_MARAFARMER1",
-	"SLASH_MARAFARMER2",
+	"OneMoreRunDB",
+	"SLASH_ONEMORERUN1",
 	"SlashCmdList",
-	"BINDING_HEADER_MARAFARMER",
-	"BINDING_NAME_MARAFARMER_KIT",
+	"BINDING_HEADER_ONEMORERUN",
+	"BINDING_NAME_ONEMORERUN_KIT",
 }
 
 -- WoW API this addon reads. Add each new API here as it is used, so a typo in
@@ -82,6 +81,7 @@ read_globals = {
 	"UIParent",
 	"UISpecialFrames",
 	"UnitFactionGroup",
+	"UnitGUID",
 	"UnitIsDeadOrGhost",
 	"UnitIsGroupLeader",
 	"UnitName",

@@ -10,7 +10,7 @@ local _, ns = ...
 --     counted once. Three real runs showed that inside the instance the client
 --     gives nil for the GUID and name of nameplate and mouseover units, so a
 --     dead mob cannot be recognised by looking at it, and its name cannot be
---     learned: /mf mobs lists creature ids;
+--     learned: /omr mobs lists creature ids;
 --   * gold is the change in the player's money, sorted by where it happened.
 --   * entries into raids, resets and the game's "too many instances" message feed
 --     src/Lockout.lua (the hourly entry cap); dungeon entries are the runs;
@@ -23,7 +23,7 @@ local _, ns = ...
 --   * creature GUIDs carry the instance copy, which tells a reset instance from a
 --     re-entry into the same one (Run.Copy).
 -- The Maraudon parts are confirmed by real runs; the rest is not yet (written for
--- the any-dungeon change, Dec 18); /mf debug prints each event as it is handled.
+-- the any-dungeon change, Dec 18); /omr debug prints each event as it is handled.
 
 local Run, Data = ns.Run, ns.Data
 
@@ -349,10 +349,12 @@ local function GatherKind(itemID, classID, subclassID, subType)
 	return nil
 end
 
-local function RecordItem(link, count, retried, source, gathering)
+local function RecordItem(link, count, retried, source, gathering, bossNpc)
 	-- Claim the source now: by the time a retry runs, the loot window's
-	-- contents may have expired.
-	source = source or ns.Source.ClaimItem(pool, ns.Now(), ns.ItemID(link), count)
+	-- contents may have expired. A boss item keeps which boss it came from.
+	if not source then
+		source, bossNpc = ns.Source.ClaimItem(pool, ns.Now(), ns.ItemID(link), count)
+	end
 	local ok, name, _, quality, _, _, _, subType, _, _, _, price, classID, subclassID, bindType
 		= pcall(GetItem, link)
 	name, quality, price = ns.Plain(name), ns.Plain(quality), ns.Plain(price)
@@ -365,7 +367,7 @@ local function RecordItem(link, count, retried, source, gathering)
 	if (not ok or not name) and not retried then
 		-- Not in the client's item cache yet; it will be a moment after looting.
 		ns.After(1, function()
-			RecordItem(link, count, true, source, gathering)
+			RecordItem(link, count, true, source, gathering, bossNpc)
 		end)
 		return
 	end
@@ -389,12 +391,17 @@ local function RecordItem(link, count, retried, source, gathering)
 		-- The bucket Run.Loot put it in: the gathering kind, else where it dropped.
 		-- Protected: a drawing error must not cost the sound or the junk check below.
 		ns.Protect(ns.UI.Gained, item.kind or item.source or "other", worth * count)
-		if item.quality >= Run.KEEP_QUALITY or worth * count >= Run.KEEP_WORTH then
+		if source == "boss" and bossNpc then
+			-- Every boss item goes on that boss's card (which folds the commons);
+			-- if the card is gone, the row is dropped.
+			ns.Protect(ns.UI.CardItem, bossNpc, item, worth, count)
+		elseif item.quality >= Run.KEEP_QUALITY or worth * count >= Run.KEEP_WORTH then
 			ns.Protect(ns.UI.Drop, item, worth)
 		end
 	end
 	ns.Debug("loot", item.name, "x" .. count, ns.Coins(item.value * count), "ah", tostring(item.ah),
-		"class", tostring(classID), tostring(subclassID), "bind", tostring(bindType), tostring(item.kind), "from", source)
+		"class", tostring(classID), tostring(subclassID), "bind", tostring(bindType), tostring(item.kind), "from", source,
+		bossNpc and ("npc " .. tostring(bossNpc)) or "")
 	local note = worth > item.value and " at auction" or nil
 	if ns.Sound.Heard(item.source, item.kind) then
 		ns.Sound.Drop(quality, worth * count, link, note)
@@ -464,6 +471,23 @@ local function IsPickpocket(now)
 end
 
 local boxesSeen = {} -- [window] = true: each opened box counted once
+local carded = {}    -- [npc] = window: the boss cards opened, one per boss per window
+
+-- Opens a card on the panel for each boss among the window's corpses, once per
+-- window (LOOT_READY and LOOT_OPENED both report it). Its items and coin arrive
+-- later and find the card by the boss's creature id.
+local function OpenCards(corpses, bosses)
+	if not ns.UI then
+		return
+	end
+	for _, corpse in ipairs(corpses) do
+		local npc = corpse.npc
+		if bosses[npc] and carded[npc] ~= window then
+			carded[npc] = window
+			ns.Protect(ns.UI.BossCard, npc, bosses[npc] or Data.bosses[npc])
+		end
+	end
+end
 
 local function OnLootOpened()
 	local db = ns.db
@@ -514,7 +538,8 @@ local function OnLootOpened()
 			Announce(closed)
 		end
 	end
-	ns.Source.Add(pool, now, shown, Data.Get(Run.Dungeon(db.open), db).bosses, pocket and "pick" or nil, window)
+	local bosses = Data.Get(Run.Dungeon(db.open), db).bosses
+	ns.Source.Add(pool, now, shown, bosses, pocket and "pick" or nil, window)
 	if box and not boxesSeen[window] then
 		boxesSeen[window] = true
 		if Run.Boxed(db, now) then
@@ -531,10 +556,29 @@ local function OnLootOpened()
 		itemIDs[#itemIDs + 1] = entry.item
 	end
 	GatherWindow(itemIDs)
+	OpenCards(corpses, bosses)
 	if unread > 0 or (slots > 0 and #corpses == 0 and not box) then
 		ns.Debug("loot window:", slots, "slot(s),", #corpses, "creature source(s),", unread, "unreadable")
 	end
 	Tracker.Count(corpses, "loot")
+	-- A boss shown as a source is looted (after Count, so its kill and its loot are
+	-- on the same run): once every route boss is, the run lands (src/Landing.lua,
+	-- checked on the panel's rebuild).
+	local looted = false
+	for _, corpse in ipairs(corpses) do
+		local loot = db.open and db.open.bossLoot
+		if db.open and bosses[corpse.npc] and not (loot and loot[corpse.npc]) then
+			Run.BossLooted(db, now, corpse.npc)
+			ns.Debug("boss looted", corpse.npc)
+			looted = true
+		end
+	end
+	if looted then
+		Changed()
+		-- The run lands only once the boss's items and coin are in (Landing.SETTLE):
+		-- rebuild again then, so the moment plays without waiting for the slow rebuild.
+		ns.After(ns.Landing.SETTLE + 0.1, Changed)
+	end
 end
 
 --------------------------------------------------------------------------
@@ -551,11 +595,11 @@ local function OnMoney()
 	lastMoney = money
 	if before then
 		local delta = money - before
-		local split
+		local split, bosses
 		local open = ns.db.open
 		local pendingBox = ns.Source.Pending(pool, ns.Now(), "box")
 		if not atMerchant and delta > 0 and open and (open.inside or pendingBox > 0) then
-			split = ns.Source.ClaimCoin(pool, ns.Now(), delta)
+			split, bosses = ns.Source.ClaimCoin(pool, ns.Now(), delta)
 			-- Outside, no more than the box showed: mail or a quest reward landing
 			-- in the same moment is not the box's. (A window that gave a count, not
 			-- copper, shows 1: no cap then.)
@@ -573,6 +617,9 @@ local function OnMoney()
 			ns.Debug(atMerchant and "merchant" or "coin", ns.Coins(delta), table.concat(parts, " "))
 			if not atMerchant and delta > 0 and ns.UI then
 				ns.Protect(ns.UI.Gained, "coin", delta)
+				for npc, copper in pairs(bosses or {}) do
+					ns.Protect(ns.UI.CardCoin, npc, copper)
+				end
 			end
 			Changed()
 		end
@@ -707,5 +754,43 @@ function Tracker.Start()
 	ns.On("PLAYER_DEAD", function()
 		Run.Death(ns.db, ns.Now())
 		Changed()
+	end)
+
+	-- Probe only: what the client gives for kills inside the instance. Counts nothing.
+	local function Describe(value)
+		if value == nil then
+			return "nil"
+		end
+		local plain = ns.Plain(value)
+		if plain == nil then
+			return "secret"
+		end
+		if type(plain) ~= "string" then
+			return type(plain) .. ":" .. tostring(plain)
+		end
+		return (plain:match("^(%a+)%-") or "?") .. ":" .. tostring(ns.NpcID(plain))
+	end
+	local function Probe(event, ...)
+		local open = ns.db and ns.db.open
+		if not (open and open.inside) then
+			return
+		end
+		local parts = {}
+		for i = 1, select("#", ...) do
+			parts[i] = Describe((select(i, ...)))
+		end
+		if event == "PARTY_KILL" then
+			local attacker = ns.Plain((...))
+			local mine = attacker ~= nil
+				and (attacker == ns.Call(UnitGUID, "player") or attacker == ns.Call(UnitGUID, "pet"))
+			parts[#parts + 1] = "mine=" .. tostring(mine)
+		end
+		ns.Debug("death", event, table.concat(parts, " "))
+	end
+	ns.On("UNIT_DIED", function(...)
+		Probe("UNIT_DIED", ...)
+	end)
+	ns.On("PARTY_KILL", function(...)
+		Probe("PARTY_KILL", ...)
 	end)
 end

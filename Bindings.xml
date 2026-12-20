@@ -1,5 +1,5 @@
 <Bindings>
-	<Binding name="MARAFARMER_KIT" header="MARAFARMER" category="ADDONS">
-		SlashCmdList.MARAFARMER("kit")
+	<Binding name="ONEMORERUN_KIT" header="ONEMORERUN" category="ADDONS">
+		SlashCmdList.ONEMORERUN("kit")
 	</Binding>
 </Bindings>

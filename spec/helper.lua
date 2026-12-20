@@ -1,4 +1,4 @@
-local ADDON_NAME = "MaraFarmer"
+local ADDON_NAME = "OneMoreRun"
 
 -- Runs an addon file the way the game does: with the addon name and the shared
 -- namespace table as its two arguments.
@@ -22,8 +22,11 @@ function _G.LoadModel()
 	LoadAddonFile("src/Career.lua", ns)
 	LoadAddonFile("src/Lockout.lua", ns)
 	LoadAddonFile("src/Graph.lua", ns)
+	LoadAddonFile("src/Landing.lua", ns)
 	LoadAddonFile("src/Theme.lua", ns)
 	LoadAddonFile("src/View.lua", ns)
 	LoadAddonFile("src/Farmkit.lua", ns)
+	LoadAddonFile("src/Card.lua", ns)
+	LoadAddonFile("src/Ribbon.lua", ns)
 	return ns
 end

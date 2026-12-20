@@ -8,7 +8,7 @@ ns.name = addonName
 -- The addon's name as players read it, in chat, titles and shared lines. The
 -- one place to change when the addon is renamed (the folder name, which media
 -- paths need, is `addonName`).
-ns.TITLE = "MaraFarmer"
+ns.TITLE = "OneMoreRun"
 
 local issecret = issecretvalue
 
@@ -212,7 +212,7 @@ function ns.Print(text)
 end
 
 -- Tracking notes. Always kept in the saved file (the last LOG_SIZE of them), so
--- what happened in a run can be read afterwards; printed only with /mf debug.
+-- what happened in a run can be read afterwards; printed only with /omr debug.
 local LOG_SIZE = 400
 
 function ns.Debug(...)

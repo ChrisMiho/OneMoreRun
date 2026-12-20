@@ -30,6 +30,16 @@ local Run, Stats, Data, Lockout = ns.Run, ns.Stats, ns.Data, ns.Lockout
 local View = {}
 ns.View = View
 
+-- The panel's size setting, as a safe multiplier: 0.8 to 2, in steps of 0.05.
+-- Old saves have none (nil), and that means full size.
+function View.Scale(value)
+	if type(value) ~= "number" or value ~= value then
+		return 1
+	end
+	value = math.floor(value * 20 + 0.5) / 20
+	return math.max(0.8, math.min(2, value))
+end
+
 View.EMPTY = "No runs yet: walk into a dungeon to start"
 View.FOOTER = "Values: best of vendor / auction"
 View.PRICES = "Prices from Auctionator"
@@ -245,6 +255,50 @@ local function PanelChar(db, char)
 	return runs[#runs] and runs[#runs].char
 end
 
+local DOT = " \194\183 " -- a middle dot between spaces (UTF-8), as the ribbons use
+
+-- The session kickoff for the open run's session, or nil with no run open:
+-- { title = "SESSION 14 · MARAUDON" (the session's place among all sessions by when
+-- they started, and the open run's dungeon), last = the previous session's rate (as
+-- the panel shows it) and run count, or "first session" with none before it, ghost =
+-- that session's panel graph (Graph.Points, panel), or nil }. "Previous" is by start
+-- time, in any dungeon.
+function View.Kickoff(db, now)
+	local run = db.open
+	if not run then
+		return nil
+	end
+	local starts, ids = {}, {}
+	for _, r in ipairs(Stats.Runs(db)) do
+		local id = r.session
+		if not starts[id] then
+			ids[#ids + 1] = id
+		end
+		starts[id] = math.min(starts[id] or r.startAt, r.startAt)
+	end
+	table.sort(ids, function(a, b)
+		if starts[a] ~= starts[b] then
+			return starts[a] < starts[b]
+		end
+		return a < b
+	end)
+	local n = 0
+	for i, id in ipairs(ids) do
+		if id == run.session then
+			n = i
+		end
+	end
+	local k = { title = "SESSION " .. n .. DOT .. string.upper(Data.Name(Run.Dungeon(run), db)), last = "first session" }
+	local prev = ids[n - 1]
+	if prev then
+		local s = Stats.Compute(db, now, prev, { noLoot = true })
+		k.last = (s.marketPerHour and Money(s.marketPerHour) or "-") .. "/hr" .. DOT .. ns.Count(s.runs, "run")
+		local ghost = ns.Graph.Points(db, now, { session = prev, panel = true })
+		k.ghost = #ghost.points > 0 and ghost or nil
+	end
+	return k
+end
+
 -- The glance panel. { empty = true } with no runs; outside a run only perHour
 -- (and perHourValue, copper, for counting it up), delta and lockout. split.best
 -- marks a best time shown before any kill. runValue is runGold in copper.
@@ -253,6 +307,10 @@ end
 -- no run in progress, when the panel shows the wait in place of the timer.
 -- `char` (optional) is the logged-in character, whose cap is shown when no run
 -- is open; an open run's character always wins.
+-- While the open run is its session's only run: ghost (View.Kickoff's, the strip's
+-- faint "last session" line, until the session's own graph has two points), and
+-- until that run lands also kickoff (View.Kickoff), shown in place of the rate, with
+-- no delta then.
 function View.Panel(db, now, char)
 	if #Stats.Runs(db) == 0 then
 		return { empty = true }
@@ -286,6 +344,13 @@ function View.Panel(db, now, char)
 	p.vendorOnly = Money(Run.Gold(run))
 	p.split = PanelSplit(db, run)
 	p.bar = Bar(run)
+	if #Stats.Runs(db, run.session) == 1 then
+		local k = View.Kickoff(db, now)
+		p.ghost = k.ghost
+		if run.landed == nil then
+			p.kickoff, p.delta = k, nil
+		end
+	end
 	return p
 end
 
@@ -488,12 +553,39 @@ local function GraphTip(g, point, now)
 	return { title = title, pairs = pairs_, drops = GraphDrops(point) }
 end
 
+-- Sets best on the panel point of the session's richest run (closed, or open and
+-- landed), when the session has two such runs or more and that run is in view.
+local function SessionBest(db, points, sessionID)
+	local best, n = nil, 0
+	for _, run in ipairs(Stats.Runs(db, Scope(sessionID))) do
+		if run ~= db.open or run.landed ~= nil then
+			n = n + 1
+			if not best or Run.Market(run) > Run.Market(best) then
+				best = run
+			end
+		end
+	end
+	if n < 2 then
+		return
+	end
+	for _, point in ipairs(points) do
+		if point.runs[1] == best then
+			point.best = true
+		end
+	end
+end
+
 -- The gold-per-run graph: the Graph model with text added. Graph fields (unit, avg,
 -- lo, hi, capped, best, points[].value / spike / epic / over / open) are kept for
 -- drawing. Adds title, bestText, avgText (nil without an average), switchable (panel:
 -- the session has more runs than the panel shows) and per point label, axis (the
 -- short x-axis label), money, above (nil without an average) and tip. `panel`
 -- ignores sessionID for the default session; `all` makes the panel show every run.
+-- The panel only: live = { value (Run.Market so far), started (any loot or coin yet),
+-- runID } when the last point is the open run, for the strip's animated tip.
+-- Also the panel only: point.best on the session's richest run, from the session's
+-- second run on (the star that stays). The open run counts once it has landed, so
+-- the star moves with its moment, not before.
 function View.Graph(db, now, sessionID, panel, all)
 	if panel then
 		sessionID = View.DefaultSession(db)
@@ -510,6 +602,15 @@ function View.Graph(db, now, sessionID, panel, all)
 	g.avgText = g.avg and Money(g.avg) or nil
 	if panel then
 		g.switchable = #Stats.Runs(db, Scope(sessionID)) > ns.Graph.PANEL_RUNS
+		local run = db.open
+		if run and g.points[#g.points].open then
+			g.live = {
+				value = Run.Market(run),
+				started = (run.itemCount or 0) > 0 or (run.coin or 0) > 0,
+				runID = run.id,
+			}
+		end
+		SessionBest(db, g.points, sessionID)
 	end
 	for _, point in ipairs(g.points) do
 		point.label = GraphLabel(g.unit, point)

@@ -26,7 +26,9 @@ local _, ns = ...
 --
 -- db.open      the open run, or nil
 -- db.runs      closed runs, oldest first
--- db.session   { id, startAt }: runs less than SESSION_GAP apart share a session
+-- db.session   { id, startAt, kicked }: runs less than SESSION_GAP apart share a
+--              session; kicked once its kickoff ribbon showed (src/UI.lua; nil on
+--              older saves, whose sessions with a closed run never show one)
 -- db.sessions  [id] = { startAt, endAt }: endAt is set when a session is over, so
 --              the time after its last run (vendor, bank alt) is still counted
 -- db.lastAt    when anything was last recorded
@@ -47,7 +49,10 @@ local _, ns = ...
 -- b (bind type or nil), k (gathering kind or nil), s (the run.by bucket it went in) } }
 -- (absent on older runs; partial on a run open across an upgrade),
 -- trash = { [npcID] = corpses looted }, trashTotal, pulls, combat, deaths,
--- picks (successful Pick Pocket casts), boxes (boxes opened from the bags).
+-- picks (successful Pick Pocket casts), boxes (boxes opened from the bags),
+-- bossLoot = { [npcID] = when looted } (route bosses a loot window showed as a
+-- source; `true` from an early build reads as long ago; absent on older runs: none),
+-- landed (the tier its landing moment played, src/Landing.lua; nil until it lands).
 
 local Run = {}
 ns.Run = Run
@@ -656,6 +661,18 @@ function Run.Corpses(db, now, corpses, bosses)
 		Touch(db, now)
 	end
 	return added, bossIDs
+end
+
+-- A loot window showed boss `npc` as a source at `now`: the boss is looted
+-- (src/Landing.lua waits a moment after it for the items and coin to arrive).
+function Run.BossLooted(db, now, npc)
+	local run = db.open
+	if not run or not npc then
+		return
+	end
+	run.bossLoot = run.bossLoot or {}
+	run.bossLoot[npc] = now
+	Touch(db, now)
 end
 
 -- The player picked a pocket (one successful Pick Pocket cast).
