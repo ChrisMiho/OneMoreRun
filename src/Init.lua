@@ -16,15 +16,15 @@ ns.defaults = {
 	hud = {
 		shown = true, auto = true, rx = 620, ry = 260,
 		scale = 1, reduceMotion = false, locked = false, clickThrough = false,
-		toasts = true, ribbons = true, tab = "overview", settingsTab = "look",
+		toasts = true, ribbons = true, flash = true, tab = "overview", settingsTab = "look",
 		graph = true, graphAll = false, -- the panel graph: unfolded, and the last 12 runs
 		trash = false, -- the panel's trash can (destroy next grey); off until turned on in settings
 		cardTime = 10, cardRow = 10000, -- boss card: seconds shown; copper a white/grey stack needs for its own row
 		-- winW / winH: the window's size, left nil until the player resizes it (src/Window.lua)
 	},
 	debug = false,
-	-- copper a drop must be worth for the coin sound (good) and the cha-ching (great)
-	sounds = { on = true, good = 100, great = 20000, version = 3 },
+	-- copper a drop must be worth for the cha-ching (great)
+	sounds = { on = true, great = 20000, version = 4 },
 	useAuction = true, -- value drops at Auctionator's price when it beats the vendor
 	instances = {},    -- { at, char, name }: other dungeons entered (see src/Lockout.lua)
 	blocks = {},       -- { at, char }: times the game said the hourly cap was reached
@@ -59,11 +59,14 @@ local function LoadSaved()
 		OneMoreRunDB = {}
 	end
 	local db = OneMoreRunDB
-	-- Earlier builds saved other cut-offs (1g / 3g, then a 30s floor that kept
-	-- a 28s drop silent in a real run). The user asked for a coin on anything
-	-- under the cha-ching, so move saved values to the current defaults once.
-	if type(db.sounds) == "table" and db.sounds.version ~= 3 then
-		db.sounds.good, db.sounds.great, db.sounds.version = 100, 20000, 3
+	-- Earlier builds saved other cut-offs (1g / 3g, then a 30s floor); version 3
+	-- holds the cha-ching amount the player may have typed since. Version 4 drops
+	-- the coin sound and its amount (good). Older saves move to the defaults once.
+	if type(db.sounds) == "table" and db.sounds.version ~= 4 then
+		if db.sounds.version ~= 3 then
+			db.sounds.great = 20000
+		end
+		db.sounds.good, db.sounds.version = nil, 4
 	end
 	-- Panels saved before the compact view were placed by their centre (x / y).
 	if type(db.hud) == "table" and db.hud.x and not db.hud.rx then

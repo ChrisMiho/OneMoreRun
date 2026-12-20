@@ -1576,8 +1576,8 @@ local function BuildFooter()
 		ns.Settings.Toggle()
 	end)
 	settings:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(GRIP + 6), 6) -- clear of the resize grip
-	local new = FlatButton(frame, "Start new session", 112, Window.NewSession,
-		"Ends this session. Your next run starts a new one; nothing is deleted.")
+	local new = FlatButton(frame, "End session", 112, Window.NewSession,
+		"Wraps up this session and prints its summary. Nothing is deleted.")
 	new:SetPoint("RIGHT", settings, "LEFT", -6, 0)
 	local share = FlatButton(frame, "Share to chat", 90, Share,
 		"Puts a summary of what is shown in the chat box, for you to send or not.")

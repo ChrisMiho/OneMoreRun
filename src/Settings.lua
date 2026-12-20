@@ -23,10 +23,10 @@ local _, ns = ...
 --
 -- Drawing: each control registers a drawer that inks it from the theme and shows
 -- its saved state, so a repaint (UI.ApplyTheme) and a change are the same Draw.
--- Typed amounts go through ns.ParseAmount and View.Thresholds, the bag check
+-- Typed amounts go through ns.ParseAmount, the bag check
 -- through Junk.Split (all tested); the rest is proven in game only.
 
-local Data, Theme, Anim, View = ns.Data, ns.Theme, ns.Anim, ns.View
+local Data, Theme, Anim = ns.Data, ns.Theme, ns.Anim
 local Kit = ns.UI.Kit
 local Text, Solid, Ink, Fill, FillAll, Code = Kit.Text, Kit.Solid, Kit.Ink, Kit.Fill, Kit.FillAll, Kit.Code
 
@@ -619,7 +619,7 @@ local function PlayButton(parent, kind)
 end
 
 -- A row of the sound table: dot, name, what it plays at, and its play button.
--- `which` is the threshold it edits ("good" or "great"), nil for the choir.
+-- `which` is the threshold it edits ("great"), nil for the choir.
 local function SoundRow(pane, y, name, colour, kind, which)
 	local db = ns.db
 	local row = CreateFrame("Frame", nil, pane)
@@ -646,7 +646,7 @@ local function SoundRow(pane, y, name, colour, kind, which)
 	local function Commit()
 		local value = ns.ParseAmount(gold:GetText(), silver:GetText())
 		if value then
-			db.sounds.good, db.sounds.great = View.Thresholds(db.sounds.good, db.sounds.great, which, value)
+			db.sounds[which] = value
 		end
 		Changed()
 	end
@@ -738,9 +738,6 @@ local function SoundTable(pane, y)
 		Ink(head2, t.muted)
 	end
 	y = y - 14
-	y = SoundRow(pane, y, "Coin", function(t)
-		return t.money.silver[1], t.money.silver[2], t.money.silver[3]
-	end, "coin", "good")
 	y = SoundRow(pane, y, "Cha-ching", function(t)
 		return t.money.gold[1], t.money.gold[2], t.money.gold[3]
 	end, "chaching", "great")
@@ -1156,6 +1153,11 @@ function Contents.look(pane)
 		return db.hud.ribbons ~= false
 	end, function(on)
 		db.hud.ribbons = on
+	end)
+	y = SwitchRow(pane, y, "Screen flash", "the screen's edges glow when party lead comes to you", function()
+		return db.hud.flash ~= false
+	end, function(on)
+		db.hud.flash = on
 	end)
 	y = SliderRow(pane, y, "Card stays for", 4, 30, 1, function()
 		return math.min(30, math.max(4, tonumber(db.hud.cardTime) or 10))

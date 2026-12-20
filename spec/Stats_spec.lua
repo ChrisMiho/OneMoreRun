@@ -232,6 +232,22 @@ describe("Stats", function()
 		assert.equal(15000 / 750 * 3600, s.perHour)
 	end)
 
+	it("does not count a day idle when a quiet session is ended the next day", function()
+		-- A real save: eight runs, then the flag pressed 23 hours later, just before
+		-- the next session. The idle day made all time look slow and every session +200%.
+		clear(T, 240, 5000)
+		Run.EndSession(db, T + 270 + 23 * 3600)
+		assert.equal(270, db.sessions[1].endAt - T)
+		assert.equal(270, Stats.Compute(db, T + 99999).elapsed)
+	end)
+
+	it("caps an ended session's extra time at the session gap for older saves", function()
+		clear(T, 240, 5000)
+		Run.EndSession(db, T + 300)
+		db.sessions[1].endAt = T + 270 + 23 * 3600 -- as saved by an earlier build
+		assert.equal(270, Stats.Compute(db, T + 99999).elapsed)
+	end)
+
 	it("starts a new session with the next run after one was ended", function()
 		clear(T, 240, 5000)
 		Run.EndSession(db, T + 300)

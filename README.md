@@ -11,6 +11,24 @@ Walk into a dungeon and it starts a run. It records how long the run took, when 
 died, what you looted and what that is worth (the better of vendor and auction), and
 works out your gold per hour across the whole session, vendor trips and resets included.
 
+## Vision
+
+OneMoreRun is more than just a gold farming addon — it's a comprehensive dungeon tracking
+and analytics companion for World of Warcraft: Forever.
+
+Originally built to optimize Maraudon gold farming, OneMoreRun has evolved into a tool for
+tracking dungeon runs, analyzing profitability, measuring farming efficiency, and reviewing
+historical performance across all dungeons.
+
+The vision is to bring a community-driven aspect to dungeon farming, where players can
+share their results, compare strategies, discover profitable farms, and learn from one
+another.
+
+Whether you're a casual dungeon runner, a dedicated solo farmer, or someone who simply
+enjoys optimizing their gameplay, OneMoreRun helps you make every run count.
+
+Because it's never really the last run.
+
 **Status: proof of concept.** It has not been through enough real runs to trust every
 number yet.
 
@@ -34,7 +52,7 @@ number yet.
 | `/omr` | Show or hide the tracker panel (drag it to move it) |
 | `/omr full`, `/omr history` | Open the window: five tabs for a session or all time, Career for everything farmed (also the panel's window button) |
 | `/omr reset` | Reset the instance, from outside the dungeon (also the panel's reset button) |
-| `/omr new` | End this session; the next run starts a fresh one (the window's Start new session button) |
+| `/omr new` | End this session; the next run starts a fresh one (the panel's flag, clicked twice, or the window's End session button) |
 | `/omr stats`, `/omr session` | All-time numbers, or this session's |
 | `/omr runs [n]` | The last n runs |
 | `/omr bosses`, `/omr mobs`, `/omr loot` | The breakdowns |

@@ -348,10 +348,12 @@ function Stats.Compute(db, now, sessionID, opts)
 	if live then
 		live.to = math.max(live.to, now)
 	end
-	-- A session that was ended keeps the time after its last run.
+	-- A session that was ended keeps the time after its last run, up to
+	-- SESSION_GAP: older builds saved the moment the flag was pressed even a day
+	-- later, and that idle day made every other session look +200%.
 	for id, span in pairs(spans) do
 		local record = db.sessions and db.sessions[id]
-		if record and record.endAt then
+		if record and record.endAt and record.endAt - span.to <= Run.SESSION_GAP then
 			span.to = math.max(span.to, record.endAt)
 		end
 	end

@@ -58,6 +58,7 @@ read_globals = {
 	"GetItemInfo",
 	"GetLootSlotLink",
 	"GetLootSourceInfo",
+	"GetLootRollItemLink",
 	"GetMoney",
 	"GetNumLootItems",
 	"GetServerTime",

@@ -119,6 +119,103 @@ describe("View", function()
 		assert.equal("0%", d.pct)
 	end)
 
+	describe("behind", function()
+		local DOT = " \194\183 "
+
+		it("shows the session's runs and best run in place of a fall", function()
+			clear(T, 240, 50000)
+			local later = T + 270 + Run.SESSION_GAP + 100
+			clear(later, 240, 5000)
+			db.open.landed = 0
+			local p = View.Panel(db, later + 272)
+			assert.is_nil(p.delta)
+			assert.equal("1 run" .. DOT .. "best " .. ns.Gold(Run.Market(db.open), { colour = true }), p.cheer)
+		end)
+
+		it("keeps a rise as it was, with no cheer", function()
+			clear(T, 240, 5000)
+			clear(T + 270 + Run.SESSION_GAP + 100, 200, 50000)
+			db.open.landed = 0
+			local p = View.Panel(db, T + 270 + Run.SESSION_GAP + 400)
+			assert.is_true(p.delta.up)
+			assert.is_nil(p.cheer)
+		end)
+
+		it("drops a slower split's delta but keeps a faster one", function()
+			clear(T, 240, 0)
+			Run.Enter(db, T + 600, "Me", false)
+			Run.BossKill(db, T + 680, GIZLOCK, "Tinkerer Gizlock", route)
+			local p = View.Panel(db, T + 690)
+			assert.equal("1:20", p.split.at)
+			assert.is_nil(p.split.delta)
+			assert.is_falsy(p.split.ahead)
+		end)
+	end)
+
+	describe("idle ledger", function()
+		local function at(day, hour)
+			return os.time({ year = 2026, month = 12, day = day, hour = hour })
+		end
+		local NOW = at(16, 12) -- a Wednesday
+
+		local function farm(startAt, char, coin)
+			Run.Enter(db, startAt, char, false)
+			Run.Money(db, startAt + 10, coin, false)
+			Run.Leave(db, startAt + 60)
+		end
+
+		local function threeRuns()
+			farm(at(9, 10), "Alt", 30000)  -- the week before
+			farm(at(14, 10), "Me", 20000)  -- Monday
+			farm(at(16, 9), "Me", 10000)   -- today
+		end
+
+		it("sums today, this week and all time", function()
+			threeRuns()
+			local idle = View.Idle(db, NOW)
+			assert.equal(10000, idle.todayValue)
+			assert.equal(30000, idle.weekValue)
+			assert.equal(60000, idle.allValue)
+			assert.equal(ns.Gold(30000, { colour = true }), idle.week)
+		end)
+
+		it("splits by character, latest played first", function()
+			threeRuns()
+			local chars = View.Idle(db, NOW).chars
+			assert.equal(2, #chars)
+			assert.equal("Me", chars[1].name)
+			assert.equal(ns.Gold(10000, { colour = true }), chars[1].today)
+			assert.equal("2 runs", chars[1].runs)
+			assert.equal("Alt", chars[2].name)
+			assert.equal("-", chars[2].today)
+			assert.equal("-", chars[2].week)
+			assert.equal(ns.Gold(30000, { colour = true }), chars[2].all)
+		end)
+
+		it("shortens 10,000g and over", function()
+			farm(at(16, 9), "Me", 245000000) -- 24,500g
+			assert.equal("24.5k", View.Idle(db, NOW).all)
+			db = { runs = {} }
+			farm(at(16, 9), "Me", 2450000000) -- 245,000g
+			assert.equal("245k", View.Idle(db, NOW).all)
+			db = { runs = {} }
+			farm(at(16, 9), "Me", 99990000) -- 9,999g
+			assert.equal(ns.Gold(99990000, { colour = true }), View.Idle(db, NOW).all)
+		end)
+
+		it("is the panel once the session is over, and not while it is live", function()
+			threeRuns()
+			assert.is_nil(View.Panel(db, at(16, 9) + 600).idle)
+			local p = View.Panel(db, NOW, "Me")
+			assert.is_table(p.idle)
+			assert.is_nil(p.perHour)
+			assert.is_nil(p.delta)
+			assert.is_nil(p.runID)
+			Run.EndSession(db, at(16, 9) + 120)
+			assert.is_table(View.Panel(db, at(16, 9) + 130).idle)
+		end)
+	end)
+
 	describe("session kickoff", function()
 		local DOT = " \194\183 "
 		local LATER = T + 700 + Run.SESSION_GAP + 100
@@ -177,11 +274,13 @@ describe("View", function()
 			local p = View.Panel(db, LATER + 10)
 			assert.equal("SESSION 2" .. DOT .. "MARAUDON", p.kickoff.title)
 			assert.is_nil(p.delta)
+			assert.is_nil(p.cheer)
 			assert.equal(2, #p.ghost.points)
 			db.open.landed = 0
 			p = View.Panel(db, LATER + 10)
 			assert.is_nil(p.kickoff)
-			assert.is_table(p.delta)
+			-- No loot yet: behind all time, so the cheer and not a fall.
+			assert.is_string(p.cheer)
 			-- The ghost stays until the session's own graph has two points.
 			assert.equal(2, #p.ghost.points)
 		end)
@@ -450,13 +549,6 @@ describe("View", function()
 		assert.truthy(line:find("best clear 4:00", 1, true))
 	end)
 
-	it("keeps the coin at or under the cha-ching when either is typed", function()
-		assert.same({ 500, 20000 }, { View.Thresholds(100, 20000, "good", 500) })
-		assert.same({ 30000, 30000 }, { View.Thresholds(100, 20000, "good", 30000) })
-		assert.same({ 1000, 1000 }, { View.Thresholds(5000, 20000, "great", 1000) })
-		assert.same({ 5000, 50000 }, { View.Thresholds(5000, 20000, "great", 50000) })
-		assert.same({ 0, 0 }, { View.Thresholds(5000, 20000, "great", 0) })
-	end)
 	describe("Graph", function()
 		local D = os.date
 
