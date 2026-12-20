@@ -41,6 +41,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
     under Key Bindings > AddOns > OneMoreRun. Away from the bank, `/omr kit` lists what's
     missing; `/omr kit preview` shows what a press would grab. Full bags stop it with
     "No room for ...". Nothing is ever destroyed, sold or banked.
+  - The kit list fills the Kit tab, so a full kit shows without scrolling.
 - **Destroyed greys come off the right run.** A grey looted in an earlier run and
   destroyed with the trash can now comes off the run that looted it, and a stack
   gathered over several runs is split between them. Before, all of it came off the

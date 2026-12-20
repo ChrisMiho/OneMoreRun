@@ -1244,7 +1244,7 @@ end
 -- Kit
 --------------------------------------------------------------------------
 
-local KIT_ROW, KIT_VIEW = 22, 110 -- a kit row, the kit list's height
+local KIT_ROW, KIT_VIEW = 22, 110 -- a kit row, the kit list's least height
 local ROLE_W = 62
 local TIMES = "\195\151"
 local ROLES = { { "wear", "Wear" }, { "carry", "Carry" }, { "stock", "Stock" }, { "ride", "Ride" } }
@@ -1499,7 +1499,9 @@ local function FillItemRow(row, id, t)
 	Ink(row.remove.text, t.muted)
 end
 
-function Contents.kit(pane)
+-- `room` is the height the other tabs already give the window (the Kit tab is built
+-- last): the kit list grows into it rather than leaving it empty under the buttons.
+function Contents.kit(pane, room)
 	local y = Lead(pane, 0, "At the bank, one press grabs what you farm with and puts the gear on."
 		.. " Clearing your bags is up to you.", 2)
 	y = ButtonRow(pane, y, "Add what I'm wearing", "Add", 50, function()
@@ -1523,7 +1525,9 @@ function Contents.kit(pane)
 		ns.Farmkit.Add(KitData(), id, "stock", { count = 1 })
 		Changed()
 	end)
-	y = ScrollList(pane, y, KIT_VIEW, KIT_ROW, NewKitRow, function()
+	-- Under the list: its border (8), the gap (4) and the button row.
+	local view = math.max(KIT_VIEW, math.floor((room or 0) + y - 8 - 4 - ROW))
+	y = ScrollList(pane, y, view, KIT_ROW, NewKitRow, function()
 		return KitData().items
 	end, function(row, _, e, t)
 		FillItemRow(row, e.id, t)
@@ -1667,7 +1671,7 @@ local function Build()
 		local pane = CreateFrame("Frame", nil, frame)
 		pane:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(HEADER + TABS + 1 + TOP))
 		pane:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -(HEADER + TABS + 1 + TOP))
-		local height = Contents[def.key](pane)
+		local height = Contents[def.key](pane, tallest)
 		pane:SetHeight(height)
 		pane:Hide()
 		panes[def.key] = pane
