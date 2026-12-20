@@ -1,11 +1,11 @@
 ## Interface: 16001
-## Title: MaraFarmer
-## Notes: Tracks your dungeon gold farm, any dungeon: run times, boss splits, gold per hour, loot by source, pickpocket and boxes.
+## Title: OneMoreRun
+## Notes: Dungeon farming tracker: run times, boss splits, gold per hour and loot by source, for every dungeon. Because it's never really the last run.
 ## Author: ChrisMiho
 ## Version: @project-version@
-## X-Website: https://github.com/ChrisMiho/MaraFarmer
+## X-Website: https://github.com/ChrisMiho/OneMoreRun
 ## X-License: MIT
-## SavedVariables: MaraFarmerDB
+## SavedVariables: OneMoreRunDB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Category: Dungeons & Raids
 

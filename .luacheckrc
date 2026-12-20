@@ -14,9 +14,8 @@ exclude_files = {
 
 -- Globals this addon creates
 globals = {
-	"MaraFarmerDB",
-	"SLASH_MARAFARMER1",
-	"SLASH_MARAFARMER2",
+	"OneMoreRunDB",
+	"SLASH_ONEMORERUN1",
 	"SlashCmdList",
 }
 

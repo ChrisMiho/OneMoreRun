@@ -3,7 +3,7 @@ local _, ns = ...
 -- Destroying grey items to keep bags clear during a farm. Destroying cannot be
 -- undone, so it is narrow on purpose:
 --   * only on a click (the settings' Destroy next grey, the panel's trash can when
---     turned on, or /mf junk), one item
+--     turned on, or /omr junk), one item
 --     per click: the client refuses an addon's destroy without one, which the
 --     saved log showed when an automatic sweep was tried (it was removed);
 --   * only grey (poor) items, and only ones this addon saw looted in a dungeon

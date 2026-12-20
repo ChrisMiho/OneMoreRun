@@ -17,7 +17,7 @@ test.
 **Spec (the approved mockup, layout A):**
 
 ```
-[crest] MARAFARMER - SETTINGS                       x
+[crest] ONEMORERUN - SETTINGS                       x
  LOOK | SOUNDS | LOOT | ROUTE
 ---------------------------------------------------
 LOOK    Theme: [Auto] [Crystal] [Horde] [Alliance]   (colour swatches)
@@ -66,7 +66,7 @@ Changes save at once                          [Done]
   - tabs for indentation;
   - `.luacheckrc` declarations, and proof from an installed addon for any new API;
   - `UISpecialFrames` so Escape closes the window.
-- **Commands:** `/mf config` and the panel cog still open Settings.
+- **Commands:** `/omr config` and the panel cog still open Settings.
 - **Before done:** `luacheck . -q` and `busted` are clean, and there is a CHANGELOG
   line under Unreleased.
 

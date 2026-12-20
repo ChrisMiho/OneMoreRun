@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **MaraFarmer is now OneMoreRun.** The command is `/omr` (`/mf` is gone), and the
+  addon folder and saved file are named OneMoreRun. Coming from a MaraFarmer beta:
+  with the game closed, delete `Interface/AddOns/MaraFarmer`, then in
+  `WTF/Account/<account>/SavedVariables` copy `MaraFarmer.lua` to `OneMoreRun.lua` and
+  change its first word from `MaraFarmerDB` to `OneMoreRunDB` to keep your runs.
 - Each session starts with a kickoff: a session ribbon, last session's rate in place of -100%, and last session's graph as a ghost.
 - Ribbons across the panel for a richest run (Settings > Ribbons turns them off).
 - Each run gets a moment when its bosses are looted: over average, session best (a star that stays on the graph), or richest run.
@@ -49,14 +54,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - First proof of concept: a run starts when you walk into Maraudon. Tracks the run timer,
   boss kill splits and fight lengths, looted coin, the vendor value of looted items, real
   vendor sales, extra mobs looted, pulls, time in combat and deaths.
-- A glance panel in four lines (`/mf`): the run's number and timer (with a tick once
+- A glance panel in four lines (`/omr`): the run's number and timer (with a tick once
   cleared), your gold per hour this session against your average, the run's gold and
   your last boss split against your best, and a bar of where the run's gold came from
   (hover it for each source and the vendor-only total). Icon buttons reset the
   instance, open the window and open settings. It takes your faction's colours, counts
   gold up as it lands, floats a "+12g" chip in the source's colour, flashes a new split
   green or red, and pops up good drops under the panel.
-- A window in your theme's colours (`/mf full`, `/mf history` or the panel's window
+- A window in your theme's colours (`/omr full`, `/omr history` or the panel's window
   button). Pick a session, or all time, at the top; four tabs show it: Overview (gold
   per hour against your average, the session's gold, and a labelled bar per source with
   its share, gold and gold per hour; click a source for its bosses, mobs or materials;
@@ -86,9 +91,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   all time.
 - Records: "Luckiest run" (the most blues in one run) takes the Lifetime card's place,
   which moved to Career.
-- Reports in chat: `/mf stats`, `/mf session`, `/mf runs`, `/mf bosses`, `/mf mobs`,
-  `/mf loot`. `/mf reset` resets the instance, like the panel's reset button.
-- `/mf route` sets which bosses make a full clear (Gizlock, Rotgrip and Princess
+- Reports in chat: `/omr stats`, `/omr session`, `/omr runs`, `/omr bosses`, `/omr mobs`,
+  `/omr loot`. `/omr reset` resets the instance, like the panel's reset button.
+- `/omr route` sets which bosses make a full clear (Gizlock, Rotgrip and Princess
   Theradras by default).
 - A run's timer stops when the last boss on your route dies. What you do afterwards
   (herbing, looting, vendoring, the bank alt) counts towards the session and your gold
@@ -98,13 +103,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
   reset), and for boss loot only: a coin dropping for a drop worth 1s or more, a
   cash-register cha-ching for 2g or more, and a choir for an epic. Mob loot, chests
   and gathered materials stay silent. Drops from one loot window play one sound,
-  the best of them. `/mf sound` turns them off, `/mf sound test`
+  the best of them. `/omr sound` turns them off, `/omr sound test`
   plays them.
 - Destroy the grey items you loot in Maraudon, one per click, with Destroy next grey in
-  Settings, Loot (or `/mf junk`). Only greys looted there are touched, and never one
+  Settings, Loot (or `/omr junk`). Only greys looted there are touched, and never one
   worth more at auction than the limit you set. A destroyed grey comes off your gold at
   the value it was counted at.
-- Settings window (the cog on the panel, or `/mf config`) in four small tabs: Look
+- Settings window (the cog on the panel, or `/omr config`) in four small tabs: Look
   (theme, lock, click-through, animations and drop cards, with the rarer panel options
   under More), Sounds (on or off, and each boss loot sound with what triggers it),
   Loot (auction prices and grey items) and Route (which bosses make a full clear, with

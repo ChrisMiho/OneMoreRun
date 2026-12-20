@@ -19,7 +19,7 @@ panel's tick in `src/UI.lua`.
 - Extra mobs are "corpses looted", never kills.
 - Gold shown is `Run.Market`; "est" when it exceeds `Run.Gold`.
 - `db.career` is new and optional: older saves (nil) load without error or cheer.
-- New file goes in `MaraFarmer.toc` above `src\Init.lua` (after Stats, before View) and in `spec/helper.lua` LoadModel.
+- New file goes in `OneMoreRun.toc` above `src\Init.lua` (after Stats, before View) and in `spec/helper.lua` LoadModel.
 - Tabs for indentation; CHANGELOG line under Unreleased.
 
 ## Review Focus
@@ -35,7 +35,7 @@ panel's tick in `src/UI.lua`.
 ### Task 1: Career model (`src/Career.lua`)
 
 **Files:** Create `src/Career.lua`, `spec/Career_spec.lua`; modify `src/Data.lua`
-(`Data.hunt`, `Data.dungeons[1].hunt`), `MaraFarmer.toc`, `spec/helper.lua`.
+(`Data.hunt`, `Data.dungeons[1].hunt`), `OneMoreRun.toc`, `spec/helper.lua`.
 
 **Interfaces (produces):**
 - `Career.Next(value, start) -> next round number above value` (ladder 1/2.5/5 x 10^k, from `start`)

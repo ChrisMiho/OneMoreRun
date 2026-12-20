@@ -1,4 +1,4 @@
-local ADDON_NAME = "MaraFarmer"
+local ADDON_NAME = "OneMoreRun"
 
 -- Runs an addon file the way the game does: with the addon name and the shared
 -- namespace table as its two arguments.

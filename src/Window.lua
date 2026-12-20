@@ -5,7 +5,7 @@ local _, ns = ...
 -- all time, so the dropdown dims on them). Overview answers "where did my gold come
 -- from" and ends with the gold-per-run graph (src/Chart.lua); Runs holds the kill
 -- times and gold per run above the table. Opened from the panel's button,
--- /mf full or /mf history; it replaced the old History window. Overview shows a
+-- /omr full or /omr history; it replaced the old History window. Overview shows a
 -- pace row (runs an hour against the cap of 5, average cycle, capped, waited) once
 -- the session has two runs; Runs has a Cycle column (start to next start) and an
 -- amber "waited" mark (a watch icon and m:ss) after the run number; Records' best session carries runs/hr.
@@ -1621,7 +1621,7 @@ local function BuildGrip()
 end
 
 local function Build()
-	frame = CreateFrame("Frame", "MaraFarmerWindow", UIParent)
+	frame = CreateFrame("Frame", "OneMoreRunWindow", UIParent)
 	local hud = ns.db.hud
 	frame:SetSize(math.max(MIN_W, tonumber(hud.winW) or MIN_W), math.max(MIN_H, tonumber(hud.winH) or DEFAULT_H))
 	Measure()
@@ -1636,7 +1636,7 @@ local function Build()
 	frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
 	frame:SetScript("OnHide", HideTip)
 	frame:Hide()
-	tinsert(UISpecialFrames, "MaraFarmerWindow") -- Escape closes it
+	tinsert(UISpecialFrames, "OneMoreRunWindow") -- Escape closes it
 
 	w.bg = Solid(frame, "BACKGROUND")
 	w.bg:SetAllPoints()

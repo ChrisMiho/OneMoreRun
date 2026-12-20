@@ -40,7 +40,7 @@ and Records.
 - Wording is about rhythm and luck, never "slow". Labels: "next m:ss", "⧗ waited m:ss",
   "runs/hr", "avg cycle", "capped", "waited".
 - No game calls in `Lockout.lua` / `View.lua`. Every new WoW global goes in
-  `.luacheckrc` `read_globals`. New files go in `MaraFarmer.toc` above `src\Init.lua`.
+  `.luacheckrc` `read_globals`. New files go in `OneMoreRun.toc` above `src\Init.lua`.
   Lua is indented with tabs. Each player-facing change gets a line in `CHANGELOG.md`.
 - Reduce motion: no hourglass drain animation and no flash. The pips still fill and the
   countdown still runs.
@@ -68,7 +68,7 @@ and Records.
 **Files:**
 - Create: `src/Lockout.lua`
 - Modify: `spec/helper.lua` (`LoadModel`: load `src/Lockout.lua` after `src/Stats.lua`),
-  `MaraFarmer.toc` (`src\Lockout.lua` after `src\Stats.lua`), `src/Init.lua` (defaults
+  `OneMoreRun.toc` (`src\Lockout.lua` after `src\Stats.lua`), `src/Init.lua` (defaults
   `instances = {}`, `blocks = {}`, `lastInstance = {}`)
 - Test: `spec/Lockout_spec.lua`
 
