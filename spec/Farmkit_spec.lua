@@ -409,9 +409,13 @@ describe("Farmkit", function()
 			assert.equals(0, #kit.items)
 		end)
 
-		it("AddRiding adds worn trinkets, boots and gloves as the riding set", function()
-			local kit = { items = { { id = 7187, role = "carry", count = 1 }, { id = 50, role = "wear", slot = 1 } } }
-			Farmkit.AddRiding(kit, { [1] = 50, [8] = 7187, [10] = 7188, [13] = 11122, [14] = 11122, [16] = 60 })
+		it("SetRiding makes worn trinkets, boots and gloves the riding set", function()
+			local kit = { items = {
+				{ id = 7187, role = "carry", count = 1 },
+				{ id = 50, role = "wear", slot = 1 },
+				{ id = 999, role = "ride", count = 1 }, -- the old riding set goes
+			} }
+			Farmkit.SetRiding(kit, { [1] = 50, [8] = 7187, [10] = 7188, [13] = 11122, [14] = 11122, [16] = 60 })
 			assert.same({
 				{ id = 7187, role = "ride", count = 1 },
 				{ id = 50, role = "wear", slot = 1 },

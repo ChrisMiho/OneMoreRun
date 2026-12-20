@@ -12,8 +12,10 @@ local _, ns = ...
 --           the bags (how many greys can go, which the limit keeps) and Destroy next grey.
 --   Route   the dungeon, its bosses as a scrolling tick list (the last one in
 --           kill order in gold), quick picks; under "Troubleshooting" the notes.
---   Kit     this character's farm kit (src/Farmkit.lua): what to wear, carry, stock (a
---           count is the least to carry) or keep as the riding set; Preview and Grab kit.
+--   Kit     this character's farm kit (src/Farmkit.lua) in three sections, each saying
+--           what its items are for: Farm gear (put on), Riding set (kept in the bags) and
+--           Supplies (topped up to a count); Preview and Grab kit. The section is the role:
+--           the player found one list with a role dropdown per row hard to follow.
 -- Every control writes a saved field that existed before; the only ones the window
 -- adds are db.hud.settingsTab, the tab last open, and db.hud.trash, the trash can.
 --
@@ -1250,10 +1252,8 @@ end
 -- Kit
 --------------------------------------------------------------------------
 
-local KIT_ROW, KIT_VIEW = 22, 110 -- a kit row, the kit list's least height
-local ROLE_W = 62
+local KIT_ROW = 22 -- a kit row
 local TIMES = "\195\151"
-local ROLES = { { "wear", "Wear" }, { "carry", "Carry" }, { "stock", "Stock" }, { "ride", "Ride" } }
 
 local function KitData()
 	return ns.Farmkit.Get(ns.db, ns.Call(UnitName, "player") or "?")
@@ -1467,34 +1467,19 @@ local function NewKitRow(list)
 	row.count:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
 	Tip(row.count,
 		"How many to carry at least. The kit takes from the bank up to this many; extras stay in your bags.")
-	row.role = Dropdown(row, function()
-		local e = KitData().items[row.index]
-		local items = {}
-		for _, r in ipairs(ROLES) do
-			items[#items + 1] = { key = r[1], label = r[2], on = e and e.role == r[1] or false }
-		end
-		return items
-	end, function(role)
-		local kit = KitData()
-		local e = kit.items[row.index]
-		if not e or e.role == role then
-			return
-		end
-		local slot
-		if role == "wear" then
-			slot = ns.Farmkit.SLOT_OF[select(9, ns.ItemInfo(e.id)) or ""]
-			if not slot then
-				ns.Print("That item can't be worn.")
-				return
-			end
-		end
-		ns.Farmkit.SetRole(kit, row.index, role, slot)
-		Changed()
-	end)
-	row.role:SetWidth(ROLE_W)
-	row.role:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
-	row.text:SetPoint("RIGHT", row.role, "LEFT", -4, 0)
 	return row
+end
+
+-- The kit entries whose role is in `roles`, each with its index in the kit (what
+-- Remove and SetCount take).
+local function KitEntries(roles)
+	local out = {}
+	for i, e in ipairs(KitData().items) do
+		if roles[e.role] then
+			out[#out + 1] = { e = e, index = i }
+		end
+	end
+	return out
 end
 
 local function FillItemRow(row, id, t)
@@ -1505,45 +1490,61 @@ local function FillItemRow(row, id, t)
 	Ink(row.remove.text, t.muted)
 end
 
+-- One section's list: its rows, with a count box only where `counted`.
+local function KitList(pane, y, view, roles, counted, empty)
+	return ScrollList(pane, y, view, KIT_ROW, NewKitRow, function()
+		return KitEntries(roles)
+	end, function(row, _, item, t)
+		row.index = item.index
+		FillItemRow(row, item.e.id, t)
+		row.count:SetShown(counted)
+		row.text:SetPoint("RIGHT", counted and row.count or row.remove, "LEFT", -4, 0)
+		row.count.Paint(t)
+		if counted and not row.count:HasFocus() then
+			row.count:SetText(tostring(item.e.count or 1))
+		end
+	end, empty)
+end
+
 -- `room` is the height the other tabs already give the window (the Kit tab is built
--- last): the kit list grows into it rather than leaving it empty under the buttons.
+-- last): the farm gear and supplies lists grow into it rather than leaving it empty.
+local RIDE_VIEW, LIST_MIN = 4 * KIT_ROW, 3 * KIT_ROW -- the riding set has four slots at most
 function Contents.kit(pane, room)
 	local y = Lead(pane, 0, "At the bank, one press grabs what you farm with and puts the gear on."
 		.. " Clearing your bags is up to you.", 2)
-	y = ButtonRow(pane, y, "Add what I'm wearing", "Add", 50, function()
+	-- Everything but the farm gear and supplies lists, to share out what is left.
+	local fixed = -y + 3 * (SECTION + ROW) + 24 + RIDE_VIEW + 3 * 8 + 4 + ROW
+	local share = math.max(LIST_MIN, math.floor(((room or 0) - fixed) / 2))
+
+	y = Section(pane, y, "Farm gear")
+	y = ButtonRow(pane, y, "Put on at the bank", "Save worn", 70, function()
 		ns.Farmkit.AddWorn(KitData(), ns.FarmkitBank.Snapshot().worn)
 		Changed()
-	end, "Makes what you wear now the gear to wear: it replaces the kit's old wear list.")
-	y = ButtonRow(pane, y, "Add what's in my bags", "Add", 50, function()
+	end, "Makes everything you have on now the farm gear, replacing the old list.")
+	y = KitList(pane, y, share, { wear = true }, false, "Wear your farm gear and press Save worn.")
+
+	y = Section(pane, y, "Riding set")
+	y = ButtonRow(pane, y, "Kept in your bags", "Save worn", 70, function()
+		ns.Farmkit.SetRiding(KitData(), ns.FarmkitBank.Snapshot().worn)
+		Changed()
+	end, "Makes your worn trinkets, boots and gloves the riding set, replacing the old one."
+		.. " Any of them found in the bank is grabbed back.")
+	y = KitList(pane, y, RIDE_VIEW, { ride = true }, false, "Wear your riding gear and press Save worn.")
+
+	y = Section(pane, y, "Supplies")
+	y = ButtonRow(pane, y, "Topped up to the count", "Add from bags", 90, function()
 		ns.Farmkit.AddBags(KitData(), ns.FarmkitBank.Snapshot().bags, IsGear)
 		Changed()
 	end, "Adds each item you carry: weapons and armour once, everything else at the amount you carry now.")
-	y = ButtonRow(pane, y, "Add riding gear I'm wearing", "Add", 50, function()
-		ns.Farmkit.AddRiding(KitData(), ns.FarmkitBank.Snapshot().worn)
-		Changed()
-	end, "Adds your worn trinkets, boots and gloves as the riding set (Ride): kept in your bags, and"
-		.. " grabbed from the bank whenever one is in there.")
-	y = AddBox(pane, y - 2, "Drop an item here, or type its name", function(id)
+	y = AddBox(pane, y, "Drop an item here, or type its name", function(id)
 		if ns.Farmkit.Has(KitData(), id) then
 			ns.Print("Already in the kit.")
 			return
 		end
-		ns.Farmkit.Add(KitData(), id, "stock", { count = 1 })
+		ns.Farmkit.Add(KitData(), id, IsGear(id) and "carry" or "stock", { count = 1 })
 		Changed()
 	end)
-	-- Under the list: its border (8), the gap (4) and the button row.
-	local view = math.max(KIT_VIEW, math.floor((room or 0) + y - 8 - 4 - ROW))
-	y = ScrollList(pane, y, view, KIT_ROW, NewKitRow, function()
-		return KitData().items
-	end, function(row, _, e, t)
-		FillItemRow(row, e.id, t)
-		local counted = e.role ~= "wear" and e.role ~= "ride"
-		row.count:SetShown(counted)
-		row.count.Paint(t)
-		if counted and not row.count:HasFocus() then
-			row.count:SetText(tostring(e.count or 1))
-		end
-	end, "Nothing in the kit yet.")
+	y = KitList(pane, y, share, { carry = true, stock = true }, true, "Drop potions, food and spares above.")
 
 	local row = CreateFrame("Frame", nil, pane)
 	row:SetPoint("TOPLEFT", 0, y - 4)

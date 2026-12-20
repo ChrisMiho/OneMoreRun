@@ -33,17 +33,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
   your farm gear and takes your spares, consumables and riding set out of the bank, up to
   at least their count. It only grabs: nothing is ever put back in the bank, so clearing
   your bags before you farm is up to you, and gear it takes off stays in your bags.
-  - **Set it up in Settings > Kit.** Add what you wear or carry, or drop an item on the
-    box; mark each Wear, Carry, Stock (with a count) or Ride. "Add what I'm wearing"
-    replaces the kit's gear with what you wear now, so an upgrade takes the old piece's
-    place. Dropping an item already in the kit keeps its count ("Already in the kit.").
-  - **Riding set.** "Add riding gear I'm wearing" adds your worn trinkets, boots and
-    gloves as Ride. If any of them ends up in the bank, the next press brings it back.
+  - **Set it up in Settings > Kit,** in three sections. **Farm gear** (put on at the
+    bank): wear it and press Save worn. **Riding set** (riding trinkets, boots, gloves,
+    kept in your bags): wear it and press Save worn; if any of it ends up in the bank,
+    the next press grabs it back. **Supplies** (topped up to a count): drop an item on
+    the box or press Add from bags, then set each count. Saving again replaces that
+    section, so an upgrade takes the old piece's place.
   - **Press it.** The "Grab kit" button on the bank window, `/omr kit`, or a key set
     under Key Bindings > AddOns > OneMoreRun. Away from the bank, `/omr kit` lists what's
     missing; `/omr kit preview` shows what a press would grab. Full bags stop it with
     "No room for ...". Nothing is ever destroyed, sold or banked.
-  - The kit list fills the Kit tab, so a full kit shows without scrolling.
 - **Destroyed greys come off the right run.** A grey looted in an earlier run and
   destroyed with the trash can now comes off the run that looted it, and a stack
   gathered over several runs is split between them. Before, all of it came off the

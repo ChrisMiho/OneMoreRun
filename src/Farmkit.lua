@@ -305,9 +305,15 @@ end
 -- The slots a riding set is worn in: feet, hands and both trinkets.
 Farmkit.RIDING_SLOTS = { 8, 10, 13, 14 }
 
--- Adds what is worn in the riding slots as ride entries (two of one trinket count 2).
--- An id already in the kit as carry or stock becomes ride; a wear entry is left as it is.
-function Farmkit.AddRiding(kit, worn)
+-- What is worn in the riding slots becomes the whole riding set, as AddWorn does for
+-- the farm gear: the old ride entries go (two of one trinket count 2). An id already
+-- in the kit as carry or stock becomes ride; a wear entry is left as it is.
+function Farmkit.SetRiding(kit, worn)
+	for i = #kit.items, 1, -1 do
+		if kit.items[i].role == "ride" then
+			table.remove(kit.items, i)
+		end
+	end
 	local counts, order = {}, {}
 	for _, slot in ipairs(Farmkit.RIDING_SLOTS) do
 		local id = worn[slot]
