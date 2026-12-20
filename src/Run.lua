@@ -206,13 +206,16 @@ function Run.EndSession(db, now)
 	if not session then
 		return nil
 	end
+	-- A session already quiet for longer than SESSION_GAP ended when it was last
+	-- touched, as in Start: the flag pressed the next day must not add the day.
+	local quietAt = db.lastAt and now - db.lastAt > Run.SESSION_GAP and db.lastAt or nil
 	local run = db.open
 	if run then
-		Run.Finish(db, (run.inside and now) or run.exitAt or now)
+		Run.Finish(db, (run.inside and now) or run.exitAt or quietAt or now)
 	end
 	db.sessions = db.sessions or {}
 	local record = db.sessions[session.id] or { startAt = session.startAt }
-	record.endAt = now
+	record.endAt = quietAt or now
 	db.sessions[session.id] = record
 	db.session, db.resetSeen = nil, nil
 	db.lastAt = now
