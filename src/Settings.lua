@@ -1509,21 +1509,30 @@ end
 -- `room` is the height the other tabs already give the window (the Kit tab is built
 -- last): the farm gear and supplies lists grow into it rather than leaving it empty.
 local RIDE_VIEW, LIST_MIN = 4 * KIT_ROW, 3 * KIT_ROW -- the riding set has four slots at most
+local KIT_GAP = 10 -- above each section heading, so it does not touch what is above
+local GEAR_SHARE = 0.6 -- of the room left, the farm gear list's: a full set is ~17 items
+
+-- A list height of whole rows, so no row shows cut in half.
+local function WholeRows(height)
+	return math.max(LIST_MIN, math.floor(height / KIT_ROW) * KIT_ROW)
+end
 function Contents.kit(pane, room)
 	local y = Lead(pane, 0, "At the bank, one press grabs what you farm with and puts the gear on."
 		.. " Clearing your bags is up to you.", 2)
 	-- Everything but the farm gear and supplies lists, to share out what is left.
-	local fixed = -y + 3 * (SECTION + ROW) + 24 + RIDE_VIEW + 3 * 8 + 4 + ROW
-	local share = math.max(LIST_MIN, math.floor(((room or 0) - fixed) / 2))
+	local fixed = -y + 3 * (KIT_GAP + SECTION + ROW) + 24 + RIDE_VIEW + 3 * 8 + 4 + ROW
+	local left = (room or 0) - fixed
+	local gearView = WholeRows(left * GEAR_SHARE)
+	local supplyView = WholeRows(left - gearView)
 
-	y = Section(pane, y, "Farm gear")
+	y = Section(pane, y - KIT_GAP, "Farm gear")
 	y = ButtonRow(pane, y, "Put on at the bank", "Save worn", 70, function()
 		ns.Farmkit.AddWorn(KitData(), ns.FarmkitBank.Snapshot().worn)
 		Changed()
 	end, "Makes everything you have on now the farm gear, replacing the old list.")
-	y = KitList(pane, y, share, { wear = true }, false, "Wear your farm gear and press Save worn.")
+	y = KitList(pane, y, gearView, { wear = true }, false, "Wear your farm gear and press Save worn.")
 
-	y = Section(pane, y, "Riding set")
+	y = Section(pane, y - KIT_GAP, "Riding set")
 	y = ButtonRow(pane, y, "Kept in your bags", "Save worn", 70, function()
 		ns.Farmkit.SetRiding(KitData(), ns.FarmkitBank.Snapshot().worn)
 		Changed()
@@ -1531,7 +1540,7 @@ function Contents.kit(pane, room)
 		.. " Any of them found in the bank is grabbed back.")
 	y = KitList(pane, y, RIDE_VIEW, { ride = true }, false, "Wear your riding gear and press Save worn.")
 
-	y = Section(pane, y, "Supplies")
+	y = Section(pane, y - KIT_GAP, "Supplies")
 	y = ButtonRow(pane, y, "Topped up to the count", "Add from bags", 90, function()
 		ns.Farmkit.AddBags(KitData(), ns.FarmkitBank.Snapshot().bags, IsGear)
 		Changed()
@@ -1544,7 +1553,7 @@ function Contents.kit(pane, room)
 		ns.Farmkit.Add(KitData(), id, IsGear(id) and "carry" or "stock", { count = 1 })
 		Changed()
 	end)
-	y = KitList(pane, y, share, { carry = true, stock = true }, true, "Drop potions, food and spares above.")
+	y = KitList(pane, y, supplyView, { carry = true, stock = true }, true, "Drop potions, food and spares above.")
 
 	local row = CreateFrame("Frame", nil, pane)
 	row:SetPoint("TOPLEFT", 0, y - 4)

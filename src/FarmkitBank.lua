@@ -483,9 +483,11 @@ function FarmkitBank.Preview()
 		return ns.Print("Your farm kit is empty. Add to it in the settings.")
 	end
 	local state = FarmkitBank.Snapshot()
-	printLines(Farmkit.Describe(Farmkit.Plan(kit, state), nameOf, state))
-	if not bankOpen then
-		ns.Print("Open the bank to see what it would take from there.")
+	local plan = Farmkit.Plan(kit, state)
+	printLines(Farmkit.Describe(plan, nameOf, state))
+	-- Away from the bank, "missing" may only mean "in the bank": say so, and only then.
+	if not bankOpen and #plan.missing > 0 then
+		ns.Print("What is missing may be in the bank: open it to see.")
 	end
 end
 
@@ -506,20 +508,18 @@ function FarmkitBank.Press()
 		return ns.Print("Put down what is on your cursor first.")
 	end
 	if not bankOpen then
-		-- Away from the bank only what the bags lack is worth saying.
+		-- Away from the bank: what the bags lack, and the bank only when it is needed.
 		local state = FarmkitBank.Snapshot()
 		local plan = Farmkit.Plan(kit, { bags = state.bags, bank = {}, worn = state.worn })
-		local missing = {}
+		if #plan.moves == 0 and #plan.missing == 0 then
+			return ns.Print("Kit ready, nothing to grab.")
+		end
 		for _, line in ipairs(Farmkit.Describe(plan, nameOf, state)) do
 			if line:sub(1, 8) == "Missing:" then
-				missing[#missing + 1] = line
+				ns.Print(line)
 			end
 		end
-		if #missing == 0 then
-			missing[1] = "Your bags have the kit."
-		end
-		printLines(missing)
-		return ns.Print("Open the bank to grab it.")
+		return ns.Print(#plan.missing > 0 and "Open the bank to grab it." or "Open the bank to put your farm gear on.")
 	end
 	run = {
 		char = char,
