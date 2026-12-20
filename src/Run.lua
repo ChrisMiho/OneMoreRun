@@ -32,6 +32,8 @@ local _, ns = ...
 -- db.sessions  [id] = { startAt, endAt }: endAt is set when a session is over, so
 --              the time after its last run (vendor, bank alt) is still counted
 -- db.lastAt    when anything was last recorded
+-- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
+--              live, waiting for the next run to start (Run.Money)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
 --
 -- A run: id, dungeon, copy (instance copy id, from creature GUIDs), session, char,
@@ -39,6 +41,7 @@ local _, ns = ...
 -- entries, kills = { { id, name, at, fight } } (at = seconds after startAt),
 -- clearAt (seconds to the last route boss), coin (looted money), itemValue
 -- (vendor price of looted items), vendored / spent (real money at a merchant),
+-- repairs (the part of spent that was repair bills; nil on older runs),
 -- marketValue (the same with auction prices where better), itemCount,
 -- quality = { [quality] = count }, items = { blue-or-better or valuable drops },
 -- gather = { herb = { [name] = count }, skin = { ... }, mine = { ... } } (what was gathered),
@@ -149,6 +152,8 @@ local function Start(db, now, char, dungeon)
 	end
 	db.runSeq = (db.runSeq or 0) + 1
 	db.resetSeen = nil
+	local cash = db.cashAhead
+	db.cashAhead = nil
 	db.open = {
 		id = db.runSeq,
 		dungeon = dungeon or ns.Data.DEFAULT,
@@ -173,6 +178,19 @@ local function Start(db, now, char, dungeon)
 		combat = 0,
 		deaths = 0,
 	}
+	-- Vendor money from while no session was live: a repair just before this run is
+	-- this session's; selling long before it (after ending the last session) was the
+	-- last session's wrap-up, so it goes to the run before.
+	if cash then
+		local to = now - cash.at <= Run.SESSION_GAP and db.open or db.runs[#db.runs]
+		if to then
+			to.vendored = (to.vendored or 0) + cash.vendored
+			to.spent = (to.spent or 0) + cash.spent
+			if cash.repairs > 0 then
+				to.repairs = (to.repairs or 0) + cash.repairs
+			end
+		end
+	end
 	return db.open
 end
 
@@ -602,23 +620,62 @@ function Run.Destroyed(db, now, count, value, worth, itemID)
 	return open
 end
 
--- The player's money changed by `delta` copper. At a merchant it is a sale
--- (or a repair bill); inside the instance a gain is looted coin. Anything else
--- (mail, trades, the auction house) is not the farm's doing and is ignored.
--- `split` = { boss, mob, pick, box, other } says how looted coin divides by
--- source. Outside, only a box's coin counts (a box opened on the way out).
-function Run.Money(db, now, delta, atMerchant, split)
+-- Where vendor money goes, and whether a session is live: the open run while its
+-- session is, else db.cashAhead until the next run starts (see Start). Before,
+-- money with no open run was lost, and a sale or repair the next day touched the
+-- old session and kept it alive, so the evening's runs joined yesterday's session.
+local function Till(db, now)
 	local run = db.open
-	if not run or delta == 0 then
+	if run and db.session and db.lastAt and now - db.lastAt <= Run.SESSION_GAP then
+		return run, true
+	end
+	local cash = db.cashAhead or { vendored = 0, spent = 0, repairs = 0 }
+	cash.at = now
+	db.cashAhead = cash
+	return cash, false
+end
+
+-- A repair bill of `cost` copper (the game's repair-all cost when it was clicked).
+-- Its money also arrives through Run.Money as spending; this says how much of
+-- that spending was repairs.
+function Run.Repair(db, now, cost)
+	if type(cost) ~= "number" or cost <= 0 then
+		return nil
+	end
+	local till, live = Till(db, now)
+	till.repairs = (till.repairs or 0) + cost
+	if live then
+		Touch(db, now)
+	end
+	return till
+end
+
+-- The player's money changed by `delta` copper. At a merchant it is a sale
+-- (or a repair bill, or a purchase); inside the instance a gain is looted coin.
+-- Anything else (mail, trades, the auction house) is not the farm's doing and is
+-- ignored. `split` = { boss, mob, pick, box, other } says how looted coin divides
+-- by source. Outside, only a box's coin counts (a box opened on the way out).
+function Run.Money(db, now, delta, atMerchant, split)
+	if delta == 0 then
 		return nil
 	end
 	if atMerchant then
+		local till, live = Till(db, now)
 		if delta > 0 then
-			run.vendored = run.vendored + delta
+			till.vendored = till.vendored + delta
 		else
-			run.spent = run.spent - delta
+			till.spent = till.spent - delta
 		end
-	elseif delta > 0 and (run.inside or (split and (split.box or 0) > 0 and BoxTime(run, now))) then
+		if live then
+			Touch(db, now)
+		end
+		return till
+	end
+	local run = db.open
+	if not run then
+		return nil
+	end
+	if delta > 0 and (run.inside or (split and (split.box or 0) > 0 and BoxTime(run, now))) then
 		if not run.inside then
 			split = { box = split.box }
 			delta = split.box

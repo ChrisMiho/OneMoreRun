@@ -691,7 +691,8 @@ function Draw.loot(pane, db, now)
 	y = Section(pane, y, "Cash in hand")
 	local cash = {
 		{ "Sold to vendors", v.cash.vendored, theme.text },
-		{ "Repairs and purchases", v.cash.spent, theme.neg },
+		{ "Repairs", v.cash.repairs, theme.neg },
+		{ "Purchases", v.cash.purchases, theme.neg },
 		{ "Junk destroyed", ns.Count(tonumber(v.cash.destroyed) or 0, "item") .. ", " .. v.cash.destroyedValue,
 			theme.muted },
 	}

@@ -133,8 +133,8 @@ local function PrintStats(sessionOnly)
 		print("    (" .. ns.Count(s.runs - s.splitRuns, "run") .. " from before sources were recorded:"
 			.. " their items are under Other.)")
 	end
-	print("  Actually sold to vendors: " .. ns.Money(s.vendored) .. ", spent there (repairs, reagents): "
-		.. ns.Money(s.spent) .. ".")
+	print("  Actually sold to vendors: " .. ns.Money(s.vendored) .. ", repairs: " .. ns.Money(s.repairs)
+		.. ", other purchases: " .. ns.Money(math.max(0, s.spent - s.repairs)) .. ".")
 	if s.bestClear then
 		print("  Clear time: best " .. ns.Duration(s.bestClear) .. " (run #" .. s.bestClearRun .. "), average "
 			.. ns.Duration(s.avgClear) .. ", last " .. ns.Duration(s.lastClear) .. ".")

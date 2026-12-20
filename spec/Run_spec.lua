@@ -291,6 +291,66 @@ describe("Run", function()
 		assert.equal(500, Run.Gold(run))
 	end)
 
+	describe("vendor money and repairs", function()
+		it("keeps a repair apart from other spending", function()
+			clear(T)
+			Run.Money(db, T + 300, 9000, true)
+			Run.Repair(db, T + 310, 2500)
+			Run.Money(db, T + 310, -2500, true)
+			Run.Money(db, T + 320, -400, true) -- a purchase
+			local run = db.open
+			assert.equal(9000, run.vendored)
+			assert.equal(2900, run.spent)
+			assert.equal(2500, run.repairs)
+			local s = Stats.Compute(db, T + 330)
+			assert.equal(2500, s.repairs)
+			assert.equal(2900, s.spent)
+		end)
+
+		it("keeps vendor money after the session was ended, for the session it followed", function()
+			clear(T)
+			Run.EndSession(db, T + 300)
+			Run.Repair(db, T + 320, 1500)
+			Run.Money(db, T + 320, -1500, true)
+			Run.Money(db, T + 330, 6000, true)
+			-- The next run, the next day: a new session. The money was the old one's.
+			clear(T + 86400)
+			assert.equal(1500, db.runs[1].repairs)
+			assert.equal(1500, db.runs[1].spent)
+			assert.equal(6000, db.runs[1].vendored)
+			assert.equal(0, db.open.spent)
+		end)
+
+		it("gives a repair before the first run of a session to that session", function()
+			clear(T)
+			-- The next evening: repair in town, then walk in.
+			local later = T + 86400
+			Run.Repair(db, later, 3000)
+			Run.Money(db, later, -3000, true)
+			clear(later + 120)
+			assert.equal(2, db.open.session)
+			assert.equal(3000, db.open.repairs)
+			assert.equal(3000, db.open.spent)
+			assert.is_nil(db.runs[1].repairs)
+			assert.equal(0, db.runs[1].spent)
+		end)
+
+		it("does not keep a lapsed session alive by selling", function()
+			clear(T)
+			local later = T + 86400
+			Run.Money(db, later, 5000, true)
+			clear(later + 600)
+			assert.equal(2, db.open.session)
+			assert.equal(5000, db.open.vendored)
+		end)
+
+		it("counts an older run with no repairs field as none", function()
+			clear(T)
+			db.open.repairs = nil
+			assert.equal(0, Stats.Compute(db, T + 300).repairs)
+		end)
+	end)
+
 	it("counts each trash corpse once and reports bosses among them", function()
 		Run.Enter(db, T, "Me", false)
 		local corpses = {
