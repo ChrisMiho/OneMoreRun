@@ -2221,12 +2221,22 @@ UI.Kit = {
 --------------------------------------------------------------------------
 
 -- Cheers for each Career milestone passed (src/Career.lua): a chat line, and the
--- level-up sound when sounds are on. Checked with the panel's slow rebuild.
+-- level-up sound when sounds are on. Checked with the panel's slow rebuild, but
+-- only after a change to the save (db.rev) or while a session is live, whose
+-- farming hours move with the clock: idle, nothing can have been passed.
+local checkedRev
+
 local function CheckMilestones(now)
 	local db = ns.db
 	if type(db.runs) ~= "table" then
 		return
 	end
+	local live = db.session ~= nil and db.lastAt ~= nil and now - db.lastAt <= Run.SESSION_GAP
+	local rev = db.rev or 0
+	if not live and checkedRev == rev then
+		return
+	end
+	checkedRev = rev
 	db.career = db.career or {}
 	db.career.milestones = db.career.milestones or {}
 	local c = ns.Career.Compute(db, now, { quick = true })
@@ -2271,6 +2281,7 @@ local function CheckKickoff(k)
 		return
 	end
 	db.session.kicked = true
+	ns.Changed(db)
 	ns.Debug("session", db.session.id, "kickoff")
 	UI.Ribbon({ text = k.title, hold = KICKOFF_HOLD })
 end

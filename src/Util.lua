@@ -40,6 +40,21 @@ function ns.Now()
 	return time()
 end
 
+-- Marks the saved data as changed, for the caches that read it (src/Stats.lua):
+-- db.rev counts every change to the runs, the open run, sessions, blocks or what
+-- was learned; db.closedRev only changes to the closed runs (db.runs), which are
+-- what the costly all-time sums are built from. Every writer of those calls
+-- this: the Run.* mutators do it for themselves (end of src/Run.lua).
+function ns.Changed(db, closed)
+	if type(db) ~= "table" then
+		return
+	end
+	db.rev = (db.rev or 0) + 1
+	if closed then
+		db.closedRev = (db.closedRev or 0) + 1
+	end
+end
+
 function ns.Version()
 	local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 	local version = ns.Call(getMeta, addonName, "Version")

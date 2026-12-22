@@ -243,6 +243,7 @@ local function Route(text)
 			return
 		end
 		route[id] = not route[id] or nil
+		ns.Changed(db)
 	end
 	local names = {}
 	for _, id in ipairs(dungeon.order) do
@@ -333,6 +334,7 @@ SlashCmdList["ONEMORERUN"] = function(msg)
 		if rest == "confirm" then
 			db.runs, db.open, db.session, db.lastAt = {}, nil, nil, nil
 			db.runSeq, db.sessionSeq, db.resetSeen, db.sessions = nil, nil, nil, {}
+			ns.Changed(db, true)
 			ns.Print("All saved runs deleted.")
 			ns.Tracker.CheckZone()
 		else

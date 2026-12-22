@@ -130,6 +130,7 @@ function Lockout.Note(db, now, char, name)
 	last[char] = name
 	local instances = List(db, "instances")
 	instances[#instances + 1] = { at = now, char = char, name = name }
+	ns.Changed(db)
 	return true
 end
 
@@ -141,6 +142,7 @@ function Lockout.Reset(db, name)
 			last[char] = nil
 		end
 	end
+	ns.Changed(db)
 end
 
 -- The game refused an entry. Messages close together are one block.
@@ -159,11 +161,13 @@ function Lockout.Block(db, now, char)
 		end
 	end
 	blocks[#blocks + 1] = { at = now, char = char }
+	ns.Changed(db)
 	return true
 end
 
 function Lockout.Prune(db, now)
 	local instances = List(db, "instances")
+	local before = #instances
 	local kept = {}
 	for _, entry in ipairs(instances) do
 		if now - entry.at <= 2 * Lockout.WINDOW then
@@ -175,6 +179,9 @@ function Lockout.Prune(db, now)
 	end
 	for i, entry in ipairs(kept) do
 		instances[i] = entry
+	end
+	if #kept ~= before then
+		ns.Changed(db)
 	end
 end
 
@@ -193,7 +200,11 @@ local function After(list, t)
 end
 
 -- Blocks per character, each list oldest first (ties keep their saved order).
-local function BlocksByChar(blocks)
+-- Kept per blocks table while its length holds (blocks are only ever added):
+-- View.SessionInfo asks for it once per session. Shared: read only.
+local blocksCache = setmetatable({}, { __mode = "k" })
+
+local function SortBlocks(blocks)
 	local byChar, index = {}, {}
 	for i, block in ipairs(blocks) do
 		index[block] = i
@@ -215,6 +226,15 @@ local function BlocksByChar(blocks)
 	return byChar
 end
 
+local function BlocksByChar(blocks)
+	local hit = blocksCache[blocks]
+	if not hit or hit.n ~= #blocks then
+		hit = { n = #blocks, byChar = SortBlocks(blocks) }
+		blocksCache[blocks] = hit
+	end
+	return hit.byChar
+end
+
 -- The earliest block in `list` strictly between two times, or nil.
 local function BlockBetween(list, from, to)
 	local block = list and list[After(list, from)]
@@ -224,8 +244,9 @@ local function BlockBetween(list, from, to)
 	return nil
 end
 
--- Run starts per character, as { at, session } oldest first.
-local function StartsByChar(db)
+-- Run starts per character, as { at, session } oldest first. Kept until the
+-- next change (Stats.Memo), so it is read only.
+local function SortStarts(db)
 	local byChar = {}
 	for _, run in ipairs(ns.Stats.Runs(db)) do
 		if run.startAt then
@@ -243,6 +264,10 @@ local function StartsByChar(db)
 	return byChar
 end
 
+local function StartsByChar(db)
+	return ns.Stats.Memo(db, "startsByChar", SortStarts)
+end
+
 -- The rhythm of a session (or of every session when `sessionID` is nil):
 -- a cycle is the gap between two run starts in the same session, and a run
 -- waited when the game refused its character an entry between the previous
@@ -257,7 +282,7 @@ function Lockout.Pace(db, sessionID, now)
 	local blocks = List(db, "blocks")
 	local pace = { cycles = {}, waits = {}, blocks = 0, waited = 0 }
 	local order, bySession = {}, {}
-	for _, run in ipairs(ns.Stats.Runs(db, sessionID)) do
+	for _, run in ipairs(ns.Stats.List(db, sessionID)) do
 		if run.startAt then
 			local id = run.session
 			if not bySession[id] then

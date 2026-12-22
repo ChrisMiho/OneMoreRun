@@ -248,8 +248,24 @@ end
 --   trash[npcID] = corpses looted, items[itemID] = { name, quality, count, value }
 -- opts.noLoot leaves loot and lootByKind empty: building them is the costly part,
 -- and the glance panel, which rebuilds often, never shows them.
-function Stats.Compute(db, now, sessionID, opts)
-	local withLoot = not (opts and opts.noLoot)
+--
+-- The result is cached: every table in it (buckets, bosses, loot, ...) is shared
+-- with the cache and with every other caller, so it is READ ONLY. Only the top
+-- table is the caller's own. How the cache works:
+--   * The sums are built in an accumulator (NewSum / AddRun) and the figures that
+--     move with the clock (inside, killTime, elapsed and every rate) are worked
+--     out from it on each call (Result), so `now` is never part of a key. A run
+--     still inside with no endAt (the open run) adds its time there; so does the
+--     live session's span.
+--   * The closed runs' sums (all time, or one session's) are kept until
+--     db.closedRev, db.runs or its length changes: a run filed, a new session,
+--     a reload's Migrate. The open run is added on top of a copy of them, kept
+--     until db.rev changes (any change at all, ns.Changed) or the open run does.
+--   * Stats.Fresh is the same sum without any cache, for the specs to compare.
+-- A writer that skips ns.Changed leaves stale figures: everything in src/Run.lua
+-- marks it for itself; anything else that edits a run must call it.
+
+local function NewSum(withLoot)
 	local s = {
 		runs = 0, clears = 0,
 		gold = 0, market = 0, destroyed = 0, splitRuns = 0,
@@ -259,190 +275,431 @@ function Stats.Compute(db, now, sessionID, opts)
 		inside = 0, killTime = 0, elapsed = 0,
 		trashTotal = 0, pulls = 0, combat = 0, deaths = 0,
 		bosses = {}, trash = {}, items = {}, quality = {},
-		loot = {}, lootByKind = {},
+		loot = {},
 	}
 	for _, entry in ipairs(ns.Data.gathering) do
 		s.gather[entry.key], s.gathered[entry.key], s.casts[entry.key] = {}, 0, 0
-		s.lootByKind[entry.key] = {}
 	end
-	local sumClear, cycles, sumCycle = 0, 0, 0
-	local spans, previous, lootNames = {}, nil, { any = {}, only = {} }
+	-- spans[session] = { from, to }; dyn = runs whose time runs on with the clock.
+	return {
+		s = s, withLoot = withLoot, sumClear = 0, cycles = 0, sumCycle = 0,
+		spans = {}, previous = nil, lootNames = { any = {}, only = {} }, dyn = {},
+	}
+end
 
-	for _, run in ipairs(Stats.Runs(db, sessionID)) do
-		s.runs = s.runs + 1
-		s.gold = s.gold + Run.Gold(run)
-		Stats.AddRunBuckets(s.buckets, run)
-		if run.by then
-			s.splitRuns = s.splitRuns + 1
+-- Whether a run's time depends on `now` (Run.Duration): still inside, not ended.
+local function Dynamic(run)
+	return run.endAt == nil and run.inside and true or false
+end
+
+local function AddRun(sum, run)
+	local s = sum.s
+	s.runs = s.runs + 1
+	s.gold = s.gold + Run.Gold(run)
+	Stats.AddRunBuckets(s.buckets, run)
+	if run.by then
+		s.splitRuns = s.splitRuns + 1
+	end
+	s.market = s.market + Run.Market(run)
+	s.destroyed = s.destroyed + (run.destroyed or 0)
+	if run.casts then
+		for key in pairs(s.casts) do
+			s.casts[key] = s.casts[key] + (run.casts[key] or 0)
 		end
-		s.market = s.market + Run.Market(run)
-		s.destroyed = s.destroyed + (run.destroyed or 0)
-		if run.casts then
-			for key in pairs(s.casts) do
-				s.casts[key] = s.casts[key] + (run.casts[key] or 0)
-			end
-		end
-		if run.gather then
-			for kind, tally in pairs(run.gather) do
-				local totals = s.gather[kind]
-				if totals then
-					for name, count in pairs(tally) do
-						totals[name] = (totals[name] or 0) + count
-						s.gathered[kind] = s.gathered[kind] + count
-					end
+	end
+	if run.gather then
+		for kind, tally in pairs(run.gather) do
+			local totals = s.gather[kind]
+			if totals then
+				for name, count in pairs(tally) do
+					totals[name] = (totals[name] or 0) + count
+					s.gathered[kind] = s.gathered[kind] + count
 				end
 			end
 		end
-		s.coin = s.coin + run.coin
-		s.itemValue = s.itemValue + run.itemValue
-		s.vendored = s.vendored + run.vendored
-		s.spent = s.spent + run.spent
-		s.repairs = s.repairs + (run.repairs or 0)
-		s.itemCount = s.itemCount + run.itemCount
-		s.inside = s.inside + Run.Duration(run, now)
-		s.killTime = s.killTime + Run.Time(run, now)
-		s.trashTotal = s.trashTotal + run.trashTotal
-		s.pulls = s.pulls + run.pulls
-		s.combat = s.combat + run.combat
-		s.deaths = s.deaths + run.deaths
+	end
+	s.coin = s.coin + run.coin
+	s.itemValue = s.itemValue + run.itemValue
+	s.vendored = s.vendored + run.vendored
+	s.spent = s.spent + run.spent
+	s.repairs = s.repairs + (run.repairs or 0)
+	s.itemCount = s.itemCount + run.itemCount
+	local dynamic = Dynamic(run)
+	local stop
+	if dynamic then
+		sum.dyn[#sum.dyn + 1] = run
+		stop = run.startAt -- Result moves it to RunEnd at `now`
+	else
+		-- Not dynamic, so Duration and Time do not read `now`.
+		s.inside = s.inside + Run.Duration(run)
+		s.killTime = s.killTime + Run.Time(run)
+		stop = RunEnd(run)
+	end
+	s.trashTotal = s.trashTotal + run.trashTotal
+	s.pulls = s.pulls + run.pulls
+	s.combat = s.combat + run.combat
+	s.deaths = s.deaths + run.deaths
 
-		if run.clearAt then
-			s.clears = s.clears + 1
-			sumClear = sumClear + run.clearAt
-			s.lastClear = run.clearAt
-			if not s.bestClear or run.clearAt < s.bestClear then
-				s.bestClear, s.bestClearRun = run.clearAt, run.id
+	if run.clearAt then
+		s.clears = s.clears + 1
+		sum.sumClear = sum.sumClear + run.clearAt
+		s.lastClear = run.clearAt
+		if not s.bestClear or run.clearAt < s.bestClear then
+			s.bestClear, s.bestClearRun = run.clearAt, run.id
+		end
+	end
+
+	local previous = sum.previous
+	if previous and previous.session == run.session then
+		sum.cycles = sum.cycles + 1
+		sum.sumCycle = sum.sumCycle + (run.startAt - previous.startAt)
+	end
+	sum.previous = run
+
+	local span = sum.spans[run.session]
+	if not span then
+		sum.spans[run.session] = { from = run.startAt, to = stop }
+	else
+		span.from = math.min(span.from, run.startAt)
+		span.to = math.max(span.to, stop)
+	end
+
+	for _, kill in ipairs(run.kills) do
+		local boss = s.bosses[kill.id]
+		if not boss then
+			boss = { name = kill.name, kills = 0, sumAt = 0, fights = 0, sumFight = 0 }
+			s.bosses[kill.id] = boss
+		end
+		boss.kills = boss.kills + 1
+		boss.sumAt = boss.sumAt + kill.at
+		if not boss.bestAt or kill.at < boss.bestAt then
+			boss.bestAt = kill.at
+		end
+		if kill.fight then
+			boss.fights = boss.fights + 1
+			boss.sumFight = boss.sumFight + kill.fight
+			if not boss.bestFight or kill.fight < boss.bestFight then
+				boss.bestFight = kill.fight
 			end
 		end
+	end
 
-		if previous and previous.session == run.session then
-			cycles = cycles + 1
-			sumCycle = sumCycle + (run.startAt - previous.startAt)
+	for npc, count in pairs(run.trash) do
+		s.trash[npc] = (s.trash[npc] or 0) + count
+	end
+	for quality, count in pairs(run.quality) do
+		s.quality[quality] = (s.quality[quality] or 0) + count
+	end
+	for _, item in ipairs(run.items) do
+		local key = item.id or item.name
+		local entry = s.items[key]
+		if not entry then
+			entry = { name = item.name, quality = item.quality, count = 0, value = item.value, ah = item.ah }
+			s.items[key] = entry
 		end
-		previous = run
+		entry.count = entry.count + item.count
+	end
+	if sum.withLoot then
+		AddLoot(s.loot, sum.lootNames, run)
+	end
+end
 
-		local span = spans[run.session]
+-- A copy of a sum that the open run can be added to without touching the cached
+-- one. Every table in a sum holds plain values or tables of them (runs are only
+-- referenced from `previous` and `dyn`, which are not copied into).
+local function Deep(t)
+	local copy = {}
+	for k, v in pairs(t) do
+		copy[k] = type(v) == "table" and Deep(v) or v
+	end
+	return copy
+end
+
+local function CopySum(sum)
+	local dyn = {}
+	for i, run in ipairs(sum.dyn) do
+		dyn[i] = run
+	end
+	return {
+		s = Deep(sum.s), withLoot = sum.withLoot, sumClear = sum.sumClear, cycles = sum.cycles,
+		sumCycle = sum.sumCycle, spans = Deep(sum.spans), previous = sum.previous,
+		lootNames = Deep(sum.lootNames), dyn = dyn,
+	}
+end
+
+-- The part of the result that does not move with the clock, made once per sum:
+-- { sum, out }. out is shared by every Result of it.
+local function Seal(sum)
+	local out = {}
+	for k, v in pairs(sum.s) do
+		out[k] = v
+	end
+	out.lootByKind = {}
+	for _, entry in ipairs(ns.Data.gathering) do
+		out.lootByKind[entry.key] = {}
+	end
+	for id, entry in pairs(out.loot) do
+		if entry.k and out.lootByKind[entry.k] then
+			out.lootByKind[entry.k][id] = true
+		end
+	end
+	if out.clears > 0 then
+		out.avgClear = sum.sumClear / out.clears
+	end
+	if out.runs > 0 then
+		out.avgGold = out.gold / out.runs
+		out.avgMarket = out.market / out.runs
+		out.avgTrash = out.trashTotal / out.runs
+	end
+	if sum.cycles > 0 then
+		out.avgCycle = sum.sumCycle / sum.cycles
+	end
+	return { sum = sum, out = out }
+end
+
+-- Where a session's span ends, given the last moment its runs reach (`to`).
+-- A session that was ended keeps the time after its last run, up to
+-- SESSION_GAP: older builds saved the moment the flag was pressed even a day
+-- later, and that idle day made every other session look +200%.
+local function SpanEnd(db, id, to)
+	local record = db.sessions and db.sessions[id]
+	if record and record.endAt and record.endAt - to <= Run.SESSION_GAP then
+		return math.max(to, record.endAt)
+	end
+	return to
+end
+
+-- The figures at `now`: a fresh top table over the sealed sum.
+local function Result(sealed, db, now)
+	local sum, s = sealed.sum, {}
+	for k, v in pairs(sealed.out) do
+		s[k] = v
+	end
+	local inside, killTime, ends = s.inside, s.killTime, nil
+	for _, run in ipairs(sum.dyn) do
+		inside = inside + Run.Duration(run, now)
+		killTime = killTime + Run.Time(run, now)
 		local stop = RunEnd(run, now)
-		if not span then
-			spans[run.session] = { from = run.startAt, to = stop }
-		else
-			span.from = math.min(span.from, run.startAt)
-			span.to = math.max(span.to, stop)
-		end
-
-		for _, kill in ipairs(run.kills) do
-			local boss = s.bosses[kill.id]
-			if not boss then
-				boss = { name = kill.name, kills = 0, sumAt = 0, fights = 0, sumFight = 0 }
-				s.bosses[kill.id] = boss
-			end
-			boss.kills = boss.kills + 1
-			boss.sumAt = boss.sumAt + kill.at
-			if not boss.bestAt or kill.at < boss.bestAt then
-				boss.bestAt = kill.at
-			end
-			if kill.fight then
-				boss.fights = boss.fights + 1
-				boss.sumFight = boss.sumFight + kill.fight
-				if not boss.bestFight or kill.fight < boss.bestFight then
-					boss.bestFight = kill.fight
-				end
-			end
-		end
-
-		for npc, count in pairs(run.trash) do
-			s.trash[npc] = (s.trash[npc] or 0) + count
-		end
-		for quality, count in pairs(run.quality) do
-			s.quality[quality] = (s.quality[quality] or 0) + count
-		end
-		for _, item in ipairs(run.items) do
-			local key = item.id or item.name
-			local entry = s.items[key]
-			if not entry then
-				entry = { name = item.name, quality = item.quality, count = 0, value = item.value, ah = item.ah }
-				s.items[key] = entry
-			end
-			entry.count = entry.count + item.count
-		end
-		if withLoot then
-			AddLoot(s.loot, lootNames, run)
-		end
+		ends = ends or {}
+		ends[run.session] = math.max(ends[run.session] or stop, stop)
 	end
-
 	-- The session being played keeps running until its next run starts: the
 	-- vendor trip and the reset are part of what an hour of farming costs.
-	local live = db.session and db.lastAt and now - db.lastAt <= Run.SESSION_GAP and spans[db.session.id]
-	if live then
-		live.to = math.max(live.to, now)
+	local sessionID = db.session and db.session.id
+	local liveID = sessionID ~= nil and db.lastAt and now - db.lastAt <= Run.SESSION_GAP and sessionID
+	-- The spans no clock can move (not the live session's, not a dynamic run's)
+	-- are summed once per change: all time has one per session.
+	local rev = db.rev or 0
+	local fixed = sealed.fixed
+	if not fixed or fixed.rev ~= rev or fixed.sessionID ~= sessionID then
+		fixed = { rev = rev, sessionID = sessionID, elapsed = 0, moving = {} }
+		for _, run in ipairs(sum.dyn) do
+			fixed.moving[run.session] = true
+		end
+		if sessionID ~= nil then
+			fixed.moving[sessionID] = true
+		end
+		for id, span in pairs(sum.spans) do
+			if not fixed.moving[id] then
+				fixed.elapsed = fixed.elapsed + (SpanEnd(db, id, span.to) - span.from)
+			end
+		end
+		sealed.fixed = fixed
 	end
-	-- A session that was ended keeps the time after its last run, up to
-	-- SESSION_GAP: older builds saved the moment the flag was pressed even a day
-	-- later, and that idle day made every other session look +200%.
-	for id, span in pairs(spans) do
-		local record = db.sessions and db.sessions[id]
-		if record and record.endAt and record.endAt - span.to <= Run.SESSION_GAP then
-			span.to = math.max(span.to, record.endAt)
+	local elapsed = fixed.elapsed
+	for id in pairs(fixed.moving) do
+		local span = sum.spans[id]
+		if span then
+			local to = span.to
+			if ends and ends[id] then
+				to = math.max(to, ends[id])
+			end
+			if id == liveID then
+				to = math.max(to, now)
+			end
+			elapsed = elapsed + (SpanEnd(db, id, to) - span.from)
 		end
 	end
-	for _, span in pairs(spans) do
-		s.elapsed = s.elapsed + (span.to - span.from)
-	end
-
-	for id, entry in pairs(s.loot) do
-		if entry.k and s.lootByKind[entry.k] then
-			s.lootByKind[entry.k][id] = true
-		end
-	end
-
-	if s.clears > 0 then
-		s.avgClear = sumClear / s.clears
-	end
+	s.inside, s.killTime, s.elapsed = inside, killTime, elapsed
 	if s.runs > 0 then
-		s.avgDuration = s.inside / s.runs
-		s.avgTime = s.killTime / s.runs
-		s.avgGold = s.gold / s.runs
-		s.avgMarket = s.market / s.runs
-		s.avgTrash = s.trashTotal / s.runs
+		s.avgDuration = inside / s.runs
+		s.avgTime = killTime / s.runs
 	end
-	if cycles > 0 then
-		s.avgCycle = sumCycle / cycles
+	if elapsed > 0 then
+		s.marketPerHour = s.market / elapsed * 3600
+		s.perHour = s.gold / elapsed * 3600
 	end
-	if s.elapsed > 0 then
-		s.marketPerHour = s.market / s.elapsed * 3600
-		s.perHour = s.gold / s.elapsed * 3600
+	if inside > 0 then
+		s.insidePerHour = s.gold / inside * 3600
 	end
-	if s.inside > 0 then
-		s.insidePerHour = s.gold / s.inside * 3600
-	end
-	if s.killTime > 0 then
-		s.killPerHour = s.gold / s.killTime * 3600
+	if killTime > 0 then
+		s.killPerHour = s.gold / killTime * 3600
 	end
 	return s
 end
 
--- Every session that has runs, newest first:
--- { { id, startAt, endAt, live, stats = Stats.Compute for that session } }
-function Stats.Sessions(db, now)
-	local ids, seen = {}, {}
-	for _, run in ipairs(Stats.Runs(db)) do
-		if not seen[run.session] then
-			seen[run.session] = run.startAt
-			ids[#ids + 1] = run.session
+-- The caches, per saved table (weak: a replaced db lets its cache go).
+local caches = setmetatable({}, { __mode = "k" })
+
+local function Cache(db)
+	local c = caches[db]
+	if not c then
+		c = {}
+		caches[db] = c
+	end
+	local runs = db.runs
+	if c.runs ~= runs or c.count ~= #runs or c.closedRev ~= db.closedRev then
+		c.runs, c.count, c.closedRev = runs, #runs, db.closedRev
+		c.closed, c.groups = { [true] = {}, [false] = {} }, nil
+		c.rev = -1 -- and everything built on them
+	end
+	local open = db.open
+	if c.rev ~= (db.rev or 0) or c.open ~= open or c.openAt ~= (open and open.lastAt) then
+		c.rev, c.open, c.openAt = db.rev or 0, open, open and open.lastAt
+		c.full, c.memo, c.lists = { [true] = {}, [false] = {} }, {}, {}
+	end
+	return c
+end
+
+-- The closed runs by session, oldest first: { lists = { [id] = runs }, ids }.
+local function Groups(c, db)
+	local g = c.groups
+	if not g then
+		g = { lists = {}, ids = {} }
+		for _, run in ipairs(db.runs) do
+			local id = run.session
+			if id ~= nil then
+				local list = g.lists[id]
+				if not list then
+					list = {}
+					g.lists[id] = list
+					g.ids[#g.ids + 1] = id
+				end
+				list[#list + 1] = run
+			end
 		end
+		c.groups = g
+	end
+	return g
+end
+
+local NONE = {}
+local ALL = {} -- the scope key for all time
+
+-- The sealed sum of the closed runs in scope (sessionID, or every run when nil).
+local function Closed(c, db, sessionID, withLoot)
+	local scope = sessionID == nil and ALL or sessionID
+	local hit = c.closed[withLoot][scope]
+	if not hit then
+		local sum = NewSum(withLoot)
+		for _, run in ipairs(sessionID == nil and db.runs or Groups(c, db).lists[sessionID] or NONE) do
+			AddRun(sum, run)
+		end
+		hit = Seal(sum)
+		c.closed[withLoot][scope] = hit
+	end
+	return hit
+end
+
+-- The sealed sum of every run in scope, the open one included.
+local function Sealed(c, db, sessionID, withLoot)
+	local open = db.open
+	if not open or (sessionID ~= nil and open.session ~= sessionID) then
+		return Closed(c, db, sessionID, withLoot)
+	end
+	local scope = sessionID == nil and ALL or sessionID
+	local hit = c.full[withLoot][scope]
+	if not hit then
+		local sum = CopySum(Closed(c, db, sessionID, withLoot).sum)
+		AddRun(sum, open)
+		hit = Seal(sum)
+		c.full[withLoot][scope] = hit
+	end
+	return hit
+end
+
+function Stats.Compute(db, now, sessionID, opts)
+	local withLoot = not (opts and opts.noLoot)
+	return Result(Sealed(Cache(db), db, sessionID, withLoot), db, now)
+end
+
+-- Stats.Compute worked out from scratch, with no cache (for the specs).
+function Stats.Fresh(db, now, sessionID, opts)
+	local sum = NewSum(not (opts and opts.noLoot))
+	for _, run in ipairs(Stats.Runs(db, sessionID)) do
+		AddRun(sum, run)
+	end
+	return Result(Seal(sum), db, now)
+end
+
+-- Like Stats.Runs, but cached until the next change (ns.Changed): READ ONLY.
+-- For the callers that only walk the list.
+function Stats.List(db, sessionID)
+	local c = Cache(db)
+	local scope = sessionID == nil and ALL or sessionID
+	local list = c.lists[scope]
+	if not list then
+		if sessionID == nil then
+			list = Stats.Runs(db)
+		else
+			list = {}
+			for i, run in ipairs(Groups(c, db).lists[sessionID] or NONE) do
+				list[i] = run
+			end
+			local open = db.open
+			if open and open.session == sessionID then
+				list[#list + 1] = open
+			end
+		end
+		c.lists[scope] = list
+	end
+	return list
+end
+
+-- `build(db)` worked out once until the next change (ns.Changed) and kept under
+-- `key` (a string): for a pure function of the runs that is called often. The
+-- value is shared: READ ONLY.
+function Stats.Memo(db, key, build)
+	local c = Cache(db)
+	local value = c.memo[key]
+	if value == nil then
+		value = build(db)
+		c.memo[key] = value
+	end
+	return value
+end
+
+-- Every session that has runs, newest first:
+-- { { id, startAt, endAt, live, char (of its first run), stats = Stats.Compute
+-- for that session } }. opts as Stats.Compute's (noLoot for callers that only
+-- read runs, elapsed and market). The runs are grouped in one pass.
+function Stats.Sessions(db, now, opts)
+	local withLoot = not (opts and opts.noLoot)
+	local c = Cache(db)
+	local g = Groups(c, db)
+	local ids, first = {}, {}
+	for i, id in ipairs(g.ids) do
+		ids[i] = id
+		first[id] = g.lists[id][1]
+	end
+	local open = db.open
+	if open and open.session ~= nil and not first[open.session] then
+		ids[#ids + 1] = open.session
+		first[open.session] = open
 	end
 	table.sort(ids, function(a, b)
 		return a > b
 	end)
 	local list = {}
 	for _, id in ipairs(ids) do
-		local stats = Stats.Compute(db, now, id)
-		local live = db.session ~= nil and db.session.id == id
+		local stats = Result(Sealed(c, db, id, withLoot), db, now)
+		local startAt = first[id].startAt
 		list[#list + 1] = {
 			id = id,
-			startAt = seen[id],
-			endAt = seen[id] + stats.elapsed,
-			live = live,
+			startAt = startAt,
+			endAt = startAt + stats.elapsed,
+			live = db.session ~= nil and db.session.id == id,
+			char = first[id].char,
 			stats = stats,
 		}
 	end
@@ -452,7 +709,7 @@ end
 -- The fastest time to `bossID` in any run but `excludeRunID`.
 function Stats.BestAt(db, bossID, excludeRunID)
 	local best
-	for _, run in ipairs(Stats.Runs(db)) do
+	for _, run in ipairs(Stats.List(db)) do
 		if run.id ~= excludeRunID then
 			for _, kill in ipairs(run.kills) do
 				if kill.id == bossID and (not best or kill.at < best) then
@@ -476,20 +733,20 @@ function Stats.Records(db, now, dungeon)
 	local all = Stats.Compute(db, now)
 	rec.lifetime = { gold = all.market, runs = all.runs, elapsed = all.elapsed }
 
-	for _, session in ipairs(Stats.Sessions(db, now)) do
+	for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do
 		local stats = session.stats
 		if stats.elapsed >= Stats.RECORD_MIN_TIME and stats.runs >= Stats.RECORD_MIN_RUNS then
 			local perHour = stats.market / stats.elapsed * 3600
 			if not rec.bestSession or perHour > rec.bestSession.perHour then
 				rec.bestSession = {
 					perHour = perHour, id = session.id, startAt = session.startAt, elapsed = stats.elapsed,
-					char = Stats.Runs(db, session.id)[1].char,
+					char = session.char,
 				}
 			end
 		end
 	end
 
-	for _, run in ipairs(Stats.Runs(db)) do
+	for _, run in ipairs(Stats.List(db)) do
 		local here = not dungeon or Run.Dungeon(run) == dungeon
 		if here and run.clearAt and (not rec.fastestClear or run.clearAt < rec.fastestClear.time) then
 			rec.fastestClear = { time = run.clearAt, runID = run.id, char = run.char }

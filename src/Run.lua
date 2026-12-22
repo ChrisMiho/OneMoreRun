@@ -35,6 +35,8 @@ local _, ns = ...
 -- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
 --              live, waiting for the next run to start (Run.Money)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
+-- db.rev, db.closedRev  change counters for the stats caches (ns.Changed; nil on
+--              older saves, read as 0)
 --
 -- A run: id, dungeon, copy (instance copy id, from creature GUIDs), session, char,
 -- startAt, endAt, exitAt, lastEntryAt, lastAt, inside,
@@ -138,6 +140,8 @@ local function Family(a, b)
 end
 
 local function Start(db, now, char, dungeon)
+	-- The vendor money waiting in db.cashAhead can go to the last closed run.
+	ns.Changed(db, true)
 	db.sessions = db.sessions or {}
 	if not db.session or not db.lastAt or now - db.lastAt > Run.SESSION_GAP then
 		if db.session and db.lastAt then
@@ -202,6 +206,7 @@ function Run.Finish(db, endAt)
 		return nil
 	end
 	db.open = nil
+	ns.Changed(db, true)
 	run.endAt = endAt or (not run.inside and run.exitAt) or run.lastAt
 	if run.combatSince then
 		run.combat = run.combat + math.max(0, run.endAt - run.combatSince)
@@ -253,6 +258,7 @@ end
 -- db.routes.maraudon, kept as the player left it, even empty), and the one
 -- instance name was the open run's. Safe to run on every load.
 function Run.Migrate(db)
+	ns.Changed(db, true)
 	for _, run in ipairs(type(db.runs) == "table" and db.runs or {}) do
 		run.dungeon = run.dungeon or ns.Data.DEFAULT
 	end
@@ -753,4 +759,28 @@ function Run.Death(db, now)
 		return true
 	end
 	return false
+end
+
+-- Every Run function that takes `db` changes it, except these readers: each of
+-- the others marks the save changed (ns.Changed) when it returns, so the stats
+-- caches (src/Stats.lua) never serve figures from before the change. Done here,
+-- in one place, so a new mutator cannot forget it; a new reader that takes `db`
+-- belongs in this list, or it empties the caches each time it is called. Start,
+-- Finish and Migrate also mark the closed runs changed themselves.
+local READERS = {
+	Gold = true, Market = true, Duration = true, Focus = true, Killed = true, Dungeon = true,
+	SameDungeon = true, Time = true, Worth = true,
+}
+
+local function After(db, ...)
+	ns.Changed(db)
+	return ...
+end
+
+for name, fn in pairs(Run) do
+	if type(fn) == "function" and not READERS[name] then
+		Run[name] = function(db, ...)
+			return After(db, fn(db, ...))
+		end
+	end
 end
