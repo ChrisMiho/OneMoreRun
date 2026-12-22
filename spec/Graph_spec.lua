@@ -386,5 +386,50 @@ describe("Graph", function()
 			local curve = Graph.Smooth({ { 0, 10 }, { 100, 30 } }, 8)
 			assert.is_true(near(10, Graph.YAt(curve, -50)))
 		end)
+
+		-- YAt as it was before YAtFrom: a scan from the first sample every call.
+		local function oldYAt(curve, x)
+			local n = #curve
+			if n == 0 then return nil end
+			if x <= curve[1][1] then return curve[1][2] end
+			if x >= curve[n][1] then return curve[n][2] end
+			for i = 1, n - 1 do
+				local a, b = curve[i], curve[i + 1]
+				if x <= b[1] then
+					if b[1] == a[1] then return a[2] end
+					return a[2] + (x - a[1]) / (b[1] - a[1]) * (b[2] - a[2])
+				end
+			end
+			return curve[n][2]
+		end
+
+		-- Sweeps x left to right in 2 px columns as Chart:Areas does, resuming each time.
+		local function sweep(curve, from, to)
+			local at = 1
+			local x = from
+			while x < to do
+				local w = math.min(2, to - x)
+				local y, i = Graph.YAtFrom(curve, x + w / 2, at)
+				at = i or at
+				assert.equal(oldYAt(curve, x + w / 2), y)
+				assert.equal(oldYAt(curve, x + w / 2), Graph.YAt(curve, x + w / 2))
+				x = x + 2
+			end
+		end
+
+		it("YAtFrom matches the full scan along a column sweep", function()
+			local pts = { { 9, 30 }, { 40, 5 }, { 71, 44 }, { 102, 12 }, { 133, 40 }, { 164, 8 } }
+			sweep(Graph.Smooth(pts, 8), 9, 164)
+			sweep(Graph.Smooth(pts, 8), -10, 200) -- past both ends: the clamps
+			sweep(Graph.Smooth({ { 0, 10 }, { 100, 30 } }, 8), 0, 100)
+			-- Repeated x (a zero-width step) and an uneven spacing.
+			sweep({ { 0, 1 }, { 5, 4 }, { 5, 9 }, { 6, 2 }, { 30, 7 } }, -1, 31)
+		end)
+
+		it("YAtFrom with no start, or one below 1, scans from the first sample", function()
+			local curve = Graph.Smooth({ { 0, 0 }, { 10, 50 }, { 20, 20 } }, 8)
+			assert.equal(oldYAt(curve, 12), (Graph.YAtFrom(curve, 12, nil)))
+			assert.equal(oldYAt(curve, 12), (Graph.YAtFrom(curve, 12, -3)))
+		end)
 	end)
 end)

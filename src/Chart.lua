@@ -12,7 +12,8 @@ local _, ns = ...
 --
 -- Every region comes from pools (UI.Kit's) that each draw reuses; the ones a draw
 -- does not use are hidden. A redraw happens every 0.5 s while looting, so a draw
--- without `animate` shows everything at once and builds nothing new. With
+-- without `animate` shows everything at once and builds nothing new, and one that
+-- would draw what is already there (Chart:Signature) skips the layout. With
 -- `animate` (the window opening, switching to Overview or to another session, a new
 -- point, the panel's switch flipped; not the panel strip unfolding) and motion
 -- allowed, an OnUpdate reveals segments, columns and points left to right over
@@ -68,6 +69,7 @@ local DASH, GAP = 3, 4   -- the average line
 local SLIVER = 1e-6       -- px: a dash or a piece shorter than this is done
 local MINI_DOTS = 12     -- the mini style leaves plain dots out past this many points
 local DRAW_IN = 1.1      -- seconds
+local RELAYOUT_HZ = 20   -- most whole-strip layouts a second while the mini plot rescales
 local MONEY_ROOM = 38    -- px between points below which ordinary gold labels go (full)
 local AXIS_GAP = 6       -- px kept clear between two x-axis labels (full)
 local WHITE = { 1, 1, 1 }
@@ -311,13 +313,17 @@ function Chart:Areas(curve, from, to, base, ay, theme, depth)
 		depth = math.max(base - top, 1)
 	end
 	local a = theme.accent
-	local x = from
+	-- Gradient reads its colours at once, so every column shares these two.
+	local clear, solid = { a[1], a[2], a[3], 0 }, { a[1], a[2], a[3], 0 }
+	local x, at = from, 1
 	while x < to do
 		local w = math.min(COLUMN, to - x)
-		local cy = Graph.YAt(curve, x + w / 2)
+		local cy, i = Graph.YAtFrom(curve, x + w / 2, at)
+		at = i or at
 		if base - cy > 0.5 then
 			local col = self:Box(self:Get("fill"), x, cy, w, base - cy)
-			Anim.Gradient(col, "VERTICAL", { a[1], a[2], a[3], 0 }, { a[1], a[2], a[3], 0.5 * (base - cy) / depth })
+			solid[4] = 0.5 * (base - cy) / depth
+			Anim.Gradient(col, "VERTICAL", clear, solid)
 			self:Reveal(x, col)
 		end
 		if ay and math.abs(ay - cy) > 0.5 then
@@ -478,7 +484,15 @@ function Chart:Draw(g, width, height, animate)
 	end
 	local reveal = not Anim.Reduced() and (animate or carry)
 	self:Track(g, reveal)
-	self:Layout()
+	-- The panel redraws every 0.5 s while looting, mostly with nothing new to show:
+	-- then the regions from the last Layout stay as they are and only the live layer
+	-- (cheap, and its tip may have moved) is redrawn. A reveal, starting or carried
+	-- on, always lays out, since it hides and re-shows the regions.
+	if reveal or carry or self:Signature() ~= self.drawn then
+		self:Layout()
+	else
+		self:DrawLive()
+	end
 	self.frame:Show()
 
 	if reveal then
@@ -494,10 +508,47 @@ function Chart:Draw(g, width, height, animate)
 	end
 end
 
+-- Everything Layout's base draw reads, as one string: two equal signatures draw the
+-- same regions. The live tip is left out (DrawLive draws it), so is the hover and
+-- tooltip text (read from self.g when shown). Themes are cached, so a theme's table
+-- stands for its colours.
+local sig = {}
+local function Put(v)
+	sig[#sig + 1] = tostring(v)
+end
+
+function Chart:Signature()
+	local g = self.g
+	for i = #sig, 1, -1 do
+		sig[i] = nil
+	end
+	Put(self.style); Put(self.width); Put(self.height); Put(self.theme); Put(Anim.Reduced())
+	Put(self.live ~= nil)
+	if self.live then
+		Put(self.lo); Put(self.hi)
+	else
+		Put(g.lo); Put(g.hi)
+	end
+	Put(g.avg); Put(#g.points)
+	for _, p in ipairs(g.points) do
+		Put(p.value); Put(p.over); Put(p.spike); Put(p.epic); Put(p.open); Put(p.best); Put(p.above)
+		Put(p.money); Put(p.axis or p.label)
+	end
+	local ghost = self.style == "mini" and g.ghost
+	Put(ghost and #ghost.points or -1)
+	if ghost then
+		for _, p in ipairs(ghost.points) do
+			Put(p.value)
+		end
+	end
+	return table.concat(sig, "\1")
+end
+
 -- Lays out the whole graph from self.g. With a live run (mini) the plot's lo / hi
 -- are the displayed ones (self.lo / self.hi), the open point sits at the displayed
--- tip, and its span is left to DrawLive. Called by Draw, and by the live ticker on
--- each frame of an eased rescale: it reuses the pools, so it builds nothing new.
+-- tip, and its span is left to DrawLive. Called by Draw, and by the live ticker
+-- during an eased rescale (at most RELAYOUT_HZ): it reuses the pools, so it builds
+-- nothing new.
 function Chart:Layout()
 	local g, s, theme, width, height = self.g, self.s, self.theme, self.width, self.height
 	local full, live = self.style == "full", self.live
@@ -576,6 +627,7 @@ function Chart:Layout()
 		self.plot = nil
 	end
 	self:DrawLive(true)
+	self.drawn = self:Signature()
 end
 
 -- Reveals the draw left to right, `from` seconds already in (self.revealT counts
@@ -1170,7 +1222,12 @@ function Chart:Tick(dt)
 		local rescale, moved = lo ~= self.lo or hi ~= self.hi, tip ~= self.tip
 		self.tip, self.vel, self.lo, self.hi = tip, vel, lo, hi
 		local crossed = self:CheckCross()
-		if rescale then
+		-- A rescale re-lays the whole strip, so while it eases that runs at most
+		-- RELAYOUT_HZ; the frame it lands on the target always lays out, so it ends exact.
+		local landed = lo == g.lo and hi == g.hi
+		self.sinceLayout = (self.sinceLayout or 0) + dt
+		if rescale and (landed or self.sinceLayout >= 1 / RELAYOUT_HZ) then
+			self.sinceLayout = 0
 			self:Layout()
 		elseif moved or crossed then
 			self:DrawLive()
@@ -1305,6 +1362,7 @@ function Chart:Clear()
 	Kit().PoolFinish(self)
 	self.g, self.xy, self.money, self.hits = nil, nil, {}, {}
 	self.live, self.plot, self.liveRun, self.glintT = nil, nil, nil, nil
+	self.drawn = nil
 	self:ClearGhost()
 	self:DrawLive()
 	self:StopFx()
