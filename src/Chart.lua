@@ -1208,7 +1208,9 @@ end
 --------------------------------------------------------------------------
 
 function Chart:Tooltip(hit, p, theme)
-	local tip = p.tip
+	-- View.Graph builds the tip only now, on hover (g.Tip); p.tip if one was given.
+	local model = self.g
+	local tip = p.tip or (model and model.Tip and model.Tip(model, p))
 	if not tip then
 		return
 	end

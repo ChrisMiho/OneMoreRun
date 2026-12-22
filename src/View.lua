@@ -629,9 +629,11 @@ local function GraphDrops(point)
 end
 
 -- Tooltip: { title, pairs = { { left, right, up? } }, drops }. `up` rides on the
--- "vs your average" pair only.
-local function GraphTip(g, point, now)
-	local pairs_, title = {}
+-- "vs your average" pair only. Built on hover, not for every point on every rebuild:
+-- View.Graph leaves g.Tip (this function) and g.now, and src/Chart.lua calls
+-- g.Tip(g, point). `now` is the rebuild's, as when the tip was built up front.
+function View.GraphTip(g, point)
+	local pairs_, now, title = {}, g.now
 	if g.unit == "run" then
 		local run = point.runs[1]
 		title = "Run #" .. point.index .. (point.open and " (open)" or "")
@@ -675,7 +677,8 @@ end
 -- lo, hi, capped, best, points[].value / spike / epic / over / open) are kept for
 -- drawing. Adds title, bestText, avgText (nil without an average), switchable (panel:
 -- the session has more runs than the panel shows) and per point label, axis (the
--- short x-axis label), money, above (nil without an average) and tip. `panel`
+-- short x-axis label), money and above (nil without an average); the tooltip is
+-- g.Tip(g, point) (View.GraphTip), built on hover from g.now. `panel`
 -- ignores sessionID for the default session; `all` makes the panel show every run.
 -- The panel only: live = { value (Run.Market so far), started (any loot or coin yet),
 -- runID } when the last point is the open run, for the strip's animated tip.
@@ -694,6 +697,7 @@ function View.Graph(db, now, sessionID, panel, all)
 		return { empty = true }
 	end
 	g.title = GRAPH_TITLE[g.unit]
+	g.now, g.Tip = now, View.GraphTip
 	g.bestText = Money(g.points[g.best].value)
 	g.avgText = g.avg and Money(g.avg) or nil
 	if panel then
@@ -715,7 +719,6 @@ function View.Graph(db, now, sessionID, panel, all)
 		if g.avg then
 			point.above = point.value >= g.avg
 		end
-		point.tip = GraphTip(g, point, now)
 	end
 	return g
 end
