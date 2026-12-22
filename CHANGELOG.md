@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Lighter on the game, most of all with a long run history: the panel and window no longer recount every saved run on each refresh, the Runs tab only builds the rows on screen, charts skip redraws when nothing changed, and the addon no longer redraws on every zone, fight or party member's cast. The gold-per-run chart on the Runs tab shows the latest 120 runs.
+- The kept log (`/omr debug`) no longer fills with "death" notes, so loot and boss notes stay in it longer.
 - Settings > Look > "Farm log: all time" hides the all-time figure on the panel between sessions, leaving today and this week.
 - Repairs are tracked on their own: Repair All records its bill (not a guild-bank repair), and the window shows Repairs and Purchases apart. Selling or repairing between sessions is no longer lost: before your first run it counts for the new session, after ending a session it counts for that one. Selling the next day no longer keeps yesterday's session going.
 - A session's first run shows "Run · waiting for first loot" as an in-progress bar across the whole line, "Run" included, until the first loot.
