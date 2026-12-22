@@ -820,11 +820,13 @@ function Tracker.Start()
 		Run.CombatStart(ns.db, ns.Now())
 	end)
 	ns.On("PLAYER_REGEN_ENABLED", function()
-		Run.CombatEnd(ns.db, ns.Now())
-		Changed()
+		if Run.CombatEnd(ns.db, ns.Now()) then
+			Changed()
+		end
 	end)
 	ns.On("PLAYER_DEAD", function()
-		Run.Death(ns.db, ns.Now())
-		Changed()
+		if Run.Death(ns.db, ns.Now()) then
+			Changed()
+		end
 	end)
 end

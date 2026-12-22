@@ -732,19 +732,25 @@ function Run.CombatStart(db, now)
 	end
 end
 
+-- Whether a fight of the open run ended (false out of combat or with no run).
 function Run.CombatEnd(db, now)
 	local run = db.open
 	if run and run.combatSince then
 		run.combat = run.combat + math.max(0, now - run.combatSince)
 		run.combatSince = nil
 		Touch(db, now)
+		return true
 	end
+	return false
 end
 
+-- Whether the death was counted: only inside the open run's instance.
 function Run.Death(db, now)
 	local run = db.open
 	if run and run.inside then
 		run.deaths = run.deaths + 1
 		Touch(db, now)
+		return true
 	end
+	return false
 end
