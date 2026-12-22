@@ -51,40 +51,70 @@ end
 -- One run's buckets: vendor value, value at auction prices where better, and a
 -- count (bosses killed, mobs looted, corpses skinned, herbs picked). They add up
 -- to Run.Gold and Run.Market exactly.
-function Stats.RunBuckets(run)
-	local buckets = Stats.NewBuckets()
+-- AddRunBuckets adds them into `into` (buckets from Stats.NewBuckets) without
+-- making a table: Compute walks every run every few seconds, and a table per
+-- bucket per run was nearly all of its garbage. A run is summed in `scratch`
+-- first and then added, so the totals come out the same, to the last bit, as
+-- adding up RunBuckets one run at a time.
+local scratch = Stats.NewBuckets()
+
+local function Place(key, vendor, market)
+	local bucket = scratch[key]
+	bucket.vendor = bucket.vendor + vendor
+	bucket.market = bucket.market + market
+end
+
+function Stats.AddRunBuckets(into, run)
+	for _, key in ipairs(Stats.BUCKETS) do
+		local bucket = scratch[key]
+		bucket.vendor, bucket.market, bucket.count = 0, 0, 0
+	end
 	local placedVendor, placedMarket = 0, 0
-	for source, bucket in pairs(run.by or {}) do
-		local key = source
-		if source == "gather" then
-			local herbsOnly = run.gather and next(run.gather.herb or {}) and not next(run.gather.skin or {})
-			key = herbsOnly and "herb" or "skin"
-		end
-		if key ~= "other" and buckets[key] then
-			buckets[key].vendor = buckets[key].vendor + bucket.items
-			buckets[key].market = buckets[key].market + bucket.market
-			placedVendor = placedVendor + bucket.items
-			placedMarket = placedMarket + bucket.market
+	local by = run.by
+	if by then
+		for source, bucket in pairs(by) do
+			local key = source
+			if source == "gather" then
+				local gather = run.gather
+				local herbsOnly = gather and gather.herb and next(gather.herb)
+					and not (gather.skin and next(gather.skin))
+				key = herbsOnly and "herb" or "skin"
+			end
+			if key ~= "other" and scratch[key] then
+				Place(key, bucket.items, bucket.market)
+				placedVendor = placedVendor + bucket.items
+				placedMarket = placedMarket + bucket.market
+			end
 		end
 	end
 	local ownCoin = 0
 	for key in pairs(OWN_COIN) do
-		local coin = run.by and run.by[key] and run.by[key].coin or 0
-		buckets[key].vendor = buckets[key].vendor + coin
-		buckets[key].market = buckets[key].market + coin
+		local coin = by and by[key] and by[key].coin or 0
+		Place(key, coin, coin)
 		ownCoin = ownCoin + coin
 	end
-	buckets.coin.vendor, buckets.coin.market = run.coin - ownCoin, run.coin - ownCoin
-	buckets.other.vendor = math.max(0, run.itemValue - placedVendor)
-	buckets.other.market = math.max(0, (run.marketValue or run.itemValue) - placedMarket)
-	buckets.boss.count = #run.kills
-	buckets.mob.count = run.trashTotal
-	buckets.pick.count = run.picks or 0
-	buckets.box.count = run.boxes or 0
+	scratch.coin.vendor, scratch.coin.market = run.coin - ownCoin, run.coin - ownCoin
+	scratch.other.vendor = math.max(0, run.itemValue - placedVendor)
+	scratch.other.market = math.max(0, (run.marketValue or run.itemValue) - placedMarket)
+	scratch.boss.count = #run.kills
+	scratch.mob.count = run.trashTotal
+	scratch.pick.count = run.picks or 0
+	scratch.box.count = run.boxes or 0
+	local casts = run.casts
 	for _, entry in ipairs(ns.Data.gathering) do
-		buckets[entry.key].count = run.casts and run.casts[entry.key] or 0
+		scratch[entry.key].count = casts and casts[entry.key] or 0
 	end
-	return buckets
+	for _, key in ipairs(Stats.BUCKETS) do
+		local total, mine = into[key], scratch[key]
+		total.vendor = total.vendor + mine.vendor
+		total.market = total.market + mine.market
+		total.count = total.count + mine.count
+	end
+	return into
+end
+
+function Stats.RunBuckets(run)
+	return Stats.AddRunBuckets(Stats.NewBuckets(), run)
 end
 
 -- The rows to show, in order: { key, label, vendor, market, count, share, each }.
@@ -241,13 +271,7 @@ function Stats.Compute(db, now, sessionID, opts)
 	for _, run in ipairs(Stats.Runs(db, sessionID)) do
 		s.runs = s.runs + 1
 		s.gold = s.gold + Run.Gold(run)
-		local mine = Stats.RunBuckets(run)
-		for _, key in ipairs(Stats.BUCKETS) do
-			local total, bucket = s.buckets[key], mine[key]
-			total.vendor = total.vendor + bucket.vendor
-			total.market = total.market + bucket.market
-			total.count = total.count + bucket.count
-		end
+		Stats.AddRunBuckets(s.buckets, run)
 		if run.by then
 			s.splitRuns = s.splitRuns + 1
 		end
@@ -260,9 +284,12 @@ function Stats.Compute(db, now, sessionID, opts)
 		end
 		if run.gather then
 			for kind, tally in pairs(run.gather) do
-				for name, count in pairs(s.gather[kind] and tally or {}) do
-					s.gather[kind][name] = (s.gather[kind][name] or 0) + count
-					s.gathered[kind] = s.gathered[kind] + count
+				local totals = s.gather[kind]
+				if totals then
+					for name, count in pairs(tally) do
+						totals[name] = (totals[name] or 0) + count
+						s.gathered[kind] = s.gathered[kind] + count
+					end
 				end
 			end
 		end
