@@ -647,7 +647,7 @@ local function QualityBar(pane, y, quality)
 end
 
 function Draw.loot(pane, db, now)
-	local v = View.Loot(db, now, selected)
+	local v = View.Loot(db, now, selected, LOOT_ROWS)
 	if v.empty then
 		return v, 0
 	end
@@ -668,10 +668,10 @@ function Draw.loot(pane, db, now)
 		row.tip, row.data = ItemTip, e
 		y = y + ROW
 	end
-	if #v.items == 0 or #v.items > LOOT_ROWS then
+	if v.count == 0 or v.count > LOOT_ROWS then
 		local more = Get(pane, "more", Label(10))
 		At(pane, more, 0, y + 3)
-		more:SetText(#v.items == 0 and "Nothing looted yet" or ("and " .. ns.Count(#v.items - LOOT_ROWS, "more item")))
+		more:SetText(v.count == 0 and "Nothing looted yet" or ("and " .. ns.Count(v.count - LOOT_ROWS, "more item")))
 		Ink(more, theme.muted)
 		y = y + 16
 	end
@@ -941,26 +941,32 @@ local function RunColumns(names)
 	return columns
 end
 
-function Draw.runs(pane, db, now)
-	local v = View.Runs(db, now, selected)
-	if v.empty then
-		return v, 0
+-- The table is virtual: All time can hold hundreds of runs, so only the rows in
+-- view (plus one either side) are laid out and filled, from a pool of at most a
+-- screenful, and the content is as tall as every row. The rows have their own
+-- pools (pane.runList, which reads everything else from the pane), so the pane's
+-- draw leaves them alone; FillRuns fills them again whenever the pane scrolls.
+local function FillRuns(pane)
+	local list = pane.runList
+	local v = list and list.v
+	if not v then
+		return
 	end
-	local y = 0
-	if v.killTimes and #v.killTimes.rows > 0 then
-		y = Section(pane, y, "Kill times")
-		y = Timeline(pane, y, v.killTimes)
+	-- The pane clamps its scroll after a draw; until then read it clamped here.
+	local at = math.min(pane.scroll:GetVerticalScroll() or 0, math.max(0, list.total - pane.view))
+	local first = math.max(0, math.floor((at - list.top) / ROW))
+	local last = math.min(v.count - 1, first + math.ceil(pane.view / ROW) + 1)
+	if not list.dirty and list.first == first and list.last == last then
+		return
 	end
-	y = Section(pane, y, ForSession(db, "Gold per run"))
-	y = Chart(pane, y, v.chart.runs)
-	y = Section(pane, y, ForSession(db, "Runs"))
-	local columns = RunColumns(v.columns)
-	local splits = #v.columns
-	y = Head(pane, y, columns)
-	-- Newest first, so the run being played is on top.
-	for i = #v.rows, 1, -1 do
-		local r = v.rows[i]
-		local row = Row(pane, "run", y, ROW, columns)
+	list.dirty, list.first, list.last = false, first, last
+	local columns, splits = list.columns, #v.columns
+	Begin(list)
+	-- Newest first, so the run being played is on top: slot k holds run count - k.
+	for k = first, last do
+		local r = v.rows[v.count - k]
+		local y = list.top + k * ROW
+		local row = Row(list, "run", y, ROW, columns)
 		if not row.mark then
 			row.mark = Solid(row, "ARTWORK")
 			row.mark:SetSize(6, 6)
@@ -972,6 +978,11 @@ function Draw.runs(pane, db, now)
 			row.waitIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- trim the icon's border
 			row.wait = Text(row, 9)
 			row.wait:SetPoint("LEFT", row.waitIcon, "RIGHT", 2, 0)
+			-- The wheel scrolls the pane, then fills what came into view.
+			row:SetScript("OnMouseWheel", function(_, delta)
+				Wheel(list, delta)
+				FillRuns(list.pane)
+			end)
 		end
 		local cells = row.cells
 		cells[1]:SetText(r.number)
@@ -1020,9 +1031,41 @@ function Draw.runs(pane, db, now)
 		cells[6 + splits]:SetText(r.deaths)
 		Ink(cells[6 + splits], r.deaths ~= "0" and theme.neg or theme.muted)
 		row.tip, row.data = RunTip, r
-		y = y + ROW
 	end
-	return v, y + 4
+	Finish(list)
+end
+
+function Draw.runs(pane, db, now)
+	local v = View.Runs(db, now, selected)
+	if not pane.runList then
+		pane.runList = setmetatable({ pools = {}, pane = pane }, { __index = pane })
+		pane.scroll:HookScript("OnVerticalScroll", function()
+			FillRuns(pane)
+		end)
+		pane.scroll:HookScript("OnMouseWheel", function()
+			FillRuns(pane)
+		end)
+	end
+	local list = pane.runList
+	list.v, list.dirty = nil, true
+	if v.empty then
+		Begin(list)
+		Finish(list)
+		return v, 0
+	end
+	local y = 0
+	if v.killTimes and #v.killTimes.rows > 0 then
+		y = Section(pane, y, "Kill times")
+		y = Timeline(pane, y, v.killTimes)
+	end
+	y = Section(pane, y, ForSession(db, "Gold per run"))
+	y = Chart(pane, y, v.chart.runs)
+	y = Section(pane, y, ForSession(db, "Runs"))
+	local columns = RunColumns(v.columns)
+	y = Head(pane, y, columns)
+	list.v, list.columns, list.top, list.total = v, columns, y, y + v.count * ROW + 4
+	FillRuns(pane)
+	return v, list.total
 end
 
 --------------------------------------------------------------------------

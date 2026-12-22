@@ -731,20 +731,27 @@ end
 
 -- Loot: items (most valuable first: id, name, q, n, each, total, value, priced;
 -- each, total and priced are "-" for an item gathered in an older run, which has no price),
--- quality = { q, label, count, n, share } and cash (vendored, repairs, purchases (spent
--- less repairs), destroyed,
--- destroyedValue).
-function View.Loot(db, now, sessionID)
+-- count (every item looted), quality = { q, label, count, n, share } and cash (vendored,
+-- repairs, purchases (spent less repairs), destroyed, destroyedValue). With `limit`,
+-- items holds only the top `limit` (the window shows 15): the rest are sorted but
+-- never formatted, and count still says how many there were.
+function View.Loot(db, now, sessionID, limit)
 	local s = Stats.Compute(db, now, Scope(sessionID))
 	local v = { items = {}, quality = {}, empty = s.runs == 0 or nil }
+	local raw = {}
 	for id, e in pairs(s.loot) do
-		v.items[#v.items + 1] = {
+		raw[#raw + 1] = { id = id, e = e, name = e.name, value = e.wt }
+	end
+	table.sort(raw, ByValue)
+	v.count = #raw
+	for i = 1, math.min(#raw, limit or #raw) do
+		local id, e = raw[i].id, raw[i].e
+		v.items[i] = {
 			id = id, name = e.name, q = e.q or 1, n = tostring(e.n), value = e.wt,
 			each = e.countOnly and "-" or Money(e.w), total = e.countOnly and "-" or Money(e.wt),
 			priced = e.countOnly and "-" or Priced(e),
 		}
 	end
-	table.sort(v.items, ByValue)
 	local count = 0
 	for _, n in pairs(s.quality) do
 		count = count + n
@@ -767,17 +774,25 @@ function View.Loot(db, now, sessionID)
 	return v
 end
 
--- Gold per run, one bar each: runs = { label, value, gold, height, best, open }.
+-- The gold-per-run chart shows at most this many bars: the latest runs.
+View.CHART_MAX = 120
+
+-- Gold per run, one bar each for the latest View.CHART_MAX: runs = { label, value,
+-- gold, height, best, open }. Labels keep the run's number ("#417"); heights and
+-- the richest are of the bars shown.
 local function Chart(db, runs)
 	local chart, max, richest = { runs = {} }, 0, nil
-	for i, run in ipairs(runs) do
-		if Run.Market(run) > max then
-			max, richest = Run.Market(run), i
+	local first = math.max(1, #runs - View.CHART_MAX + 1)
+	for i = first, #runs do
+		local value = Run.Market(runs[i])
+		if value > max then
+			max, richest = value, i
 		end
 	end
-	for i, run in ipairs(runs) do
+	for i = first, #runs do
+		local run = runs[i]
 		local value = Run.Market(run)
-		chart.runs[i] = {
+		chart.runs[#chart.runs + 1] = {
 			label = "#" .. i, value = value, gold = Money(value), height = max > 0 and value / max or 0,
 			best = i == richest, open = run == db.open,
 		}
@@ -785,16 +800,19 @@ local function Chart(db, runs)
 	return chart
 end
 
--- Runs: columns (the focus dungeon's route boss names) and rows = { id, number,
--- char, started, dungeon (name), elsewhere (another dungeon's run: its splits are
--- "-"), routed (its dungeon has a route), time,
+-- Runs: columns (the focus dungeon's route boss names), count (the runs) and rows =
+-- { id, number, char, started, dungeon (name), elsewhere (another dungeon's run: its
+-- splits are "-"), routed (its dungeon has a route), time,
 -- cleared, splits (one per column), gold, est, deaths, best (fastest clear), open,
 -- cycle / waited (text) and cycleValue / timeValue (seconds, nil when unknown) },
 -- killTimes (the latest run against the fastest clear, see VsBest) and chart.
+-- All time can hold hundreds of runs and the window shows a screenful, so rows is
+-- lazy: rows[i] is formatted the first time it is read, then kept. Its length is
+-- count (`#` and ipairs do not see unread rows).
 function View.Runs(db, now, sessionID)
 	local focus = Run.Focus(db)
 	local runs, route = Stats.Runs(db, Scope(sessionID)), Route(db, focus)
-	local v = { columns = {}, rows = {}, chart = Chart(db, runs), empty = #runs == 0 or nil }
+	local v = { columns = {}, chart = Chart(db, runs), count = #runs, empty = #runs == 0 or nil }
 	v.killTimes = #runs > 0 and VsBest(db, runs[#runs]) or nil
 	for i, id in ipairs(route) do
 		v.columns[i] = Short(id, nil, db)
@@ -802,14 +820,15 @@ function View.Runs(db, now, sessionID)
 	local pace = Lockout.Pace(db, Scope(sessionID), now)
 	local fastest = FastestClear(runs, nil, focus)
 	local stamp = sessionID == "all" and "%b %d %H:%M" or "%H:%M"
-	for i, run in ipairs(runs) do
+	local function Build(i)
+		local run = runs[i]
 		-- A run from another dungeon has no place in these columns.
 		local splits, here = {}, Run.Dungeon(run) == focus
 		for j, id in ipairs(route) do
 			local kill = here and Run.Killed(run, id)
 			splits[j] = ns.Duration(kill and kill.at)
 		end
-		v.rows[i] = {
+		return {
 			id = run.id, number = "#" .. i, char = run.char, started = Date(stamp, run.startAt),
 			dungeon = Data.Name(Run.Dungeon(run), db), elsewhere = not here or nil,
 			routed = next(Data.Route(db, Run.Dungeon(run))) ~= nil,
@@ -821,6 +840,14 @@ function View.Runs(db, now, sessionID)
 			waited = pace.waits[run.id] and ("waited " .. ns.Duration(pace.waits[run.id])) or nil,
 		}
 	end
+	v.rows = setmetatable({}, { __index = function(rows, i)
+		if type(i) ~= "number" or not runs[i] then
+			return nil
+		end
+		local row = Build(i)
+		rawset(rows, i, row)
+		return row
+	end })
 	return v
 end
 
