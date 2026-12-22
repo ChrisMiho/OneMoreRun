@@ -1087,6 +1087,8 @@ end
 local function Paint()
 	themeKey = Theme.Key(ns.db, ns.Call(UnitFactionGroup, "player"))
 	theme = Theme.Get(themeKey)
+	-- Colours the once-a-second path keeps (SetTimer, DrawRhythm) are set again.
+	w.timerInk, w.ruleInk = nil, nil
 	-- Panel colour at the top fading to the background (SetGradient runs bottom to top).
 	Anim.Gradient(w.bg, "VERTICAL", Faded(theme.bg, 0.94), Faded(theme.panel, 0.94))
 	Anim.Gradient(w.header, "VERTICAL", Faded(theme.hdr2, 1), Faded(theme.hdr1, 1))
@@ -1302,8 +1304,16 @@ local function DrawRhythm(rhythm)
 		w.ruleFill:Hide()
 		return
 	end
-	w.ruleFill:SetWidth(width)
-	Fill(w.ruleFill, rhythm < 1 and theme.accent or theme.muted)
+	-- Width and colour are kept and set only on a change (this runs every second).
+	if w.ruleWidth ~= width then
+		w.ruleWidth = width
+		w.ruleFill:SetWidth(width)
+	end
+	local c = rhythm < 1 and theme.accent or theme.muted
+	if w.ruleInk ~= c then
+		w.ruleInk = c
+		Fill(w.ruleFill, c)
+	end
 	w.ruleFill:Show()
 end
 
@@ -1322,10 +1332,22 @@ local function DrawRule(p)
 	w.ruleTick:Hide()
 end
 
+-- The timer's text and colour, set only when they change: Second rewrites it every
+-- second, and after a clear the time stands still. Paint forgets both.
+local function SetTimer(text, c)
+	if w.timerText ~= text then
+		w.timerText = text
+		w.timer:SetText(text)
+	end
+	if c and w.timerInk ~= c then
+		w.timerInk = c
+		Ink(w.timer, c)
+	end
+end
+
 -- "next m:ss" in amber in the timer's place, until the oldest slot frees.
 local function DrawCountdown(nextAt, now)
-	w.timer:SetText("next " .. ns.Duration(math.max(nextAt - now, 0)))
-	Ink(w.timer, AMBER)
+	SetTimer("next " .. ns.Duration(math.max(nextAt - now, 0)), AMBER)
 end
 
 -- Between sessions: "FARM LOG", the cap as always, and the one ledger line in
@@ -1336,7 +1358,7 @@ local function DrawIdle(p, now)
 	if p.countdown then
 		DrawCountdown(p.lockout.nextAt, now)
 	else
-		w.timer:SetText("")
+		SetTimer("")
 	end
 	SetTick(false)
 	w.delta:SetText("")
@@ -1366,7 +1388,7 @@ local function Draw(p, now)
 	DrawRule(p)
 	if p.empty then
 		w.title:SetText("Waiting for a run")
-		w.timer:SetText("")
+		SetTimer("")
 		SetTick(false)
 		w.body:Hide()
 		w.chart:Clear()
@@ -1422,7 +1444,7 @@ local function Draw(p, now)
 		if p.countdown then
 			DrawCountdown(p.lockout.nextAt, now)
 		else
-			w.timer:SetText("")
+			SetTimer("")
 		end
 		SetTick(false)
 		w.run:Hide()
@@ -1443,8 +1465,7 @@ local function Draw(p, now)
 		DrawCountdown(p.lockout.nextAt, now)
 		SetTick(false)
 	else
-		w.timer:SetText(p.timer)
-		Ink(w.timer, p.cleared and theme.pos or theme.text)
+		SetTimer(p.timer, p.cleared and theme.pos or theme.text)
 		SetTick(p.cleared)
 	end
 	CountUp(w.runGold, "run", p.runValue)
@@ -1603,8 +1624,35 @@ local function GraphGain(amount)
 	end
 end
 
+-- What Anim.Merge holds shows from a one-shot timer, queued only while something is
+-- held and requeued until it shows, so nothing runs between bursts. While the panel
+-- is hidden the held amount waits; UI.Show queues it again.
+local flushQueued = false
+local Flush
+
+local function QueueFlush()
+	if flushQueued or not chipState.held then
+		return
+	end
+	flushQueued = true
+	ns.After(Anim.CHIP_GAP, Flush)
+end
+
+function Flush()
+	flushQueued = false
+	if not frame or not frame:IsShown() then
+		return
+	end
+	local shown = Anim.Flush(chipState, GetTime())
+	if shown then
+		ShowChip(shown)
+		GraphGain(shown.amount)
+	end
+	QueueFlush()
+end
+
 -- Gold just gained: `key` is the source (a Stats.BUCKETS key), `amount` copper.
--- A burst of fast loot becomes one chip; what is held shows from the ticker.
+-- A burst of fast loot becomes one chip; what is held shows from QueueFlush.
 function UI.Gained(key, amount)
 	if not frame or not frame:IsShown() or type(amount) ~= "number" or amount <= 0 then
 		return
@@ -1613,17 +1661,8 @@ function UI.Gained(key, amount)
 	if shown then
 		ShowChip(shown)
 		GraphGain(shown.amount)
-	end
-end
-
-local function Flush()
-	if not frame or not frame:IsShown() then
-		return
-	end
-	local shown = Anim.Flush(chipState, GetTime())
-	if shown then
-		ShowChip(shown)
-		GraphGain(shown.amount)
+	else
+		QueueFlush()
 	end
 end
 
@@ -2288,7 +2327,7 @@ local function Second(now)
 	if p.countdown and p.lockout.nextAt then
 		DrawCountdown(p.lockout.nextAt, now)
 	elseif run and p.runID == run.id then
-		w.timer:SetText(ns.Duration(Run.Time(run, now)))
+		SetTimer(ns.Duration(Run.Time(run, now)))
 	end
 	if run and p.runID == run.id and p.rhythm and not (p.lockout and p.lockout.capped) then
 		DrawRhythm((now - run.startAt) / Lockout.RHYTHM)
@@ -2360,9 +2399,6 @@ local function Build()
 			ns.Protect(Tick, elapsed)
 		end
 	end)
-	C_Timer.NewTicker(Anim.CHIP_GAP, function()
-		ns.Protect(Flush)
-	end)
 
 	Paint()
 	frame:SetScale(View.Scale(ns.db.hud.scale))
@@ -2426,6 +2462,7 @@ function UI.Show()
 	ApplyMouse()
 	ns.Window.Refresh()
 	Redraw()
+	QueueFlush()
 end
 
 function UI.Hide()

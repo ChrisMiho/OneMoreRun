@@ -674,7 +674,7 @@ describe("View", function()
 			assert.equal("Week of " .. D("%b %d", ns.Graph.Monday(g.points[1].at)), g.points[1].label)
 			-- The axis under a week is short; "Week of" stays for the tooltip.
 			assert.equal(D("%b %d", ns.Graph.Monday(g.points[1].at)), g.points[1].axis)
-			assert.equal(g.points[1].label, g.points[1].tip.title)
+			assert.equal(g.points[1].label, g.Tip(g, g.points[1]).title)
 			db = { runs = {} }
 			for i = 0, 40 do clear(T + i * 86400 * 8, 240, 10000) end
 			g = View.Graph(db, T + 400 * 86400, "all")
@@ -687,7 +687,8 @@ describe("View", function()
 			clear(T + 2000, 240, 40000)
 			clear(T + 3000, 240, 10000)
 			local g = View.Graph(db, T + 4000, "all")
-			local tip = g.points[3].tip
+			assert.is_nil(g.points[3].tip) -- built on hover only
+			local tip = g.Tip(g, g.points[3])
 			assert.equal("Run #3", tip.title)
 			assert.equal("Gold", tip.pairs[1][1])
 			assert.equal(g.points[3].money, tip.pairs[1][2])
@@ -704,6 +705,7 @@ describe("View", function()
 			Run.Enter(db, T, "Me", false)
 			local g = View.Graph(db, T + 60, "all")
 			local p = g.points[1]
+			p.tip = g.Tip(g, p)
 			assert.equal("Run #1 (open)", p.tip.title)
 			assert.equal("-", p.tip.pairs[2][2])
 			assert.equal(2, #p.tip.pairs)
@@ -715,6 +717,7 @@ describe("View", function()
 			sessions(12, 3 * 3600)
 			local g = View.Graph(db, T + 90 * 3600, "all")
 			local p = g.points[2]
+			p.tip = View.GraphTip(g, p)
 			assert.equal(p.label, p.tip.title)
 			assert.equal("Gold per run", p.tip.pairs[1][1])
 			assert.same({ "Runs", "2" }, { p.tip.pairs[2][1], p.tip.pairs[2][2] })
