@@ -82,33 +82,13 @@ local function Blues(quality)
 	return n
 end
 
--- All-time totals. opts.quick skips the loot list and the per-session figures
--- (longest, average): the milestone check runs often and needs neither.
-function Career.Compute(db, now, opts)
-	local quick = opts and opts.quick
-	local all = Stats.Compute(db, now, nil, { noLoot = quick })
+-- What Compute counts run by run, none of it moving with the clock: { firstAt,
+-- chars, sessions, kills, bosses, hunt }. Kept until the next change (Stats.Memo):
+-- the milestone check asks every few seconds. Shared, so read only.
+local function Walk(db)
 	-- The prize of the dungeon the screens are about (only Maraudon has one yet).
 	local hunt = Data.Get(Run.Focus(db), db).hunt
-	local c = {
-		runs = all.runs, gold = all.market, vendor = all.gold, elapsed = all.elapsed,
-		combat = all.combat, pulls = all.pulls, deaths = all.deaths, trash = all.trashTotal,
-		itemCount = all.itemCount, quality = all.quality, casts = all.casts, loot = all.loot,
-		bosses = {}, kills = 0, chars = 0, sessions = 0,
-		hunt = { kills = 0, id = hunt and hunt.id },
-	}
-	c.blues = Blues(all.quality)
-	c.epics = 0
-	for q, count in pairs(all.quality) do
-		if q >= Career.EPIC then
-			c.epics = c.epics + count
-		end
-	end
-	-- Clearing is Run.Time; what is left of the time inside is after the last
-	-- boss; the rest of the farming time was spent outside.
-	c.clearing = all.killTime
-	c.after = math.max(0, all.inside - all.killTime)
-	c.outside = math.max(0, all.elapsed - all.inside)
-
+	local c = { bosses = {}, kills = 0, chars = 0, sessions = 0, hunt = { kills = 0, id = hunt and hunt.id } }
 	local chars, sessions = {}, {}
 	for index, run in ipairs(Stats.List(db)) do
 		c.firstAt = c.firstAt or run.startAt
@@ -148,6 +128,36 @@ function Career.Compute(db, now, opts)
 			end
 		end
 	end
+	return c
+end
+
+-- All-time totals; the tables in them are shared with the caches, so read only.
+-- opts.quick skips the loot list and the per-session figures
+-- (longest, average): the milestone check runs often and needs neither.
+function Career.Compute(db, now, opts)
+	local quick = opts and opts.quick
+	local all = Stats.Compute(db, now, nil, { noLoot = quick })
+	local c = {
+		runs = all.runs, gold = all.market, vendor = all.gold, elapsed = all.elapsed,
+		combat = all.combat, pulls = all.pulls, deaths = all.deaths, trash = all.trashTotal,
+		itemCount = all.itemCount, quality = all.quality, casts = all.casts, loot = all.loot,
+	}
+	c.blues = Blues(all.quality)
+	c.epics = 0
+	for q, count in pairs(all.quality) do
+		if q >= Career.EPIC then
+			c.epics = c.epics + count
+		end
+	end
+	-- Clearing is Run.Time; what is left of the time inside is after the last
+	-- boss; the rest of the farming time was spent outside.
+	c.clearing = all.killTime
+	c.after = math.max(0, all.inside - all.killTime)
+	c.outside = math.max(0, all.elapsed - all.inside)
+
+	local walk = Stats.Memo(db, "career", Walk)
+	c.firstAt, c.chars, c.sessions, c.kills = walk.firstAt, walk.chars, walk.sessions, walk.kills
+	c.bosses, c.hunt = walk.bosses, walk.hunt
 
 	if not quick and c.runs > 0 then
 		for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do

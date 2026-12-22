@@ -35,6 +35,8 @@ local _, ns = ...
 -- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
 --              live, waiting for the next run to start (Run.Money)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
+-- db.rev, db.closedRev  change counters for the stats caches (ns.Changed; nil on
+--              older saves, read as 0)
 --
 -- A run: id, dungeon, copy (instance copy id, from creature GUIDs), session, char,
 -- startAt, endAt, exitAt, lastEntryAt, lastAt, inside,
