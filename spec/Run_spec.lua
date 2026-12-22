@@ -371,6 +371,25 @@ describe("Run", function()
 		assert.equal(1, run.deaths)
 	end)
 
+	it("says whether a fight's end or a death changed the run", function()
+		-- No run: questing outside changes nothing.
+		assert.is_false(Run.CombatEnd(db, T))
+		assert.is_false(Run.Death(db, T))
+		Run.Enter(db, T, "Me", false)
+		assert.is_false(Run.CombatEnd(db, T + 5)) -- not in combat
+		Run.CombatStart(db, T + 10)
+		assert.is_true(Run.CombatEnd(db, T + 40))
+		assert.is_false(Run.CombatEnd(db, T + 41))
+		assert.is_true(Run.Death(db, T + 45))
+		Run.Leave(db, T + 60)
+		-- Outside with the run still open: a death or fight there is not the run's.
+		assert.is_false(Run.Death(db, T + 70))
+		Run.CombatStart(db, T + 80)
+		assert.is_false(Run.CombatEnd(db, T + 90))
+		assert.equal(1, db.open.deaths)
+		assert.equal(30, db.open.combat)
+	end)
+
 	it("closes a run left open for too long", function()
 		clear(T)
 		assert.is_nil(Run.CloseStale(db, T + 600))

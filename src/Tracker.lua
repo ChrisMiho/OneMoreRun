@@ -114,10 +114,16 @@ function Tracker.CheckZone()
 		return
 	end
 	smWaits = 0
+	-- ZONE_CHANGED_INDOORS fires on every indoor/outdoor step, cities included:
+	-- the panel and window are redrawn only when something here changed.
+	local changed = false
 	if key then
 		local ghost = ns.Call(UnitIsDeadOrGhost, "player") == true
+		local before = open and open.inside and Run.Dungeon(open)
 		local run, what, closed = Run.Enter(db, now, Char(), ghost, key)
-		run.instanceName = instanceName or run.instanceName
+		local name = instanceName or run.instanceName
+		changed = what ~= "same" or Run.Dungeon(run) ~= before or name ~= run.instanceName
+		run.instanceName = name
 		if what ~= "same" then
 			ns.Debug("enter", what, "run", run.id, key)
 			Announce(closed)
@@ -131,6 +137,7 @@ function Tracker.CheckZone()
 	else
 		if Run.Leave(db, now) then
 			ns.Debug("left the instance")
+			changed = true
 		end
 		-- A raid counts against the hourly cap too (src/Lockout.lua); dungeons are
 		-- counted by their runs.
@@ -140,10 +147,13 @@ function Tracker.CheckZone()
 			if kind == "raid" and type(name) == "string" and name ~= "" then
 				local counted = ns.Lockout.Note(db, now, Char(), name)
 				ns.Debug("instance entry", name, counted)
+				changed = changed or counted
 			end
 		end
 	end
-	Changed()
+	if changed then
+		Changed()
+	end
 end
 
 --------------------------------------------------------------------------
@@ -277,10 +287,22 @@ local PICK_WINDOW = 3 -- seconds after the cast its loot window opens in
 local pick = { at = 0, waiting = false } -- window: the loot window that was the pocket's
 local window = 0 -- counts loot windows; LOOT_READY and LOOT_OPENED of one share it
 
+-- Names are compared, not ids, so every rank of a spell matches. A spell's name
+-- does not change in a session, so each is asked for once; a nil (the client
+-- not ready yet) is not kept, and the next cast asks again.
+local spellNames = {}
 local function SpellName(spellID)
+	local name = spellNames[spellID]
+	if name then
+		return name
+	end
 	local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
-	local name = ns.Call(get, spellID)
-	return type(name) == "string" and name or nil
+	name = ns.Call(get, spellID)
+	if type(name) ~= "string" then
+		return nil
+	end
+	spellNames[spellID] = name
+	return name
 end
 
 local function OnSpellcast(unit, _, spellID)
@@ -687,11 +709,13 @@ function Tracker.Start()
 		lastMoney = ns.Call(GetMoney) or lastMoney
 		ns.Sound.LeaderCheck(true)
 		Tracker.CheckZone()
+		Changed() -- after a loading screen, whether or not the zone check saw a change
 		-- The instance id is not always ready on the first frame of a load screen.
 		ns.After(2, Tracker.CheckZone)
 	end)
 	ns.On("ZONE_CHANGED_NEW_AREA", Tracker.CheckZone)
 	-- Moving about inside: the map id that tells SM's wings apart can arrive late.
+	-- It fires everywhere; CheckZone redraws only when something changed.
 	ns.On("ZONE_CHANGED_INDOORS", Tracker.CheckZone)
 
 	ns.On("CHAT_MSG_SYSTEM", function(text)
@@ -733,7 +757,8 @@ function Tracker.Start()
 	end)
 
 
-	ns.On("UNIT_SPELLCAST_SUCCEEDED", OnSpellcast)
+	-- Only the player's casts: Pick Pocket and the gathering spells.
+	ns.OnUnit("UNIT_SPELLCAST_SUCCEEDED", "player", OnSpellcast)
 
 	ns.On("PLAYER_MONEY", OnMoney)
 	local visits = 0
@@ -795,49 +820,13 @@ function Tracker.Start()
 		Run.CombatStart(ns.db, ns.Now())
 	end)
 	ns.On("PLAYER_REGEN_ENABLED", function()
-		Run.CombatEnd(ns.db, ns.Now())
-		Changed()
+		if Run.CombatEnd(ns.db, ns.Now()) then
+			Changed()
+		end
 	end)
 	ns.On("PLAYER_DEAD", function()
-		Run.Death(ns.db, ns.Now())
-		Changed()
-	end)
-
-	-- Probe only: what the client gives for kills inside the instance. Counts nothing.
-	local function Describe(value)
-		if value == nil then
-			return "nil"
+		if Run.Death(ns.db, ns.Now()) then
+			Changed()
 		end
-		local plain = ns.Plain(value)
-		if plain == nil then
-			return "secret"
-		end
-		if type(plain) ~= "string" then
-			return type(plain) .. ":" .. tostring(plain)
-		end
-		return (plain:match("^(%a+)%-") or "?") .. ":" .. tostring(ns.NpcID(plain))
-	end
-	local function Probe(event, ...)
-		local open = ns.db and ns.db.open
-		if not (open and open.inside) then
-			return
-		end
-		local parts = {}
-		for i = 1, select("#", ...) do
-			parts[i] = Describe((select(i, ...)))
-		end
-		if event == "PARTY_KILL" then
-			local attacker = ns.Plain((...))
-			local mine = attacker ~= nil
-				and (attacker == ns.Call(UnitGUID, "player") or attacker == ns.Call(UnitGUID, "pet"))
-			parts[#parts + 1] = "mine=" .. tostring(mine)
-		end
-		ns.Debug("death", event, table.concat(parts, " "))
-	end
-	ns.On("UNIT_DIED", function(...)
-		Probe("UNIT_DIED", ...)
-	end)
-	ns.On("PARTY_KILL", function(...)
-		Probe("PARTY_KILL", ...)
 	end)
 end

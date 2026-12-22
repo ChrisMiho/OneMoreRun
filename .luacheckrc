@@ -66,7 +66,6 @@ read_globals = {
 	"UIParent",
 	"UISpecialFrames",
 	"UnitFactionGroup",
-	"UnitGUID",
 	"UnitIsDeadOrGhost",
 	"UnitIsGroupLeader",
 	"UnitName",
