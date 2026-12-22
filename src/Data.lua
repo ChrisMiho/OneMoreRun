@@ -437,6 +437,7 @@ function Data.Learn(db, key, encounterID, name)
 	db.learned[key] = entry
 	entry.bosses = entry.bosses or {}
 	merged[entry] = nil
+	ns.Changed(db)
 	local id = "e" .. encounterID
 	local named = type(name) == "string" and name ~= ""
 	for _, boss in ipairs(entry.bosses) do
@@ -459,6 +460,7 @@ function Data.LearnName(db, key, name)
 	db.learned = type(db.learned) == "table" and db.learned or {}
 	db.learned[key] = db.learned[key] or { bosses = {} }
 	db.learned[key].name = name
+	ns.Changed(db)
 end
 
 -- The first boss of dungeon `key` whose name contains `text` (case-insensitive), or nil.

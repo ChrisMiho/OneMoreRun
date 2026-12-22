@@ -123,7 +123,10 @@ function Tracker.CheckZone()
 		local run, what, closed = Run.Enter(db, now, Char(), ghost, key)
 		local name = instanceName or run.instanceName
 		changed = what ~= "same" or Run.Dungeon(run) ~= before or name ~= run.instanceName
-		run.instanceName = name
+		if run.instanceName ~= name then
+			run.instanceName = name
+			ns.Changed(db)
+		end
 		if what ~= "same" then
 			ns.Debug("enter", what, "run", run.id, key)
 			Announce(closed)
@@ -334,7 +337,7 @@ local function OnSpellcast(unit, _, spellID)
 	local me = Char()
 	if me then
 		ns.db.profs[me] = ns.db.profs[me] or {}
-		ns.db.profs[me][kind] = true
+		ns.db.profs[me][kind] = true -- Run.Gathered below marks the change
 	end
 	Run.Gathered(ns.db, ns.Now(), kind)
 	ns.Debug("gathered", kind)

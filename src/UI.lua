@@ -2271,6 +2271,7 @@ local function CheckKickoff(k)
 		return
 	end
 	db.session.kicked = true
+	ns.Changed(db)
 	ns.Debug("session", db.session.id, "kickoff")
 	UI.Ribbon({ text = k.title, hold = KICKOFF_HOLD })
 end

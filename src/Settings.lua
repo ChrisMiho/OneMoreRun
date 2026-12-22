@@ -83,6 +83,7 @@ end
 
 -- After a setting changed: redraw here, and let the panel and window catch up.
 local function Changed()
+	ns.Changed(ns.db) -- a route or a setting the panel shows
 	Draw(true)
 	ns.UI.Refresh()
 end

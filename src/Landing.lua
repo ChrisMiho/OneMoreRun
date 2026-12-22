@@ -109,5 +109,6 @@ function Landing.Check(db, now, route, char)
 		return nil
 	end
 	run.landed = tier
+	ns.Changed(db)
 	return { tier = tier, value = value, avg = avg, was = tier == Landing.RICHEST and richest or nil }
 end
