@@ -75,6 +75,58 @@ describe("Data", function()
 		assert.equal(10, #mara.order)
 	end)
 
+	it("reuses the merged dungeon until what was learned changes", function()
+		local db = {}
+		Data.Learn(db, "maraudon", 1, "X")
+		local d = Data.Get("maraudon", db)
+		assert.equal(d, Data.Get("maraudon", db))
+		assert.same(Data.Get("maraudon", { learned = { maraudon = { bosses = { { id = "e1", name = "X" } } } } }), d)
+		assert.equal(10, #d.order)
+		assert.equal("X", d.bosses.e1)
+		-- A boss learned later shows up.
+		Data.Learn(db, "maraudon", 2, "Y")
+		local after = Data.Get("maraudon", db)
+		assert.are_not.equal(d, after)
+		assert.equal(11, #after.order)
+		assert.equal("Y", Data.BossName("e2", "maraudon", db))
+		-- A boss renamed in place shows up.
+		Data.Learn(db, "maraudon", 1, "Z")
+		assert.equal("Z", Data.BossName("e1", "maraudon", db))
+		-- Written straight into the saved table, as an older version saved it.
+		db.learned.maraudon.bosses[#db.learned.maraudon.bosses + 1] = { id = "e3", name = "W" }
+		assert.equal("W", Data.Get("maraudon", db).bosses.e3)
+		db.learned.maraudon.bosses = { { id = "e4", name = "V" } }
+		assert.equal(10, #Data.Get("maraudon", db).order)
+		assert.is_nil(Data.Get("maraudon", db).bosses.e1)
+		-- The static entry is untouched.
+		assert.equal(9, #Data.byKey.maraudon.order)
+	end)
+
+	it("refreshes a learned instance's name, and names every kind of key", function()
+		local db = {}
+		Data.Learn(db, "i9998", 7, "Guard")
+		assert.equal("Dungeon", Data.Get("i9998", db).name)
+		assert.equal("Dungeon", Data.Name("i9998", db))
+		Data.LearnName(db, "i9998", "Old Vault")
+		assert.equal("Old Vault", Data.Get("i9998", db).name)
+		assert.equal("Old Vault", Data.Name("i9998", db))
+		Data.LearnName(db, "i9998", "New Vault")
+		assert.equal("New Vault", Data.Get("i9998", db).name)
+		assert.equal("New Vault", Data.Name("i9998", db))
+		assert.equal("Guard", Data.Get("i9998", db).bosses.e7)
+		-- A listed dungeon keeps its own name, learned or not.
+		Data.Learn(db, "maraudon", 1, "X")
+		assert.equal("Maraudon", Data.Name("maraudon", db))
+		assert.equal("Maraudon", Data.Name("maraudon"))
+		assert.equal(Data.Get("maraudon", db).name, Data.Name("maraudon", db))
+		assert.equal(Data.Name(Data.DEFAULT), Data.Name(nil, db))
+		-- An unknown key, with or without a db.
+		assert.equal("Dungeon", Data.Name("i1", db))
+		assert.equal("Dungeon", Data.Name("i1"))
+		assert.equal("Dungeon", Data.Get("i1").name)
+		assert.equal("i1", Data.Get("i1").key)
+	end)
+
 	it("lists a learned instance with no entry after the known dungeons", function()
 		local db = {}
 		Data.LearnName(db, "i9999", "Secret Vault")

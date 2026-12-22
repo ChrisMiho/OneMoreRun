@@ -295,20 +295,18 @@ function Data.Resolve(instanceID, mapID)
 	return fallback or ("i" .. instanceID)
 end
 
+local empties = {} -- Empty(key) per unknown key, so a lookup makes no table
+
 local function Empty(key, name)
 	return { key = key, name = name or "Dungeon", bosses = {}, encounters = {}, order = {}, rare = {} }
 end
 
--- A dungeon by key, with what `db` has learned about it merged in: bosses from
--- encounters the data has no id for, and the name of an instance with no entry.
--- Always returns a table, so callers can index it.
-function Data.Get(key, db)
-	key = key or Data.DEFAULT
-	local base = Data.byKey[key]
-	local learned = db and type(db.learned) == "table" and db.learned[key]
-	if not learned then
-		return base or Empty(key)
-	end
+-- The merged tables, by learned entry (weak, so a replaced db lets them go). Each
+-- keeps what it was built from; a learned boss or name, or a new bosses list,
+-- builds it again. Data.Learn also drops it, since it can rename a boss in place.
+local merged = setmetatable({}, { __mode = "k" })
+
+local function Merge(key, base, learned)
 	local d = {}
 	for k, v in pairs(base or Empty(key)) do
 		d[k] = v
@@ -330,9 +328,41 @@ function Data.Get(key, db)
 	return d
 end
 
--- The name of a dungeon by key.
+-- A dungeon by key, with what `db` has learned about it merged in: bosses from
+-- encounters the data has no id for, and the name of an instance with no entry.
+-- Always returns a table, so callers can index it. The table is shared between
+-- calls (the static entry, or a cached merge): callers must never change it.
+function Data.Get(key, db)
+	key = key or Data.DEFAULT
+	local base = Data.byKey[key]
+	local learned = db and type(db.learned) == "table" and db.learned[key]
+	if not learned then
+		if base then
+			return base
+		end
+		empties[key] = empties[key] or Empty(key)
+		return empties[key]
+	end
+	local list = learned.bosses
+	local count = type(list) == "table" and #list or 0
+	local hit = merged[learned]
+	if hit and hit.key == key and hit.list == list and hit.count == count and hit.name == learned.name then
+		return hit.d
+	end
+	local d = Merge(key, base, learned)
+	merged[learned] = { key = key, list = list, count = count, name = learned.name, d = d }
+	return d
+end
+
+-- The name of a dungeon by key (what Data.Get(key, db).name gives, without a merge).
 function Data.Name(key, db)
-	return Data.Get(key, db).name
+	key = key or Data.DEFAULT
+	local base = Data.byKey[key]
+	if base then
+		return base.name
+	end
+	local learned = db and type(db.learned) == "table" and db.learned[key]
+	return learned and learned.name or "Dungeon"
 end
 
 -- A boss's name, from the run's dungeon, then any dungeon, then `fallback`.
@@ -406,6 +436,7 @@ function Data.Learn(db, key, encounterID, name)
 	local entry = db.learned[key] or { bosses = {} }
 	db.learned[key] = entry
 	entry.bosses = entry.bosses or {}
+	merged[entry] = nil
 	local id = "e" .. encounterID
 	local named = type(name) == "string" and name ~= ""
 	for _, boss in ipairs(entry.bosses) do
