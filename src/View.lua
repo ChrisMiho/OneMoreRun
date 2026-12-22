@@ -86,6 +86,11 @@ local function Scope(sessionID)
 	return sessionID
 end
 
+-- How many runs there are, the open one included, without copying them.
+local function RunCount(db)
+	return #db.runs + (db.open and 1 or 0)
+end
+
 -- The route bosses of dungeon `key` (the focus dungeon when nil), in the order a
 -- clear meets them.
 local function Route(db, key)
@@ -129,9 +134,9 @@ end
 
 -- The session the window opens on and the panel counts: the one being played,
 -- else the latest, else "all".
-function View.DefaultSession(db)
+local function FindDefault(db)
 	local latest
-	for _, run in ipairs(Stats.Runs(db)) do
+	for _, run in ipairs(Stats.List(db)) do
 		if db.session and run.session == db.session.id then
 			return run.session
 		end
@@ -142,12 +147,17 @@ function View.DefaultSession(db)
 	return latest or "all"
 end
 
+-- Kept until the next change (Stats.Memo): the panel asks for it several times a rebuild.
+function View.DefaultSession(db)
+	return Stats.Memo(db, "defaultSession", FindDefault)
+end
+
 -- One pass over every session (Stats.Sessions, the costly part) for what the
 -- window keeps between refreshes: list, the dropdown ({ { id, label } }, newest
 -- session first, then all time).
 function View.SessionInfo(db, now)
 	local list = {}
-	for _, session in ipairs(Stats.Sessions(db, now)) do
+	for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do
 		local rate = ""
 		if session.stats.runs >= 2 then
 			local pace = Lockout.Pace(db, session.id, now)
@@ -166,7 +176,7 @@ end
 
 -- The window's header line: session length and run count.
 function View.Header(db, now, sessionID)
-	local s = Stats.Compute(db, now, Scope(sessionID))
+	local s = Stats.Compute(db, now, Scope(sessionID), { noLoot = true })
 	return { length = ns.Duration(s.elapsed), runs = ns.Count(s.runs, "run"), empty = s.runs == 0 or nil }
 end
 
@@ -249,8 +259,8 @@ local function PanelChar(db, char)
 	if char then
 		return char
 	end
-	local runs = Stats.Runs(db)
-	return runs[#runs] and runs[#runs].char
+	local last = db.runs[#db.runs]
+	return last and last.char
 end
 
 local DOT = " \194\183 " -- a middle dot between spaces (UTF-8), as the ribbons use
@@ -267,7 +277,7 @@ function View.Kickoff(db, now)
 		return nil
 	end
 	local starts, ids = {}, {}
-	for _, r in ipairs(Stats.Runs(db)) do
+	for _, r in ipairs(Stats.List(db)) do
 		local id = r.session
 		if not starts[id] then
 			ids[#ids + 1] = id
@@ -331,7 +341,7 @@ function View.Idle(db, now)
 	local weekStart = ns.Graph.Monday(now)
 	local total = { today = 0, week = 0, all = 0 }
 	local byChar, order = {}, {}
-	for _, run in ipairs(Stats.Runs(db)) do
+	for _, run in ipairs(Stats.List(db)) do
 		local gold = Run.Market(run)
 		local name = run.char or "?"
 		local c = byChar[name]
@@ -373,9 +383,9 @@ end
 -- What the panel says in place of a fall against all time: the session's runs
 -- and its richest run, "3 runs · best 9g 40s". The panel cheers and never
 -- scolds: a slower session or split is left unsaid (the window still says it).
-local function Cheer(db, s)
+local function Cheer(db, s, sessionID)
 	local best = 0
-	for _, run in ipairs(Stats.Runs(db, View.DefaultSession(db))) do
+	for _, run in ipairs(Stats.List(db, sessionID)) do
 		best = math.max(best, Run.Market(run))
 	end
 	return ns.Count(s.runs, "run") .. DOT .. "best " .. Money(best)
@@ -396,7 +406,7 @@ end
 -- no delta then. A session behind all time has cheer (Cheer) and no delta; a
 -- split slower than the best has no delta.
 function View.Panel(db, now, char)
-	if #Stats.Runs(db) == 0 then
+	if RunCount(db) == 0 then
 		return { empty = true }
 	end
 	if not Live(db, now) then
@@ -409,14 +419,15 @@ function View.Panel(db, now, char)
 		return p
 	end
 	local lean = { noLoot = true }
-	local s = Stats.Compute(db, now, View.DefaultSession(db), lean)
+	local default = View.DefaultSession(db)
+	local s = Stats.Compute(db, now, default, lean)
 	local all = Stats.Compute(db, now, nil, lean)
 	local p = {
 		perHour = PerHour(s.marketPerHour), perHourValue = s.marketPerHour,
 		delta = Delta(s, all),
 	}
 	if p.delta and not p.delta.up and not p.delta.flat then
-		p.delta, p.cheer = nil, Cheer(db, s)
+		p.delta, p.cheer = nil, Cheer(db, s, default)
 	end
 	char = PanelChar(db, char)
 	if char then
@@ -429,7 +440,8 @@ function View.Panel(db, now, char)
 	end
 	p.rhythm = (now - run.startAt) / Lockout.RHYTHM
 	local number = 0
-	for i, mine in ipairs(Stats.Runs(db, run.session)) do
+	local sessionRuns = Stats.List(db, run.session)
+	for i, mine in ipairs(sessionRuns) do
 		if mine == run then
 			number = i
 		end
@@ -440,7 +452,7 @@ function View.Panel(db, now, char)
 	p.vendorOnly = Money(Run.Gold(run))
 	p.split = PanelSplit(db, run)
 	p.bar = Bar(run)
-	if #Stats.Runs(db, run.session) == 1 then
+	if #sessionRuns == 1 then
 		local k = View.Kickoff(db, now)
 		p.ghost = k.ghost
 		if run.landed == nil then
@@ -454,7 +466,7 @@ end
 -- row also has thisValue / bestValue, the kill times in seconds, for the timeline.
 local function VsBest(db, run)
 	local key = Run.Dungeon(run)
-	local best = FastestClear(Stats.Runs(db), run, key)
+	local best = FastestClear(Stats.List(db), run, key)
 	local rows = {}
 	for _, id in ipairs(Route(db, key)) do
 		local mine, theirs = Run.Killed(run, id), best and Run.Killed(best, id)
@@ -572,9 +584,11 @@ function View.Overview(db, now, sessionID, known)
 	if s.runs == 0 then
 		return { empty = true }
 	end
+	-- Against all time only the rate is read, so its loot is left out.
+	local all = sessionID ~= "all" and Stats.Compute(db, now, nil, { noLoot = true })
 	local v = {
 		header = {
-			perHour = PerHour(s.marketPerHour), delta = sessionID ~= "all" and Delta(s, Stats.Compute(db, now)) or nil,
+			perHour = PerHour(s.marketPerHour), delta = all and Delta(s, all) or nil,
 			gold = Money(s.market), est = s.market > s.gold,
 			runs = ns.Count(s.runs, "run"), length = ns.Duration(s.elapsed),
 		},
@@ -655,7 +669,7 @@ end
 -- landed), when the session has two such runs or more and that run is in view.
 local function SessionBest(db, points, sessionID)
 	local best, n = nil, 0
-	for _, run in ipairs(Stats.Runs(db, Scope(sessionID))) do
+	for _, run in ipairs(Stats.List(db, Scope(sessionID))) do
 		if run ~= db.open or run.landed ~= nil then
 			n = n + 1
 			if not best or Run.Market(run) > Run.Market(best) then
@@ -701,7 +715,7 @@ function View.Graph(db, now, sessionID, panel, all)
 	g.bestText = Money(g.points[g.best].value)
 	g.avgText = g.avg and Money(g.avg) or nil
 	if panel then
-		g.switchable = #Stats.Runs(db, Scope(sessionID)) > ns.Graph.PANEL_RUNS
+		g.switchable = #Stats.List(db, Scope(sessionID)) > ns.Graph.PANEL_RUNS
 		local run = db.open
 		if run and g.points[#g.points].open then
 			g.live = {
@@ -864,7 +878,7 @@ end
 -- Records (all time): rows = { key, label, value, sub, q }, fights per route boss
 -- = { name, value, sub }.
 function View.Records(db, now)
-	if #Stats.Runs(db) == 0 then
+	if RunCount(db) == 0 then
 		return { empty = true, rows = {}, fights = {} }
 	end
 	local r = Stats.Records(db, now, Run.Focus(db))
@@ -947,7 +961,7 @@ end
 -- quality = { q, label, n, share }, bestDrop = { name, q, value } or nil,
 -- hunt = { name, q, sub, found }, milestones = { key, label, share } }.
 function View.Career(db, now)
-	if #Stats.Runs(db) == 0 then
+	if RunCount(db) == 0 then
 		return {
 			empty = true, tiles = {}, bosses = {}, extras = {}, quality = {}, milestones = {},
 			time = { segments = {}, extras = {} },

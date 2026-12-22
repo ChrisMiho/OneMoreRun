@@ -110,7 +110,7 @@ function Career.Compute(db, now, opts)
 	c.outside = math.max(0, all.elapsed - all.inside)
 
 	local chars, sessions = {}, {}
-	for index, run in ipairs(Stats.Runs(db)) do
+	for index, run in ipairs(Stats.List(db)) do
 		c.firstAt = c.firstAt or run.startAt
 		if run.char and not chars[run.char] then
 			chars[run.char] = true
@@ -150,7 +150,7 @@ function Career.Compute(db, now, opts)
 	end
 
 	if not quick and c.runs > 0 then
-		for _, session in ipairs(Stats.Sessions(db, now)) do
+		for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do
 			local length = session.stats.elapsed
 			if not c.longest or length > c.longest then
 				c.longest = length
