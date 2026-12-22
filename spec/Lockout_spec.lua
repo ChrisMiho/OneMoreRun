@@ -70,6 +70,33 @@ describe("Lockout", function()
 		assert.equal("Onyxia's Lair", state.slots[3].name)
 	end)
 
+	it("keeps only the last hour's entries, oldest first, from runs, raids and the open run", function()
+		run(T - 9000, "Me")
+		run(T - 5000, "Alt")
+		run(T - 3700, "Me") -- freed before now
+		Lockout.Note(db, T - 3000, "Me", "Molten Core")
+		run(T - 2000, "Alt")
+		run(T - 1500, "Me")
+		Lockout.Note(db, T - 1000, "Me", "Onyxia's Lair")
+		run(T - 400, "Me")
+		Run.Enter(db, T - 100, "Me", false)
+		local state = Lockout.State(db, T, "Me")
+		assert.equal(5, state.used)
+		assert.is_true(state.capped)
+		assert.equal(T - 3000 + 3600, state.nextAt)
+		local want = {
+			{ T - 3000, "Molten Core" }, { T - 1500, "Maraudon" }, { T - 1000, "Onyxia's Lair" },
+			{ T - 400, "Maraudon" }, { T - 100, "Maraudon" },
+		}
+		for i, w in ipairs(want) do
+			assert.same({ at = w[1], freesAt = w[1] + 3600, name = w[2] }, state.slots[i])
+		end
+		assert.equal(1, Lockout.State(db, T, "Alt").used)
+		-- An entry after `now` is not counted yet.
+		assert.equal(3, Lockout.State(db, T - 1200, "Me").used)
+		assert.same({ T - 9000, T - 3700, T - 3000, T - 1500, T - 1000, T - 400, T - 100 }, Lockout.Entries(db, "Me"))
+	end)
+
 	it("merges blocks close together", function()
 		assert.is_true(Lockout.Block(db, T, "Me"))
 		assert.is_false(Lockout.Block(db, T + 30, "Me"))
@@ -193,6 +220,58 @@ describe("Lockout", function()
 			assert.is_nil(pace.cycles[runs[2].id])
 			assert.is_nil(pace.cycles[runs[3].id])
 			assert.equal(900, pace.avgCycle)
+		end)
+
+		-- Three sessions, two characters, blocks for both, an open run last.
+		local function farm()
+			run(T, "Me"); Lockout.Block(db, T + 300, "Alt"); Lockout.Block(db, T + 500, "Me")
+			run(T + 800, "Me"); Lockout.Block(db, T + 1000, "Alt")
+			run(T + 1600, "Alt"); Lockout.Block(db, T + 2000, "Me")
+			run(T + 2400, "Me"); Lockout.Block(db, T + 2500, "Me")
+			run(T + 4500, "Alt"); Lockout.Block(db, T + 4800, "Me")
+			run(T + 5000, "Me"); Lockout.Block(db, T + 5200, "Me")
+			run(T + 5600, "Alt"); Lockout.Block(db, T + 5700, "Alt")
+			run(T + 20000, "Me")
+			Run.Enter(db, T + 21000, "Me", false)
+			return ns.Stats.Runs(db)
+		end
+
+		local function check(pace, runs, want)
+			for i, r in ipairs(runs) do
+				assert.equal(want.cycles[i], pace.cycles[r.id], "cycle " .. i)
+				assert.equal(want.waits[i], pace.waits[r.id], "wait " .. i)
+			end
+			assert.equal(want.blocks, pace.blocks)
+			assert.equal(want.waited, pace.waited)
+			assert.equal(want.blocks > 0, pace.capped)
+			assert.equal(want.avgCycle, pace.avgCycle)
+			assert.equal(want.runs, pace.runs)
+		end
+
+		it("adds up every session, ending a trailing block at the next start", function()
+			local runs = farm()
+			assert.equal(9, #runs)
+			assert.equal(3, runs[9].session)
+			-- Me's block at +5200 falls after Me's next start (+5000): no session counts it.
+			check(Lockout.Pace(db, nil, T + 21100), runs, {
+				cycles = { 800, 800, 800, nil, 500, 600, nil, 1000, nil },
+				waits = { nil, 300, 600, 400, nil, 200, nil, nil, nil },
+				blocks = 6, waited = 1500, avgCycle = 750, runs = 9,
+			})
+		end)
+
+		it("keeps one session's figures to that session", function()
+			local runs = farm()
+			check(Lockout.Pace(db, runs[1].session, T + 21100), runs, {
+				cycles = { 800, 800, 800 },
+				waits = { nil, 300, 600, 400 },
+				blocks = 5, waited = 1300, avgCycle = 800, runs = 4,
+			})
+			check(Lockout.Pace(db, runs[5].session, T + 21100), runs, {
+				cycles = { nil, nil, nil, nil, 500, 600 },
+				waits = { nil, nil, nil, nil, nil, 200 },
+				blocks = 2, waited = 200, avgCycle = 550, runs = 3,
+			})
 		end)
 
 		it("copes with a save that has no blocks or instances", function()

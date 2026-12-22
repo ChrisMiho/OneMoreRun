@@ -61,13 +61,50 @@ function Lockout.Entries(db, char)
 	return times
 end
 
+-- The entries for a character that still hold a slot at `now`, oldest first.
+-- db.runs and db.instances are saved oldest first, so each is walked back from
+-- the newest and left at the first entry an hour old: this runs on every panel
+-- rebuild, and a long history must not cost more than the last hour.
+local function Recent(db, char, now)
+	local from = now - Lockout.WINDOW
+	local list = {}
+	local function Add(run)
+		if run.char == char and run.startAt <= now then
+			list[#list + 1] = { at = run.startAt, name = ns.Data.Name(ns.Run.Dungeon(run), db) }
+		end
+	end
+	local open = db.open
+	if open and open.startAt and open.startAt > from then
+		Add(open)
+	end
+	local runs = db.runs
+	for i = #runs, 1, -1 do
+		local run = runs[i]
+		if run.startAt then
+			if run.startAt <= from then
+				break
+			end
+			Add(run)
+		end
+	end
+	local instances = List(db, "instances")
+	for i = #instances, 1, -1 do
+		local entry = instances[i]
+		if entry.at <= from then
+			break
+		end
+		if entry.char == char and entry.at <= now then
+			list[#list + 1] = { at = entry.at, name = entry.name }
+		end
+	end
+	table.sort(list, function(a, b) return a.at < b.at end)
+	return list
+end
+
 function Lockout.State(db, now, char)
 	local slots = {}
-	for _, entry in ipairs(Collect(db, char)) do
-		local freesAt = entry.at + Lockout.WINDOW
-		if freesAt > now and entry.at <= now then
-			slots[#slots + 1] = { at = entry.at, freesAt = freesAt, name = entry.name }
-		end
+	for _, entry in ipairs(Recent(db, char, now)) do
+		slots[#slots + 1] = { at = entry.at, freesAt = entry.at + Lockout.WINDOW, name = entry.name }
 	end
 	local used = #slots
 	local capped = used >= Lockout.LIMIT
@@ -141,17 +178,69 @@ function Lockout.Prune(db, now)
 	end
 end
 
--- The earliest block for `char` strictly between two times, or nil.
-local function BlockBetween(blocks, char, from, to)
-	local found
-	for _, block in ipairs(blocks) do
-		if block.char == char and block.at > from and block.at < to then
-			if not found or block.at < found.at then
-				found = block
-			end
+-- The first index in `list` (sorted by `at`) whose `at` is above `t`.
+local function After(list, t)
+	local lo, hi = 1, #list + 1
+	while lo < hi do
+		local mid = math.floor((lo + hi) / 2)
+		if list[mid].at > t then
+			hi = mid
+		else
+			lo = mid + 1
 		end
 	end
-	return found
+	return lo
+end
+
+-- Blocks per character, each list oldest first (ties keep their saved order).
+local function BlocksByChar(blocks)
+	local byChar, index = {}, {}
+	for i, block in ipairs(blocks) do
+		index[block] = i
+		local list = byChar[block.char]
+		if not list then
+			list = {}
+			byChar[block.char] = list
+		end
+		list[#list + 1] = block
+	end
+	for _, list in pairs(byChar) do
+		table.sort(list, function(a, b)
+			if a.at ~= b.at then
+				return a.at < b.at
+			end
+			return index[a] < index[b]
+		end)
+	end
+	return byChar
+end
+
+-- The earliest block in `list` strictly between two times, or nil.
+local function BlockBetween(list, from, to)
+	local block = list and list[After(list, from)]
+	if block and block.at < to then
+		return block
+	end
+	return nil
+end
+
+-- Run starts per character, as { at, session } oldest first.
+local function StartsByChar(db)
+	local byChar = {}
+	for _, run in ipairs(ns.Stats.Runs(db)) do
+		if run.startAt then
+			local list = byChar[run.char]
+			if not list then
+				list = {}
+				byChar[run.char] = list
+			end
+			list[#list + 1] = { at = run.startAt, session = run.session }
+		end
+	end
+	for _, list in pairs(byChar) do
+		table.sort(list, function(a, b) return a.at < b.at end)
+	end
+	return byChar
 end
 
 -- The rhythm of a session (or of every session when `sessionID` is nil):
@@ -182,6 +271,8 @@ function Lockout.Pace(db, sessionID, now)
 
 	local total, count = 0, 0
 	local counted = {}
+	local blocksBy = BlocksByChar(blocks)
+	local startsBy = order[1] and StartsByChar(db) or {}
 	for _, id in ipairs(order) do
 		local list = bySession[id]
 		for i, run in ipairs(list) do
@@ -190,7 +281,7 @@ function Lockout.Pace(db, sessionID, now)
 				local cycle = run.startAt - previous.startAt
 				pace.cycles[previous.id] = cycle
 				total, count = total + cycle, count + 1
-				local block = BlockBetween(blocks, run.char, previous.startAt, run.startAt)
+				local block = BlockBetween(blocksBy[run.char], previous.startAt, run.startAt)
 				if block then
 					pace.waits[run.id] = run.startAt - block.at
 					pace.waited = pace.waited + pace.waits[run.id]
@@ -200,17 +291,21 @@ function Lockout.Pace(db, sessionID, now)
 		end
 		local last = list[#list]
 		local nextStart = math.huge
-		for _, run in ipairs(ns.Stats.Runs(db)) do
-			if run.char == last.char and run.session ~= id and run.startAt
-				and run.startAt > last.startAt and run.startAt < nextStart then
-				nextStart = run.startAt
+		local starts = startsBy[last.char] or {}
+		for i = After(starts, last.startAt), #starts do
+			if starts[i].session ~= id then
+				nextStart = starts[i].at
+				break
 			end
 		end
 		local stop = math.min(now, last.startAt + Lockout.WINDOW, nextStart)
-		for _, block in ipairs(blocks) do
-			if block.char == last.char and block.at > last.startAt and block.at <= stop then
-				counted[block] = true
+		local mine = blocksBy[last.char] or {}
+		for i = After(mine, last.startAt), #mine do
+			local block = mine[i]
+			if block.at > stop then
+				break
 			end
+			counted[block] = true
 		end
 	end
 	for _ in pairs(counted) do
