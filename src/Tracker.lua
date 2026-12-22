@@ -114,10 +114,16 @@ function Tracker.CheckZone()
 		return
 	end
 	smWaits = 0
+	-- ZONE_CHANGED_INDOORS fires on every indoor/outdoor step, cities included:
+	-- the panel and window are redrawn only when something here changed.
+	local changed = false
 	if key then
 		local ghost = ns.Call(UnitIsDeadOrGhost, "player") == true
+		local before = open and open.inside and Run.Dungeon(open)
 		local run, what, closed = Run.Enter(db, now, Char(), ghost, key)
-		run.instanceName = instanceName or run.instanceName
+		local name = instanceName or run.instanceName
+		changed = what ~= "same" or Run.Dungeon(run) ~= before or name ~= run.instanceName
+		run.instanceName = name
 		if what ~= "same" then
 			ns.Debug("enter", what, "run", run.id, key)
 			Announce(closed)
@@ -131,6 +137,7 @@ function Tracker.CheckZone()
 	else
 		if Run.Leave(db, now) then
 			ns.Debug("left the instance")
+			changed = true
 		end
 		-- A raid counts against the hourly cap too (src/Lockout.lua); dungeons are
 		-- counted by their runs.
@@ -140,10 +147,13 @@ function Tracker.CheckZone()
 			if kind == "raid" and type(name) == "string" and name ~= "" then
 				local counted = ns.Lockout.Note(db, now, Char(), name)
 				ns.Debug("instance entry", name, counted)
+				changed = changed or counted
 			end
 		end
 	end
-	Changed()
+	if changed then
+		Changed()
+	end
 end
 
 --------------------------------------------------------------------------
@@ -687,11 +697,13 @@ function Tracker.Start()
 		lastMoney = ns.Call(GetMoney) or lastMoney
 		ns.Sound.LeaderCheck(true)
 		Tracker.CheckZone()
+		Changed() -- after a loading screen, whether or not the zone check saw a change
 		-- The instance id is not always ready on the first frame of a load screen.
 		ns.After(2, Tracker.CheckZone)
 	end)
 	ns.On("ZONE_CHANGED_NEW_AREA", Tracker.CheckZone)
 	-- Moving about inside: the map id that tells SM's wings apart can arrive late.
+	-- It fires everywhere; CheckZone redraws only when something changed.
 	ns.On("ZONE_CHANGED_INDOORS", Tracker.CheckZone)
 
 	ns.On("CHAT_MSG_SYSTEM", function(text)
