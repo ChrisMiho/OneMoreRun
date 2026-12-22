@@ -178,6 +178,20 @@ describe("Stats cache", function()
 		assert.equal(2, b.runs)
 	end)
 
+	it("refreshes all time when a grey looted in a saved run is destroyed", function()
+		-- Each clear loots item 20; the third run, open, has none of it.
+		clear(T, 5000)
+		clear(T + 600, 7000)
+		Run.Enter(db, T + 1200, "Me", false)
+		assert.is_true(#db.runs >= 1)
+		assert.is_nil(db.open.loot and db.open.loot[20])
+		same(T + 1210)
+		local before = Stats.Compute(db, T + 1210).market
+		Run.Destroyed(db, T + 1220, 1, 2000, 6000, 20)
+		same(T + 1230)
+		assert.is_true(Stats.Compute(db, T + 1230).market < before)
+	end)
+
 	it("keeps the cache while the panel's once-a-second stale check closes nothing", function()
 		Run.Enter(db, T, "Me", false)
 		loot(T + 10, 5)

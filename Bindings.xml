@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="ONEMORERUN_KIT" header="ONEMORERUN" category="ADDONS">
+		SlashCmdList.ONEMORERUN("kit")
+	</Binding>
+</Bindings>

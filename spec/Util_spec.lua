@@ -162,4 +162,119 @@ describe("Util", function()
 			end)
 		end
 	end)
+
+	describe("item lookups", function()
+		local saved
+
+		before_each(function()
+			saved = { C_Item = _G.C_Item, GetItemInfo = _G.GetItemInfo, GetItemIcon = _G.GetItemIcon }
+			_G.C_Item, _G.GetItemInfo, _G.GetItemIcon = nil, nil, nil
+		end)
+
+		after_each(function()
+			_G.C_Item, _G.GetItemInfo, _G.GetItemIcon = saved.C_Item, saved.GetItemInfo, saved.GetItemIcon
+		end)
+
+		-- Forever has C_Item.GetItemIconByID but no global GetItemIcon: calling the
+		-- global threw "attempt to call a nil value" in the Kit tab.
+		it("uses C_Item when the old globals are gone", function()
+			_G.C_Item = {
+				GetItemIconByID = function(id)
+					return "icon" .. id
+				end,
+				GetItemInfo = function(id)
+					return "Name" .. id, "link", 1, 60, 0, "Armor", "Cloth", 1, "INVTYPE_HEAD", 1, 5, 4, 1, 0, 1
+				end,
+			}
+			assert.equal("icon7", ns.ItemIcon(7))
+			assert.equal("Name7", (ns.ItemInfo(7)))
+			assert.equal("INVTYPE_HEAD", select(9, ns.ItemInfo(7)))
+			assert.equal(4, select(12, ns.ItemInfo(7)))
+		end)
+
+		it("falls back to the old globals", function()
+			_G.GetItemIcon = function()
+				return "old"
+			end
+			_G.GetItemInfo = function()
+				return "Old"
+			end
+			assert.equal("old", ns.ItemIcon(7))
+			assert.equal("Old", (ns.ItemInfo(7)))
+		end)
+
+		it("returns nothing when the lookup throws, and keeps every value", function()
+			_G.C_Item = {
+				GetItemInfo = function()
+					error("bad item", 0)
+				end,
+				GetItemIconByID = function()
+					error("bad icon", 0)
+				end,
+			}
+			assert.is_nil((ns.ItemInfo(7)))
+			assert.is_nil(ns.ItemIcon(7))
+			_G.C_Item.GetItemInfo = function()
+				return "A", nil, 3
+			end
+			local a, b, c = ns.ItemInfo(7)
+			assert.same({ "A", nil, 3 }, { a, b, c })
+		end)
+
+		it("returns nothing rather than throwing when neither exists", function()
+			assert.is_nil(ns.ItemIcon(7))
+			assert.is_nil((ns.ItemInfo(7)))
+		end)
+	end)
+
+	describe("guards", function()
+		local printed
+
+		before_each(function()
+			printed = {}
+			ns.Print = function(text)
+				printed[#printed + 1] = text
+			end
+			ns.db = { log = {} }
+			_G.date = os.date -- the game's alias
+		end)
+
+		after_each(function()
+			_G.date = nil
+		end)
+
+		it("keeps an error in the log and tells it once", function()
+			local boom = function()
+				error("boom", 0)
+			end
+			assert.is_false(ns.Protect(boom))
+			assert.is_false(ns.Protect(boom))
+			assert.equal(1, #printed)
+			assert.equal(1, #ns.db.log)
+			assert.truthy(ns.db.log[1]:find("boom", 1, true))
+			assert.is_true(ns.Protect(function() end))
+		end)
+
+		-- A per-frame script that throws would throw again every frame: it stops instead.
+		it("stops a frame script after it throws", function()
+			local frame = { scripts = {} }
+			function frame:SetScript(name, fn)
+				self.scripts[name] = fn
+			end
+			local calls = 0
+			ns.OnUpdate(frame, function(_, dt)
+				calls = calls + 1
+				if dt > 1 then
+					error("bad frame", 0)
+				end
+			end)
+			frame.scripts.OnUpdate(frame, 0.1)
+			assert.is_function(frame.scripts.OnUpdate)
+			frame.scripts.OnUpdate(frame, 2)
+			assert.is_nil(frame.scripts.OnUpdate)
+			assert.equal(2, calls)
+			ns.OnUpdate(frame, nil)
+			assert.is_nil(frame.scripts.OnUpdate)
+		end)
+	end)
 end)

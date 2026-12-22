@@ -97,4 +97,27 @@ describe("Junk", function()
 			assert.same({}, split.kept)
 		end)
 	end)
+
+	-- After a destroy the bags can catch up late: "refused" only at the last look.
+	describe("Verdict", function()
+		local item = { bag = 0, slot = 3, itemID = 100, count = 2 }
+
+		it("counts it gone once the slot is empty", function()
+			assert.equal("gone", Junk.Verdict(item, nil, false))
+		end)
+
+		it("counts it gone once the slot holds something else", function()
+			assert.equal("gone", Junk.Verdict(item, { itemID = 200, stackCount = 1 }, false))
+		end)
+
+		it("waits while the item still shows and looks remain", function()
+			assert.equal("wait", Junk.Verdict(item, { itemID = 100, stackCount = 2 }, false))
+			assert.equal("wait", Junk.Verdict(item, { itemID = 100, stackCount = 2, isLocked = true }, false))
+		end)
+
+		it("says refused only when the last look still finds it", function()
+			assert.equal("refused", Junk.Verdict(item, { itemID = 100, stackCount = 2 }, true))
+			assert.equal("gone", Junk.Verdict(item, nil, true))
+		end)
+	end)
 end)

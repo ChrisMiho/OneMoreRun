@@ -17,14 +17,33 @@ globals = {
 	"OneMoreRunDB",
 	"SLASH_ONEMORERUN1",
 	"SlashCmdList",
+	"BINDING_HEADER_ONEMORERUN",
+	"BINDING_NAME_ONEMORERUN_KIT",
 }
 
 -- WoW API this addon reads. Add each new API here as it is used, so a typo in
 -- an API name fails lint instead of failing in game.
 read_globals = {
 	"Auctionator",
+	"BANK_CONTAINER",
+	"BankFrame",
+	"C_Bank",
+	"C_TooltipInfo",
+	"EquipCursorItem",
+	"Enum",
+	"GetInventoryItemID",
+	"GetNumQuestLeaderBoards",
+	"GetNumQuestLogEntries",
+	"GetQuestLogLeaderBoard",
+	"GetQuestLogTitle",
+	"ITEM_CONJURED",
+	"KEYRING_CONTAINER",
+	"NUM_BANKBAGSLOTS",
+	"NUM_BAG_SLOTS",
+	"NUM_TOTAL_EQUIPPED_BAG_SLOTS",
 	"C_Container",
 	"C_Map",
+	"C_QuestLog",
 	"C_Spell",
 	"ClearCursor",
 	"DeleteCursorItem",

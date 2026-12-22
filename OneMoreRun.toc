@@ -24,6 +24,8 @@ src\View.lua
 src\Sound.lua
 src\Tracker.lua
 src\Junk.lua
+src\Farmkit.lua
+src\FarmkitBank.lua
 src\Anim.lua
 src\Ribbon.lua
 src\Chart.lua

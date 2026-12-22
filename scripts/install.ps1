@@ -48,7 +48,7 @@ if (Test-Path $oldDir) { Remove-Item $oldDir -Recurse -Force; Write-Host "Remove
 $dest = Join-Path $AddOnsPath $name
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 New-Item -ItemType Directory -Force $dest | Out-Null
-Copy-Item (Join-Path $repo "$name.toc"), (Join-Path $repo "LICENSE") $dest
+Copy-Item (Join-Path $repo "$name.toc"), (Join-Path $repo "Bindings.xml"), (Join-Path $repo "LICENSE") $dest
 Copy-Item (Join-Path $repo "src") $dest -Recurse
 # Only the addon's own sounds: media/examples and media/drafts hold other people's audio.
 New-Item -ItemType Directory -Force (Join-Path $dest "media") | Out-Null
