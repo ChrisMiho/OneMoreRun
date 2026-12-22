@@ -814,42 +814,4 @@ function Tracker.Start()
 		Run.Death(ns.db, ns.Now())
 		Changed()
 	end)
-
-	-- Probe only: what the client gives for kills inside the instance. Counts nothing.
-	local function Describe(value)
-		if value == nil then
-			return "nil"
-		end
-		local plain = ns.Plain(value)
-		if plain == nil then
-			return "secret"
-		end
-		if type(plain) ~= "string" then
-			return type(plain) .. ":" .. tostring(plain)
-		end
-		return (plain:match("^(%a+)%-") or "?") .. ":" .. tostring(ns.NpcID(plain))
-	end
-	local function Probe(event, ...)
-		local open = ns.db and ns.db.open
-		if not (open and open.inside) then
-			return
-		end
-		local parts = {}
-		for i = 1, select("#", ...) do
-			parts[i] = Describe((select(i, ...)))
-		end
-		if event == "PARTY_KILL" then
-			local attacker = ns.Plain((...))
-			local mine = attacker ~= nil
-				and (attacker == ns.Call(UnitGUID, "player") or attacker == ns.Call(UnitGUID, "pet"))
-			parts[#parts + 1] = "mine=" .. tostring(mine)
-		end
-		ns.Debug("death", event, table.concat(parts, " "))
-	end
-	ns.On("UNIT_DIED", function(...)
-		Probe("UNIT_DIED", ...)
-	end)
-	ns.On("PARTY_KILL", function(...)
-		Probe("PARTY_KILL", ...)
-	end)
 end
