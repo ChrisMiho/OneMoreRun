@@ -766,10 +766,12 @@ end
 -- caches (src/Stats.lua) never serve figures from before the change. Done here,
 -- in one place, so a new mutator cannot forget it; a new reader that takes `db`
 -- belongs in this list, or it empties the caches each time it is called. Start,
--- Finish and Migrate also mark the closed runs changed themselves.
+-- Finish and Migrate also mark the closed runs changed themselves. CloseStale is
+-- asked every second by the panel and changes nothing unless it calls Run.Finish,
+-- which marks the change itself, so it counts as a reader.
 local READERS = {
 	Gold = true, Market = true, Duration = true, Focus = true, Killed = true, Dungeon = true,
-	SameDungeon = true, Time = true, Worth = true,
+	SameDungeon = true, Time = true, Worth = true, CloseStale = true,
 }
 
 local function After(db, ...)
