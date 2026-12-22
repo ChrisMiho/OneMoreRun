@@ -274,6 +274,15 @@ end
 -- The y of `curve` at screen x: linear between the samples either side of x, clamped
 -- to the first and last y. nil for an empty curve.
 function Graph.YAt(curve, x)
+	return (Graph.YAtFrom(curve, x, 1))
+end
+
+-- YAt for a sweep left to right (the chart's fill columns): also returns the sample
+-- the search ended on, to pass back as `from` for the next, larger x, so a sweep
+-- walks the curve once instead of once per column. Every sample before `from` lies
+-- left of the x it was found for, so for an x no smaller the result is YAt's.
+-- Returns y, index (index is nil where the clamps answer).
+function Graph.YAtFrom(curve, x, from)
 	local n = #curve
 	if n == 0 then
 		return nil
@@ -284,13 +293,13 @@ function Graph.YAt(curve, x)
 	if x >= curve[n][1] then
 		return curve[n][2]
 	end
-	for i = 1, n - 1 do
+	for i = math.max(1, math.min(from or 1, n - 1)), n - 1 do
 		local a, b = curve[i], curve[i + 1]
 		if x <= b[1] then
 			if b[1] == a[1] then
-				return a[2]
+				return a[2], i
 			end
-			return a[2] + (x - a[1]) / (b[1] - a[1]) * (b[2] - a[2])
+			return a[2] + (x - a[1]) / (b[1] - a[1]) * (b[2] - a[2]), i
 		end
 	end
 	return curve[n][2]
