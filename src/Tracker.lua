@@ -287,10 +287,22 @@ local PICK_WINDOW = 3 -- seconds after the cast its loot window opens in
 local pick = { at = 0, waiting = false } -- window: the loot window that was the pocket's
 local window = 0 -- counts loot windows; LOOT_READY and LOOT_OPENED of one share it
 
+-- Names are compared, not ids, so every rank of a spell matches. A spell's name
+-- does not change in a session, so each is asked for once; a nil (the client
+-- not ready yet) is not kept, and the next cast asks again.
+local spellNames = {}
 local function SpellName(spellID)
+	local name = spellNames[spellID]
+	if name then
+		return name
+	end
 	local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
-	local name = ns.Call(get, spellID)
-	return type(name) == "string" and name or nil
+	name = ns.Call(get, spellID)
+	if type(name) ~= "string" then
+		return nil
+	end
+	spellNames[spellID] = name
+	return name
 end
 
 local function OnSpellcast(unit, _, spellID)
