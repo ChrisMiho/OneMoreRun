@@ -101,4 +101,65 @@ describe("Util", function()
 		assert.equal(9999900, ns.ParseAmount("999", "99999"))
 		assert.equal(9999900, ns.ParseAmount("99999999999999999999", ""))
 	end)
+
+	describe("OnUnit", function()
+		-- A stand-in for the game's frame; `unitEvents` false drops RegisterUnitEvent,
+		-- "throws" makes it refuse.
+		local frames, saved
+		local function FakeFrames(unitEvents)
+			frames = {}
+			saved = rawget(_G, "CreateFrame")
+			_G.CreateFrame = function()
+				local f = { events = {}, unit = {} }
+				function f:RegisterEvent(event)
+					self.events[event] = true
+				end
+				if unitEvents == "throws" then
+					function f.RegisterUnitEvent()
+						error("unknown")
+					end
+				elseif unitEvents then
+					function f:RegisterUnitEvent(event, unit)
+						self.unit[event] = unit
+					end
+				end
+				function f:SetScript(_, fn)
+					self.onEvent = fn
+				end
+				frames[#frames + 1] = f
+				return f
+			end
+		end
+		after_each(function()
+			_G.CreateFrame = saved
+		end)
+
+		it("registers the event for that unit only", function()
+			FakeFrames(true)
+			local seen = {}
+			assert.is_true(ns.OnUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit, _, spell)
+				seen[#seen + 1] = unit .. ":" .. spell
+			end))
+			local f = frames[1]
+			assert.equal("player", f.unit.UNIT_SPELLCAST_SUCCEEDED)
+			assert.is_nil(f.events.UNIT_SPELLCAST_SUCCEEDED)
+			f.onEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 921)
+			assert.same({ "player:921" }, seen)
+		end)
+
+		for _, case in ipairs({ { "is missing", false }, { "throws", "throws" } }) do
+			it("listens to every unit and filters when RegisterUnitEvent " .. case[1], function()
+				FakeFrames(case[2])
+				local seen = {}
+				assert.is_true(ns.OnUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(unit)
+					seen[#seen + 1] = unit
+				end))
+				local f = frames[1]
+				assert.is_true(f.events.UNIT_SPELLCAST_SUCCEEDED)
+				f.onEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "party1", "cast", 1)
+				f.onEvent(f, "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2)
+				assert.same({ "player" }, seen)
+			end)
+		end
+	end)
 end)

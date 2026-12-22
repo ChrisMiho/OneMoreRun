@@ -350,6 +350,31 @@ function ns.On(event, fn)
 	return true
 end
 
+-- fn(...) on `event` for `unit` only (e.g. "player"), so the game does not wake
+-- the addon for every unit's casts. Each call gets its own frame. Where
+-- RegisterUnitEvent is missing or refuses, it listens to every unit and drops
+-- the others itself. Seen working on Forever: BetterBlizzFrames registers
+-- UNIT_SPELLCAST_SUCCEEDED for "player" this way.
+function ns.OnUnit(event, unit, fn)
+	local own = CreateFrame("Frame")
+	local filter = false
+	if not (own.RegisterUnitEvent and pcall(own.RegisterUnitEvent, own, event, unit)) then
+		if not pcall(own.RegisterEvent, own, event) then
+			ns.missingEvents = ns.missingEvents or {}
+			ns.missingEvents[#ns.missingEvents + 1] = event
+			return false
+		end
+		filter = true
+	end
+	own:SetScript("OnEvent", function(_, _, first, ...)
+		if filter and ns.Plain(first) ~= unit then
+			return
+		end
+		ns.Protect(fn, first, ...)
+	end)
+	return true
+end
+
 function ns.After(seconds, fn)
 	C_Timer.After(seconds, function()
 		ns.Protect(fn)

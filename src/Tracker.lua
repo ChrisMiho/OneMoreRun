@@ -745,7 +745,8 @@ function Tracker.Start()
 	end)
 
 
-	ns.On("UNIT_SPELLCAST_SUCCEEDED", OnSpellcast)
+	-- Only the player's casts: Pick Pocket and the gathering spells.
+	ns.OnUnit("UNIT_SPELLCAST_SUCCEEDED", "player", OnSpellcast)
 
 	ns.On("PLAYER_MONEY", OnMoney)
 	local visits = 0
