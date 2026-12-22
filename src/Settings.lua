@@ -39,6 +39,7 @@ local ROW, ROW_SUB = 24, 30               -- a row, and one with a line under it
 local SECTION = 20
 local SWITCH_W, SWITCH_H, KNOB = 30, 16, 12
 local SLIDER_H = 18                   -- a slider row adds this under its label
+local SLIDER_WAIT = 0.15              -- the most a drag waits before a full redraw
 local DROP_H, LIST_ROW, LIST_MAX = 22, 20, 8 -- a dropdown, its list's rows, the most shown at once
 local STRIP_W, STRIP_H = 34, 10           -- a theme's colour strip
 local BOX_W, BOX_H = 34, 18               -- a typed amount
@@ -252,6 +253,22 @@ local function SliderRow(pane, y, label, min, max, step, get, set, format)
 		local share = span > 0 and (value - min) / span or 0
 		fill:SetWidth(math.max(1, (INNER) * share))
 	end
+	-- A drag moves through many steps: each saves at once and moves this row's own
+	-- text, but the full redraw and the panel's catch-up wait SLIDER_WAIT, and run
+	-- once more on release, so the last value is always drawn.
+	local due = false
+	local function Flush()
+		if due then
+			due = false
+			Changed()
+		end
+	end
+	local function Later()
+		if not due then
+			due = true
+			ns.After(SLIDER_WAIT, Flush)
+		end
+	end
 	slider:SetScript("OnValueChanged", function(_, value)
 		if painting then
 			return
@@ -260,9 +277,13 @@ local function SliderRow(pane, y, label, min, max, step, get, set, format)
 			value = math.floor((value - min) / step + 0.5) * step + min
 			if value ~= get() then
 				set(value)
-				Changed()
+				Show(value)
+				Later()
 			end
 		end)
+	end)
+	slider:SetScript("OnMouseUp", function()
+		ns.Protect(Flush)
 	end)
 	drawers[#drawers + 1] = function(t)
 		Ink(name, t.text)
@@ -817,7 +838,12 @@ local function BagCheck(pane, y)
 	button:SetPoint("RIGHT", 0, 0)
 	Tip(button, "Destroys one grey you looted in a dungeon, worth under the limit. It cannot be undone.")
 
+	-- Reading every bag slot is the costliest drawer, so it runs only with the Loot
+	-- tab in front; choosing the tab (Select) draws it fresh.
 	drawers[#drawers + 1] = function(t)
+		if current ~= "loot" then
+			return
+		end
 		local split = ns.Junk.Check()
 		Fill(can.bg, WHITE, 0.04)
 		Fill(kept.bg, WHITE, 0.04)
@@ -1387,7 +1413,7 @@ function Settings.Toggle()
 	Paint()
 	current = nil
 	dungeonKey = nil -- the Route tab opens on the dungeon you're in
-	Select(ns.db.hud.settingsTab)
+	Select(ns.db.hud.settingsTab) -- the frame is hidden, so this does not draw
 	Draw(false)
 	frame:Show()
 end
