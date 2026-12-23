@@ -23,10 +23,10 @@ local _, ns = ...
 --
 -- Drawing: each control registers a drawer that inks it from the theme and shows
 -- its saved state, so a repaint (UI.ApplyTheme) and a change are the same Draw.
--- Typed amounts go through ns.ParseAmount and View.Thresholds, the bag check
+-- Typed amounts go through ns.ParseAmount, the bag check
 -- through Junk.Split (all tested); the rest is proven in game only.
 
-local Data, Theme, Anim, View = ns.Data, ns.Theme, ns.Anim, ns.View
+local Data, Theme, Anim = ns.Data, ns.Theme, ns.Anim
 local Kit = ns.UI.Kit
 local Text, Solid, Ink, Fill, FillAll, Code = Kit.Text, Kit.Solid, Kit.Ink, Kit.Fill, Kit.FillAll, Kit.Code
 
@@ -41,6 +41,7 @@ local ROW, ROW_SUB = 24, 30               -- a row, and one with a line under it
 local SECTION = 20
 local SWITCH_W, SWITCH_H, KNOB = 30, 16, 12
 local SLIDER_H = 18                   -- a slider row adds this under its label
+local SLIDER_WAIT = 0.15              -- the most a drag waits before a full redraw
 local DROP_H, LIST_ROW, LIST_MAX = 22, 20, 8 -- a dropdown, its list's rows, the most shown at once
 local STRIP_W, STRIP_H = 34, 10           -- a theme's colour strip
 local BOX_W, BOX_H = 34, 18               -- a typed amount
@@ -86,6 +87,7 @@ end
 
 -- After a setting changed: redraw here, and let the panel and window catch up.
 local function Changed()
+	ns.Changed(ns.db) -- a route or a setting the panel shows
 	Draw(true)
 	ns.UI.Refresh()
 end
@@ -256,6 +258,22 @@ local function SliderRow(pane, y, label, min, max, step, get, set, format)
 		local share = span > 0 and (value - min) / span or 0
 		fill:SetWidth(math.max(1, (INNER) * share))
 	end
+	-- A drag moves through many steps: each saves at once and moves this row's own
+	-- text, but the full redraw and the panel's catch-up wait SLIDER_WAIT, and run
+	-- once more on release, so the last value is always drawn.
+	local due = false
+	local function Flush()
+		if due then
+			due = false
+			Changed()
+		end
+	end
+	local function Later()
+		if not due then
+			due = true
+			ns.After(SLIDER_WAIT, Flush)
+		end
+	end
 	slider:SetScript("OnValueChanged", function(_, value)
 		if painting then
 			return
@@ -264,9 +282,13 @@ local function SliderRow(pane, y, label, min, max, step, get, set, format)
 			value = math.floor((value - min) / step + 0.5) * step + min
 			if value ~= get() then
 				set(value)
-				Changed()
+				Show(value)
+				Later()
 			end
 		end)
+	end)
+	slider:SetScript("OnMouseUp", function()
+		ns.Protect(Flush)
 	end)
 	drawers[#drawers + 1] = function(t)
 		Ink(name, t.text)
@@ -619,7 +641,7 @@ local function PlayButton(parent, kind)
 end
 
 -- A row of the sound table: dot, name, what it plays at, and its play button.
--- `which` is the threshold it edits ("good" or "great"), nil for the choir.
+-- `which` is the threshold it edits ("great"), nil for the choir.
 local function SoundRow(pane, y, name, colour, kind, which)
 	local db = ns.db
 	local row = CreateFrame("Frame", nil, pane)
@@ -646,7 +668,7 @@ local function SoundRow(pane, y, name, colour, kind, which)
 	local function Commit()
 		local value = ns.ParseAmount(gold:GetText(), silver:GetText())
 		if value then
-			db.sounds.good, db.sounds.great = View.Thresholds(db.sounds.good, db.sounds.great, which, value)
+			db.sounds[which] = value
 		end
 		Changed()
 	end
@@ -738,9 +760,6 @@ local function SoundTable(pane, y)
 		Ink(head2, t.muted)
 	end
 	y = y - 14
-	y = SoundRow(pane, y, "Coin", function(t)
-		return t.money.silver[1], t.money.silver[2], t.money.silver[3]
-	end, "coin", "good")
 	y = SoundRow(pane, y, "Cha-ching", function(t)
 		return t.money.gold[1], t.money.gold[2], t.money.gold[3]
 	end, "chaching", "great")
@@ -824,7 +843,12 @@ local function BagCheck(pane, y)
 	button:SetPoint("RIGHT", 0, 0)
 	Tip(button, "Destroys one grey you looted in a dungeon, worth under the limit. It cannot be undone.")
 
+	-- Reading every bag slot is the costliest drawer, so it runs only with the Loot
+	-- tab in front; choosing the tab (Select) draws it fresh.
 	drawers[#drawers + 1] = function(t)
+		if current ~= "loot" then
+			return
+		end
 		local split = ns.Junk.Check()
 		Fill(can.bg, WHITE, 0.04)
 		Fill(kept.bg, WHITE, 0.04)
@@ -1157,6 +1181,17 @@ function Contents.look(pane)
 	end, function(on)
 		db.hud.ribbons = on
 	end)
+	y = SwitchRow(pane, y, "Screen flash", "the screen's edges glow when party lead comes to you", function()
+		return db.hud.flash ~= false
+	end, function(on)
+		db.hud.flash = on
+	end)
+	y = SwitchRow(pane, y, "Farm log: all time", "between sessions, all time next to today and this week",
+		function()
+		return db.hud.ledgerAll ~= false
+	end, function(on)
+		db.hud.ledgerAll = on
+	end)
 	y = SliderRow(pane, y, "Card stays for", 4, 30, 1, function()
 		return math.min(30, math.max(4, tonumber(db.hud.cardTime) or 10))
 	end, function(value)
@@ -1190,7 +1225,6 @@ function Contents.sound(pane)
 	y = Section(pane, y - 4, "Boss loot sounds")
 	y = SoundTable(pane, y)
 	y = Lead(pane, y - 8, "Cheaper drops play nothing.", 1)
-	y = Lead(pane, y - 1, "Cha-ching is never set below Coin.", 1)
 	return -y
 end
 
@@ -1742,7 +1776,7 @@ function Settings.Toggle()
 	ns.Protect(Paint)
 	current = nil
 	dungeonKey = nil -- the Route tab opens on the dungeon you're in
-	ns.Protect(Select, ns.db.hud.settingsTab)
+	ns.Protect(Select, ns.db.hud.settingsTab) -- the frame is hidden, so this does not draw
 	Draw(false)
 	frame:Show()
 end

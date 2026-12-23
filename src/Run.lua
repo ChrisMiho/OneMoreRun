@@ -32,13 +32,18 @@ local _, ns = ...
 -- db.sessions  [id] = { startAt, endAt }: endAt is set when a session is over, so
 --              the time after its last run (vendor, bank alt) is still counted
 -- db.lastAt    when anything was last recorded
+-- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
+--              live, waiting for the next run to start (Run.Money)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
+-- db.rev, db.closedRev  change counters for the stats caches (ns.Changed; nil on
+--              older saves, read as 0)
 --
 -- A run: id, dungeon, copy (instance copy id, from creature GUIDs), session, char,
 -- startAt, endAt, exitAt, lastEntryAt, lastAt, inside,
 -- entries, kills = { { id, name, at, fight } } (at = seconds after startAt),
 -- clearAt (seconds to the last route boss), coin (looted money), itemValue
 -- (vendor price of looted items), vendored / spent (real money at a merchant),
+-- repairs (the part of spent that was repair bills; nil on older runs),
 -- marketValue (the same with auction prices where better), itemCount,
 -- quality = { [quality] = count }, items = { blue-or-better or valuable drops },
 -- gather = { herb = { [name] = count }, skin = { ... }, mine = { ... } } (what was gathered),
@@ -135,6 +140,8 @@ local function Family(a, b)
 end
 
 local function Start(db, now, char, dungeon)
+	-- The vendor money waiting in db.cashAhead can go to the last closed run.
+	ns.Changed(db, true)
 	db.sessions = db.sessions or {}
 	if not db.session or not db.lastAt or now - db.lastAt > Run.SESSION_GAP then
 		if db.session and db.lastAt then
@@ -149,6 +156,8 @@ local function Start(db, now, char, dungeon)
 	end
 	db.runSeq = (db.runSeq or 0) + 1
 	db.resetSeen = nil
+	local cash = db.cashAhead
+	db.cashAhead = nil
 	db.open = {
 		id = db.runSeq,
 		dungeon = dungeon or ns.Data.DEFAULT,
@@ -173,6 +182,19 @@ local function Start(db, now, char, dungeon)
 		combat = 0,
 		deaths = 0,
 	}
+	-- Vendor money from while no session was live: a repair just before this run is
+	-- this session's; selling long before it (after ending the last session) was the
+	-- last session's wrap-up, so it goes to the run before.
+	if cash then
+		local to = now - cash.at <= Run.SESSION_GAP and db.open or db.runs[#db.runs]
+		if to then
+			to.vendored = (to.vendored or 0) + cash.vendored
+			to.spent = (to.spent or 0) + cash.spent
+			if cash.repairs > 0 then
+				to.repairs = (to.repairs or 0) + cash.repairs
+			end
+		end
+	end
 	return db.open
 end
 
@@ -184,6 +206,7 @@ function Run.Finish(db, endAt)
 		return nil
 	end
 	db.open = nil
+	ns.Changed(db, true)
 	run.endAt = endAt or (not run.inside and run.exitAt) or run.lastAt
 	if run.combatSince then
 		run.combat = run.combat + math.max(0, run.endAt - run.combatSince)
@@ -207,13 +230,16 @@ function Run.EndSession(db, now)
 	if not session then
 		return nil
 	end
+	-- A session already quiet for longer than SESSION_GAP ended when it was last
+	-- touched, as in Start: the flag pressed the next day must not add the day.
+	local quietAt = db.lastAt and now - db.lastAt > Run.SESSION_GAP and db.lastAt or nil
 	local run = db.open
 	if run then
-		Run.Finish(db, (run.inside and now) or run.exitAt or now)
+		Run.Finish(db, (run.inside and now) or run.exitAt or quietAt or now)
 	end
 	db.sessions = db.sessions or {}
 	local record = db.sessions[session.id] or { startAt = session.startAt }
-	record.endAt = now
+	record.endAt = quietAt or now
 	db.sessions[session.id] = record
 	db.session, db.resetSeen = nil, nil
 	db.lastAt = now
@@ -233,6 +259,7 @@ end
 -- db.routes.maraudon, kept as the player left it, even empty), and the one
 -- instance name was the open run's. Safe to run on every load.
 function Run.Migrate(db)
+	ns.Changed(db, true)
 	for _, run in ipairs(type(db.runs) == "table" and db.runs or {}) do
 		run.dungeon = run.dungeon or ns.Data.DEFAULT
 	end
@@ -575,47 +602,91 @@ function Run.Destroyed(db, now, count, value, worth, itemID)
 		Touch(db, now)
 		return open
 	end
-	local left = count
+	local left, closed = count, false
 	local function From(run)
 		local entry = run.loot and run.loot[itemID]
 		if left > 0 and entry and (entry.n or 0) > 0 then
 			local taken = math.min(left, entry.n)
 			TakeOff(run, taken, value, worth, entry, itemID)
 			left = left - taken
+			return true
 		end
 	end
 	From(open)
 	local runs = db.runs or {}
 	for i = #runs, 1, -1 do
-		if runs[i] ~= open then
-			From(runs[i])
+		if runs[i] ~= open and From(runs[i]) then
+			closed = true
 		end
 	end
 	if left > 0 then
 		open.destroyed = (open.destroyed or 0) + left
 		open.destroyedValue = (open.destroyedValue or 0) + value * left
 	end
+	if closed then
+		-- A saved run lost gold: the all-time sums built from db.runs are stale.
+		ns.Changed(db, true)
+	end
 	Touch(db, now)
 	return open
 end
 
--- The player's money changed by `delta` copper. At a merchant it is a sale
--- (or a repair bill); inside the instance a gain is looted coin. Anything else
--- (mail, trades, the auction house) is not the farm's doing and is ignored.
--- `split` = { boss, mob, pick, box, other } says how looted coin divides by
--- source. Outside, only a box's coin counts (a box opened on the way out).
-function Run.Money(db, now, delta, atMerchant, split)
+-- Where vendor money goes, and whether a session is live: the open run while its
+-- session is, else db.cashAhead until the next run starts (see Start). Before,
+-- money with no open run was lost, and a sale or repair the next day touched the
+-- old session and kept it alive, so the evening's runs joined yesterday's session.
+local function Till(db, now)
 	local run = db.open
-	if not run or delta == 0 then
+	if run and db.session and db.lastAt and now - db.lastAt <= Run.SESSION_GAP then
+		return run, true
+	end
+	local cash = db.cashAhead or { vendored = 0, spent = 0, repairs = 0 }
+	cash.at = now
+	db.cashAhead = cash
+	return cash, false
+end
+
+-- A repair bill of `cost` copper (the game's repair-all cost when it was clicked).
+-- Its money also arrives through Run.Money as spending; this says how much of
+-- that spending was repairs.
+function Run.Repair(db, now, cost)
+	if type(cost) ~= "number" or cost <= 0 then
+		return nil
+	end
+	local till, live = Till(db, now)
+	till.repairs = (till.repairs or 0) + cost
+	if live then
+		Touch(db, now)
+	end
+	return till
+end
+
+-- The player's money changed by `delta` copper. At a merchant it is a sale
+-- (or a repair bill, or a purchase); inside the instance a gain is looted coin.
+-- Anything else (mail, trades, the auction house) is not the farm's doing and is
+-- ignored. `split` = { boss, mob, pick, box, other } says how looted coin divides
+-- by source. Outside, only a box's coin counts (a box opened on the way out).
+function Run.Money(db, now, delta, atMerchant, split)
+	if delta == 0 then
 		return nil
 	end
 	if atMerchant then
+		local till, live = Till(db, now)
 		if delta > 0 then
-			run.vendored = run.vendored + delta
+			till.vendored = till.vendored + delta
 		else
-			run.spent = run.spent - delta
+			till.spent = till.spent - delta
 		end
-	elseif delta > 0 and (run.inside or (split and (split.box or 0) > 0 and BoxTime(run, now))) then
+		if live then
+			Touch(db, now)
+		end
+		return till
+	end
+	local run = db.open
+	if not run then
+		return nil
+	end
+	if delta > 0 and (run.inside or (split and (split.box or 0) > 0 and BoxTime(run, now))) then
 		if not run.inside then
 			split = { box = split.box }
 			delta = split.box
@@ -706,19 +777,51 @@ function Run.CombatStart(db, now)
 	end
 end
 
+-- Whether a fight of the open run ended (false out of combat or with no run).
 function Run.CombatEnd(db, now)
 	local run = db.open
 	if run and run.combatSince then
 		run.combat = run.combat + math.max(0, now - run.combatSince)
 		run.combatSince = nil
 		Touch(db, now)
+		return true
 	end
+	return false
 end
 
+-- Whether the death was counted: only inside the open run's instance.
 function Run.Death(db, now)
 	local run = db.open
 	if run and run.inside then
 		run.deaths = run.deaths + 1
 		Touch(db, now)
+		return true
+	end
+	return false
+end
+
+-- Every Run function that takes `db` changes it, except these readers: each of
+-- the others marks the save changed (ns.Changed) when it returns, so the stats
+-- caches (src/Stats.lua) never serve figures from before the change. Done here,
+-- in one place, so a new mutator cannot forget it; a new reader that takes `db`
+-- belongs in this list, or it empties the caches each time it is called. Start,
+-- Finish and Migrate also mark the closed runs changed themselves. CloseStale is
+-- asked every second by the panel and changes nothing unless it calls Run.Finish,
+-- which marks the change itself, so it counts as a reader.
+local READERS = {
+	Gold = true, Market = true, Duration = true, Focus = true, Killed = true, Dungeon = true,
+	SameDungeon = true, Time = true, Worth = true, CloseStale = true,
+}
+
+local function After(db, ...)
+	ns.Changed(db)
+	return ...
+end
+
+for name, fn in pairs(Run) do
+	if type(fn) == "function" and not READERS[name] then
+		Run[name] = function(db, ...)
+			return After(db, fn(db, ...))
+		end
 	end
 end

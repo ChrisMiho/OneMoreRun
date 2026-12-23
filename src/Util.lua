@@ -40,6 +40,21 @@ function ns.Now()
 	return time()
 end
 
+-- Marks the saved data as changed, for the caches that read it (src/Stats.lua):
+-- db.rev counts every change to the runs, the open run, sessions, blocks or what
+-- was learned; db.closedRev only changes to the closed runs (db.runs), which are
+-- what the costly all-time sums are built from. Every writer of those calls
+-- this: the Run.* mutators do it for themselves (end of src/Run.lua).
+function ns.Changed(db, closed)
+	if type(db) ~= "table" then
+		return
+	end
+	db.rev = (db.rev or 0) + 1
+	if closed then
+		db.closedRev = (db.closedRev or 0) + 1
+	end
+end
+
 -- Item lookups. Forever moved these under C_Item and dropped some of the old globals
 -- (GetItemIcon is gone: calling it threw in the Kit tab), so every file asks here.
 -- Like ns.Call (resolved at each call, protected, secret values made plain), but
@@ -396,6 +411,31 @@ function ns.On(event, fn)
 	end
 	local list = handlers[event]
 	list[#list + 1] = fn
+	return true
+end
+
+-- fn(...) on `event` for `unit` only (e.g. "player"), so the game does not wake
+-- the addon for every unit's casts. Each call gets its own frame. Where
+-- RegisterUnitEvent is missing or refuses, it listens to every unit and drops
+-- the others itself. Seen working on Forever: BetterBlizzFrames registers
+-- UNIT_SPELLCAST_SUCCEEDED for "player" this way.
+function ns.OnUnit(event, unit, fn)
+	local own = CreateFrame("Frame")
+	local filter = false
+	if not (own.RegisterUnitEvent and pcall(own.RegisterUnitEvent, own, event, unit)) then
+		if not pcall(own.RegisterEvent, own, event) then
+			ns.missingEvents = ns.missingEvents or {}
+			ns.missingEvents[#ns.missingEvents + 1] = event
+			return false
+		end
+		filter = true
+	end
+	own:SetScript("OnEvent", function(_, _, first, ...)
+		if filter and ns.Plain(first) ~= unit then
+			return
+		end
+		ns.Protect(fn, first, ...)
+	end)
 	return true
 end
 

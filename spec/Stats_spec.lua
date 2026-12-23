@@ -232,6 +232,22 @@ describe("Stats", function()
 		assert.equal(15000 / 750 * 3600, s.perHour)
 	end)
 
+	it("does not count a day idle when a quiet session is ended the next day", function()
+		-- A real save: eight runs, then the flag pressed 23 hours later, just before
+		-- the next session. The idle day made all time look slow and every session +200%.
+		clear(T, 240, 5000)
+		Run.EndSession(db, T + 270 + 23 * 3600)
+		assert.equal(270, db.sessions[1].endAt - T)
+		assert.equal(270, Stats.Compute(db, T + 99999).elapsed)
+	end)
+
+	it("caps an ended session's extra time at the session gap for older saves", function()
+		clear(T, 240, 5000)
+		Run.EndSession(db, T + 300)
+		db.sessions[1].endAt = T + 270 + 23 * 3600 -- as saved by an earlier build
+		assert.equal(270, Stats.Compute(db, T + 99999).elapsed)
+	end)
+
 	it("starts a new session with the next run after one was ended", function()
 		clear(T, 240, 5000)
 		Run.EndSession(db, T + 300)
@@ -367,6 +383,42 @@ describe("Stats", function()
 			assert.equal(20000, s.buckets.boss.vendor)
 			assert.equal(47500, s.buckets.mob.market)
 			assert.equal(1, s.splitRuns)
+		end)
+
+		it("totals over many runs the same as adding up each run's buckets", function()
+			sourced()
+			Run.Leave(db, T + 200)
+			clear(T + 600, 240, 3000)
+			clear(T + 1200, 300, 7000)
+			db.runs[#db.runs].by = nil -- a run saved before sources existed
+			Run.Enter(db, T + 1800, "Me", false)
+			Run.Loot(db, T + 1801, { id = 6, name = "Herb", quality = 1, count = 3, value = 40, ah = 300,
+				kind = "herb", source = "gather" })
+			Run.Gathered(db, T + 1801, "herb")
+			Run.Money(db, T + 1802, 900, false, { mob = 900 })
+			local want = Stats.NewBuckets()
+			for _, run in ipairs(Stats.Runs(db)) do
+				local mine = Stats.RunBuckets(run)
+				for _, key in ipairs(Stats.BUCKETS) do
+					want[key].vendor = want[key].vendor + mine[key].vendor
+					want[key].market = want[key].market + mine[key].market
+					want[key].count = want[key].count + mine[key].count
+				end
+			end
+			assert.same(want, Stats.Compute(db, T + 1900).buckets)
+			assert.same(want, Stats.Compute(db, T + 1900, nil, { noLoot = true }).buckets)
+		end)
+
+		it("gives each run its own buckets, adding into the totals given", function()
+			sourced()
+			local first, again = Stats.RunBuckets(db.open), Stats.RunBuckets(db.open)
+			assert.are_not.equal(first, again)
+			assert.same(first, again)
+			local into = Stats.AddRunBuckets(Stats.RunBuckets(db.open), db.open)
+			assert.equal(2 * first.boss.vendor, into.boss.vendor)
+			assert.equal(2 * first.mob.market, into.mob.market)
+			assert.equal(2 * first.mob.count, into.mob.count)
+			assert.same(first, again)
 		end)
 	end)
 end)

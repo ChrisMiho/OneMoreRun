@@ -8,7 +8,7 @@ local _, ns = ...
 --      it fills over one slot of the cap (Lockout.RHYTHM) up to a tick at its right end.
 --      When capped the pips and the rule turn amber, and with no run under way the timer
 --      becomes "next m:ss", the wait for the oldest slot to free; when it frees the panel
---      rebuilds, the pips flash (not with reduce motion) and the coin sound plays;
+--      rebuilds, the pips flash (not with reduce motion);
 --   2. the session's gold per hour, large, and its change against the all-time rate;
 --   3. this run's gold ("est" when auction prices raised it) and the last split;
 --   4. a bar of this run's gold by source, with a legend; hovering it lists each source;
@@ -26,11 +26,21 @@ local _, ns = ...
 -- and the stack closes up. Both obey the "Drop cards" switch (db.hud.toasts).
 -- A session's first run opens with a kickoff (View.Kickoff) until it lands: a "SESSION n ·
 -- DUNGEON" ribbon on walking in (once a session: db.session.kicked), last session's rate,
--- muted, in place of the rate and its percentage, and "waiting for first loot" with a
--- slow shimmer in place of the run's gold until the first loot. While the run is the
+-- muted, in place of the rate and its percentage, and "Run · waiting for first loot" as an
+-- in-progress bar across the whole run line until the first loot. While the run is the
 -- session's only one the strip shows last session's graph as a ghost under the live tip
 -- (src/Chart.lua), which fades once the session has two points; no ghost and no strip
 -- on a first session ever.
+-- Between sessions (none live: Run.SESSION_GAP since the last activity, or ended with the
+-- flag) the panel is the idle ledger (View.Idle): "FARM LOG", the cap as always, and one
+-- line of gold today, this week and all time on every character, hovered for each
+-- character and clicked for the window. The player farms on several characters to get
+-- around the cap, and the last session's figures greeted every login, stale. The next
+-- run starts a session and the panel is the session view again.
+-- The panel cheers and never scolds (the player asked for "less loud" when behind):
+-- a session behind all time shows View.Panel's cheer, its runs and best run, muted,
+-- in place of the change; a slower split shows no delta; the strip's below-average
+-- marks are the theme's second colour, not red (src/Chart.lua, mini style only).
 -- Ribbons (UI.Ribbon, queued by src/Ribbon.lua) are a band across the rate and run lines
 -- for a rare moment, opened and faded from the once-a-second tick; "Ribbons" switch
 -- (db.hud.ribbons).
@@ -57,6 +67,7 @@ local WIDTH, PAD, HEADER = 268, 9, 22
 local INNER = WIDTH - PAD * 2      -- the bar's width
 local ICON, BAR_HEIGHT = 14, 7
 local BODY_FULL, BODY_RATE = 86, 38 -- body height with a run open, and with only the rate
+local BODY_IDLE = 26               -- body height for the idle ledger's one line
 local GRAPH, FOLD = 46, 12         -- the graph strip's height and the fold tab's
 local PIP, PIP_GAP = 6, 2          -- an instance-cap pip's size and the gap between two
 local INNER_RULE = WIDTH - 2       -- the header rule's width (the rhythm bar)
@@ -67,7 +78,7 @@ local CARD_GAP, CARD_HEAD, CARD_ROW, CARD_LINE = 6, 22, 16, 2 -- boss card: gap,
 local ROW_SLIDE, ROW_STAGGER, ROW_DX = 0.3, 0.38, 10 -- a row slides in from ROW_DX px right
 local RIBBON, RIBBON_IN = 30, 0.25                 -- a ribbon: height, and seconds it takes to open
 local KICKOFF_HOLD = 3.2                              -- seconds the session's kickoff ribbon holds
-local WAIT_WIDTH, SHIMMER, SHIMMER_REST = 130, 1.6, 0.8 -- "waiting for first loot": px, sweep and pause s
+local WAIT_BAND, WAIT_PERIOD = 80, 1.8 -- the waiting bar's gliding band: px wide, seconds a pass
 local CARD_FADE = 0.4                                 -- seconds a card takes to fade out
 local FULL_REFRESH = 15            -- seconds between rebuilds while nothing happens
 local COALESCE = 0.25              -- seconds a burst of tracker changes is gathered into one rebuild
@@ -325,6 +336,7 @@ local function ApplyMouse()
 	w.fold:EnableMouse(on)
 	w.graphSwitch:EnableMouse(on)
 	w.deltaTip:EnableMouse(on)
+	w.ledgerHit:EnableMouse(on)
 	w.chart:SetMouse(on)
 end
 
@@ -497,7 +509,7 @@ local function BuildHeader()
 			ns.Tracker.ResetInstance()
 		end)
 	w.reset:SetPoint("RIGHT", w.window, "LEFT", -4, 0)
-	-- The new-session flag, the window's "Start new session": the first click arms it
+	-- The end-session flag, the window's "End session": the first click arms it
 	-- (lit, and the tooltip says so), a second within ARM_TIME seconds ends the session,
 	-- so a stray click mid-farm does nothing.
 	local armedUntil = 0
@@ -531,11 +543,15 @@ local function BuildHeader()
 	w.newSession:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		if GetTime() < armedUntil then
-			GameTooltip:SetText("Click again to start a new session", 1, 0.82, 0)
+			GameTooltip:SetText("Click again to end the session", AMBER[1], AMBER[2], AMBER[3])
+		elseif not ns.db.session then
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("No session running.", theme.muted[1], theme.muted[2], theme.muted[3])
 		else
-			GameTooltip:SetText("Start new session", 1, 1, 1)
-			GameTooltip:AddLine("Ends this session; your next run starts a new one. Nothing is deleted."
-				.. " Click twice: once to arm, again to confirm.", nil, nil, nil, true)
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("Wraps up this session and prints its summary. Nothing is deleted.",
+				nil, nil, nil, true)
+			GameTooltip:AddLine("Click twice to confirm.", 1, 0.82, 0)
 		end
 		GameTooltip:Show()
 	end)
@@ -610,52 +626,111 @@ local function BuildRate(body)
 	w.kick = Text(body, 12)
 	w.kick:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -13)
 	w.kick:Hide()
+	-- The idle ledger (View.Idle), between sessions: one line, a hover listing each
+	-- character, a click opening the window, and a drag moving the panel.
+	w.ledger = Text(body, 11)
+	w.ledger:SetPoint("LEFT", body, "TOPLEFT", PAD, -BODY_IDLE / 2)
+	w.ledger:SetPoint("RIGHT", body, "TOPRIGHT", -PAD, -BODY_IDLE / 2)
+	w.ledger:Hide()
+	local hit = CreateFrame("Button", nil, body)
+	hit:SetPoint("TOPLEFT", body, "TOPLEFT")
+	hit:SetPoint("TOPRIGHT", body, "TOPRIGHT")
+	hit:SetHeight(BODY_IDLE)
+	hit:RegisterForDrag("LeftButton")
+	hit:SetScript("OnDragStart", DragStart)
+	hit:SetScript("OnDragStop", DragStop)
+	hit:SetScript("OnClick", function()
+		ns.Window.Toggle()
+	end)
+	hit:SetScript("OnEnter", function(self)
+		UI.LedgerTooltip(self)
+	end)
+	hit:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	hit:Hide()
+	w.ledgerHit = hit
 end
 
--- "waiting for first loot" in the run's gold place, a light sweeping across it on a
--- loop (an animation group: nothing runs while it is hidden).
+-- "Run · waiting for first loot" as an in-progress bar over the whole run line (the
+-- "Run" label included: a shine clipped to the words after it never lit "Run"): a
+-- faint track in the theme's colour, a line along its bottom, and a brighter band
+-- gliding across on a loop under the words. Its width follows the split, so the band
+-- is placed each frame by OnUpdate, which runs only while the bar shows. With reduce
+-- motion, the track alone.
 local function BuildWaiting(run)
 	local box = CreateFrame("Frame", nil, run)
-	box:SetSize(WAIT_WIDTH, 16)
-	box:SetPoint("LEFT", w.runLabel, "RIGHT", 4, 0)
+	box:SetHeight(16)
 	pcall(box.SetClipsChildren, box, true)
+	box.track = Solid(box, "BACKGROUND")
+	box.track:SetAllPoints()
+	box.rule = Solid(box, "BORDER")
+	box.rule:SetPoint("BOTTOMLEFT")
+	box.rule:SetPoint("BOTTOMRIGHT")
+	box.rule:SetHeight(1)
+	box.left, box.right = box:CreateTexture(nil, "ARTWORK"), box:CreateTexture(nil, "ARTWORK")
+	for _, tex in ipairs({ box.left, box.right }) do
+		tex:SetSize(WAIT_BAND / 2, 16)
+	end
 	box.text = Text(box, 11)
-	box.text:SetPoint("LEFT", box, "LEFT", 0, 0)
-	box.text:SetText("waiting for first loot")
-	box.shine = Shine(box, 40, 16, 0.35)
-	box.shine:SetPoint("RIGHT", box, "LEFT")
-	local ok, ag = pcall(function()
-		local g = box.shine:CreateAnimationGroup()
-		local move = g:CreateAnimation("Translation")
-		move:SetOffset(WAIT_WIDTH + 40, 0)
-		move:SetDuration(SHIMMER)
-		move:SetSmoothing("IN_OUT")
-		move:SetOrder(1)
-		local rest = g:CreateAnimation("Translation")
-		rest:SetOffset(0, 0)
-		rest:SetDuration(SHIMMER_REST)
-		rest:SetOrder(2)
-		g:SetLooping("REPEAT")
-		return g
-	end)
-	box.anim = ok and ag or nil
+	box.text:SetPoint("LEFT", box, "LEFT", 4, 0)
+	box.t = 0
 	box:Hide()
 	w.waiting = box
 end
 
--- Shows or hides the waiting line; its shimmer only with motion allowed.
+-- Puts the waiting bar's band with its left edge `x` px into the bar.
+local function PlaceBand(box, x)
+	box.left:SetPoint("TOPLEFT", box, "TOPLEFT", x, 0)
+	box.right:SetPoint("TOPLEFT", box, "TOPLEFT", x + WAIT_BAND / 2, 0)
+end
+
+local function GlideBand(box, elapsed)
+	box.t = (box.t + elapsed) % WAIT_PERIOD
+	local p = box.t / WAIT_PERIOD
+	p = 0.5 - 0.5 * math.cos(math.pi * p) -- eased in and out
+	PlaceBand(box, p * (box:GetWidth() + WAIT_BAND) - WAIT_BAND)
+end
+
+-- The waiting bar's colours, from the theme.
+local function PaintWaiting()
+	local box, c = w.waiting, theme.accent
+	Fill(box.track, c, 0.08)
+	Fill(box.rule, c, 0.4)
+	Anim.Gradient(box.left, "HORIZONTAL", { c[1], c[2], c[3], 0 }, { c[1], c[2], c[3], 0.32 })
+	Anim.Gradient(box.right, "HORIZONTAL", { c[1], c[2], c[3], 0.32 }, { c[1], c[2], c[3], 0 })
+	box.text:SetText(Code(theme.muted) .. "Run|r" .. Code(theme.muted) .. " \194\183 |r"
+		.. Code(theme.text) .. "waiting for first loot|r")
+end
+
+-- Shows or hides the waiting bar, in place of the "Run" label and the run's gold,
+-- from the line's left to the split (or the line's end with no split). Call after
+-- the split is drawn.
 local function ShowWaiting(on)
 	local box = w.waiting
 	box:SetShown(on)
-	local shimmer = on and not Anim.Reduced() and box.anim ~= nil
-	if shimmer and not box.anim:IsPlaying() then
-		box.shine:Show()
-		box.anim:Play()
-	elseif not shimmer then
-		if box.anim and box.anim:IsPlaying() then
-			box.anim:Stop()
-		end
-		box.shine:Hide()
+	w.runLabel:SetShown(not on)
+	if not on then
+		box:SetScript("OnUpdate", nil)
+		return
+	end
+	box:ClearAllPoints()
+	box:SetPoint("LEFT", w.run, "LEFT", PAD - 4, 0)
+	local split = w.split:GetText()
+	if split and split ~= "" then
+		box:SetPoint("RIGHT", w.split, "LEFT", -8, 0)
+	else
+		box:SetPoint("RIGHT", w.run, "RIGHT", -(PAD - 4), 0)
+	end
+	local moving = not Anim.Reduced()
+	box.left:SetShown(moving)
+	box.right:SetShown(moving)
+	if moving and not box:GetScript("OnUpdate") then
+		box.t = 0
+		PlaceBand(box, -WAIT_BAND)
+		box:SetScript("OnUpdate", GlideBand)
+	elseif not moving then
+		box:SetScript("OnUpdate", nil)
 	end
 end
 
@@ -1014,6 +1089,8 @@ end
 local function Paint()
 	themeKey = Theme.Key(ns.db, ns.Call(UnitFactionGroup, "player"))
 	theme = Theme.Get(themeKey)
+	-- Colours the once-a-second path keeps (SetTimer, DrawRhythm) are set again.
+	w.timerInk, w.ruleInk = nil, nil
 	-- Panel colour at the top fading to the background (SetGradient runs bottom to top).
 	Anim.Gradient(w.bg, "VERTICAL", Faded(theme.bg, 0.94), Faded(theme.panel, 0.94))
 	Anim.Gradient(w.header, "VERTICAL", Faded(theme.hdr2, 1), Faded(theme.hdr1, 1))
@@ -1037,7 +1114,7 @@ local function Paint()
 	Ink(w.runGold, theme.text)
 	Ink(w.est, theme.muted)
 	Ink(w.kick, theme.muted)
-	Ink(w.waiting.text, theme.muted)
+	PaintWaiting()
 	Ink(w.split, theme.text)
 	Fill(w.graphRule, theme.accent, 0.2)
 	Fill(w.fold.rule, theme.accent, 0.2)
@@ -1229,8 +1306,16 @@ local function DrawRhythm(rhythm)
 		w.ruleFill:Hide()
 		return
 	end
-	w.ruleFill:SetWidth(width)
-	Fill(w.ruleFill, rhythm < 1 and theme.accent or theme.muted)
+	-- Width and colour are kept and set only on a change (this runs every second).
+	if w.ruleWidth ~= width then
+		w.ruleWidth = width
+		w.ruleFill:SetWidth(width)
+	end
+	local c = rhythm < 1 and theme.accent or theme.muted
+	if w.ruleInk ~= c then
+		w.ruleInk = c
+		Fill(w.ruleFill, c)
+	end
 	w.ruleFill:Show()
 end
 
@@ -1249,10 +1334,55 @@ local function DrawRule(p)
 	w.ruleTick:Hide()
 end
 
+-- The timer's text and colour, set only when they change: Second rewrites it every
+-- second, and after a clear the time stands still. Paint forgets both.
+local function SetTimer(text, c)
+	if w.timerText ~= text then
+		w.timerText = text
+		w.timer:SetText(text)
+	end
+	if c and w.timerInk ~= c then
+		w.timerInk = c
+		Ink(w.timer, c)
+	end
+end
+
 -- "next m:ss" in amber in the timer's place, until the oldest slot frees.
 local function DrawCountdown(nextAt, now)
-	w.timer:SetText("next " .. ns.Duration(math.max(nextAt - now, 0)))
-	Ink(w.timer, AMBER)
+	SetTimer("next " .. ns.Duration(math.max(nextAt - now, 0)), AMBER)
+end
+
+-- Between sessions: "FARM LOG", the cap as always, and the one ledger line in
+-- place of everything about the last session.
+local function DrawIdle(p, now)
+	local idle, muted, dot = p.idle, Code(theme.muted), Code(theme.muted) .. " \194\183 |r"
+	w.title:SetText("FARM LOG")
+	if p.countdown then
+		DrawCountdown(p.lockout.nextAt, now)
+	else
+		SetTimer("")
+	end
+	SetTick(false)
+	w.delta:SetText("")
+	for _, part in ipairs({ w.rate, w.per, w.arrow, w.deltaTip, w.kick, w.run, w.bar }) do
+		part:Hide()
+	end
+	DrawBar({})
+	last.runID, last.run, last.split, last.rate = nil, nil, nil, 0
+	-- "All" can be switched off (db.hud.ledgerAll): the player wanted only today and the week.
+	local text = muted .. "Today|r " .. idle.today .. dot .. muted .. "Week|r " .. idle.week
+	if ns.db.hud.ledgerAll ~= false then
+		text = text .. dot .. muted .. "All|r " .. idle.all
+	end
+	w.ledger:SetText(text)
+	Ink(w.ledger, theme.text)
+	w.ledger:Show()
+	w.ledgerHit:Show()
+	w.chart:Clear()
+	w.graph:Hide()
+	w.fold:Hide()
+	w.body:SetHeight(BODY_IDLE)
+	frame:SetHeight(HEADER + 3 + BODY_IDLE)
 end
 
 local function Draw(p, now)
@@ -1260,7 +1390,7 @@ local function Draw(p, now)
 	DrawRule(p)
 	if p.empty then
 		w.title:SetText("Waiting for a run")
-		w.timer:SetText("")
+		SetTimer("")
 		SetTick(false)
 		w.body:Hide()
 		w.chart:Clear()
@@ -1270,6 +1400,12 @@ local function Draw(p, now)
 		return
 	end
 	w.body:Show()
+	if p.idle then
+		DrawIdle(p, now)
+		return
+	end
+	w.ledger:Hide()
+	w.ledgerHit:Hide()
 	local k = p.kickoff
 	w.rate:SetShown(not k)
 	w.per:SetShown(not k)
@@ -1294,6 +1430,11 @@ local function Draw(p, now)
 		w.arrow:SetTexture(p.delta.up and "Interface\\Buttons\\Arrow-Up-Up" or "Interface\\Buttons\\Arrow-Down-Up")
 		w.arrow:SetVertexColor(c[1], c[2], c[3])
 		w.arrow:Show()
+	elseif p.cheer then
+		w.delta:SetText(p.cheer)
+		Ink(w.delta, theme.muted)
+		w.arrow:Hide()
+		w.deltaTip:Hide()
 	else
 		w.delta:SetText("")
 		w.arrow:Hide()
@@ -1305,7 +1446,7 @@ local function Draw(p, now)
 		if p.countdown then
 			DrawCountdown(p.lockout.nextAt, now)
 		else
-			w.timer:SetText("")
+			SetTimer("")
 		end
 		SetTick(false)
 		w.run:Hide()
@@ -1326,20 +1467,107 @@ local function Draw(p, now)
 		DrawCountdown(p.lockout.nextAt, now)
 		SetTick(false)
 	else
-		w.timer:SetText(p.timer)
-		Ink(w.timer, p.cleared and theme.pos or theme.text)
+		SetTimer(p.timer, p.cleared and theme.pos or theme.text)
 		SetTick(p.cleared)
 	end
 	CountUp(w.runGold, "run", p.runValue)
 	-- The kickoff's first run reads "waiting for first loot" until its first loot.
 	local waiting = k ~= nil and not (graph and graph.live and graph.live.started)
-	ShowWaiting(waiting)
 	w.runGold:SetShown(not waiting)
 	w.est:SetShown(p.est and not waiting)
 	DrawSplit(p)
+	ShowWaiting(waiting)
 	DrawBar(p.bar or {})
 	w.body:SetHeight(BODY_FULL)
 	frame:SetHeight(HEADER + 3 + BODY_FULL + DrawGraph())
+end
+
+--------------------------------------------------------------------------
+-- The screen-edge flash: party lead came to this character
+--------------------------------------------------------------------------
+
+-- A glow from all four edges of the screen in the theme's second colour (the
+-- first is red for the Horde, and a red edge reads as the game's low-health
+-- warning), pulsing twice over FLASH_TIME; with reduce motion one slow fade.
+-- Beside the ping (src/Sound.lua), for when the sound is missed. "Screen flash"
+-- switch (db.hud.flash). Its own frame on UIParent: it shows with the panel hidden.
+local FLASH_TIME, FLASH_DEPTH, FLASH_ALPHA = 1.5, 110, 0.55
+local flash
+
+local function BuildFlash()
+	local f = CreateFrame("Frame", nil, UIParent)
+	f:SetAllPoints(UIParent)
+	f:SetFrameStrata("FULLSCREEN_DIALOG")
+	f:EnableMouse(false)
+	f.edges = {}
+	local sides = {
+		{ "TOPLEFT", "TOPRIGHT", "VERTICAL", false },
+		{ "BOTTOMLEFT", "BOTTOMRIGHT", "VERTICAL", true },
+		{ "TOPLEFT", "BOTTOMLEFT", "HORIZONTAL", true },
+		{ "TOPRIGHT", "BOTTOMRIGHT", "HORIZONTAL", false },
+	}
+	for i, side in ipairs(sides) do
+		local tex = f:CreateTexture(nil, "OVERLAY")
+		tex:SetPoint(side[1])
+		tex:SetPoint(side[2])
+		if side[3] == "VERTICAL" then
+			tex:SetHeight(FLASH_DEPTH)
+		else
+			tex:SetWidth(FLASH_DEPTH)
+		end
+		tex.orientation, tex.edgeFirst = side[3], side[4]
+		f.edges[i] = tex
+	end
+	f:Hide()
+	return f
+end
+
+function UI.EdgeFlash()
+	local db = ns.db
+	if type(db) ~= "table" or (db.hud and db.hud.flash == false) then
+		return
+	end
+	flash = flash or BuildFlash()
+	local c = (theme or Theme.Get(Theme.Key(db, ns.Call(UnitFactionGroup, "player")))).accent2
+	local edge, inner = { c[1], c[2], c[3], 1 }, { c[1], c[2], c[3], 0 }
+	for _, tex in ipairs(flash.edges) do
+		if tex.edgeFirst then
+			Anim.Gradient(tex, tex.orientation, edge, inner)
+		else
+			Anim.Gradient(tex, tex.orientation, inner, edge)
+		end
+	end
+	local reduced, t = Anim.Reduced(), 0
+	flash:SetAlpha(0)
+	flash:Show()
+	flash:SetScript("OnUpdate", function(self, elapsed)
+		t = t + elapsed
+		if t >= FLASH_TIME then
+			self:SetScript("OnUpdate", nil)
+			self:Hide()
+			return
+		end
+		local phase = reduced and t / FLASH_TIME or (t % (FLASH_TIME / 2)) / (FLASH_TIME / 2)
+		self:SetAlpha(FLASH_ALPHA * math.sin(math.pi * phase))
+	end)
+end
+
+-- The idle ledger's tooltip: each character's today / week / all-time gold and runs.
+function UI.LedgerTooltip(owner)
+	local idle = model and model.idle
+	if not idle then
+		return
+	end
+	local m, t = theme.muted, theme.text
+	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+	GameTooltip:SetText("Farming gold by character", t[1], t[2], t[3])
+	for _, c in ipairs(idle.chars) do
+		GameTooltip:AddDoubleLine(c.name, c.runs, t[1], t[2], t[3], m[1], m[2], m[3])
+		GameTooltip:AddDoubleLine("  Today " .. c.today .. "   Week " .. c.week,
+			ns.db.hud.ledgerAll ~= false and ("All " .. c.all) or "", m[1], m[2], m[3], 1, 1, 1)
+	end
+	GameTooltip:AddLine("Click to open the window", m[1], m[2], m[3])
+	GameTooltip:Show()
 end
 
 -- The bar's tooltip: each source's gold and share, then the vendor-only total.
@@ -1398,8 +1626,35 @@ local function GraphGain(amount)
 	end
 end
 
+-- What Anim.Merge holds shows from a one-shot timer, queued only while something is
+-- held and requeued until it shows, so nothing runs between bursts. While the panel
+-- is hidden the held amount waits; UI.Show queues it again.
+local flushQueued = false
+local Flush
+
+local function QueueFlush()
+	if flushQueued or not chipState.held then
+		return
+	end
+	flushQueued = true
+	ns.After(Anim.CHIP_GAP, Flush)
+end
+
+function Flush()
+	flushQueued = false
+	if not frame or not frame:IsShown() then
+		return
+	end
+	local shown = Anim.Flush(chipState, GetTime())
+	if shown then
+		ShowChip(shown)
+		GraphGain(shown.amount)
+	end
+	QueueFlush()
+end
+
 -- Gold just gained: `key` is the source (a Stats.BUCKETS key), `amount` copper.
--- A burst of fast loot becomes one chip; what is held shows from the ticker.
+-- A burst of fast loot becomes one chip; what is held shows from QueueFlush.
 function UI.Gained(key, amount)
 	if not frame or not frame:IsShown() or type(amount) ~= "number" or amount <= 0 then
 		return
@@ -1408,17 +1663,8 @@ function UI.Gained(key, amount)
 	if shown then
 		ShowChip(shown)
 		GraphGain(shown.amount)
-	end
-end
-
-local function Flush()
-	if not frame or not frame:IsShown() then
-		return
-	end
-	local shown = Anim.Flush(chipState, GetTime())
-	if shown then
-		ShowChip(shown)
-		GraphGain(shown.amount)
+	else
+		QueueFlush()
 	end
 end
 
@@ -1984,12 +2230,22 @@ UI.Kit = {
 --------------------------------------------------------------------------
 
 -- Cheers for each Career milestone passed (src/Career.lua): a chat line, and the
--- level-up sound when sounds are on. Checked with the panel's slow rebuild.
+-- level-up sound when sounds are on. Checked with the panel's slow rebuild, but
+-- only after a change to the save (db.rev) or while a session is live, whose
+-- farming hours move with the clock: idle, nothing can have been passed.
+local checkedRev
+
 local function CheckMilestones(now)
 	local db = ns.db
 	if type(db.runs) ~= "table" then
 		return
 	end
+	local live = db.session ~= nil and db.lastAt ~= nil and now - db.lastAt <= Run.SESSION_GAP
+	local rev = db.rev or 0
+	if not live and checkedRev == rev then
+		return
+	end
+	checkedRev = rev
 	db.career = db.career or {}
 	db.career.milestones = db.career.milestones or {}
 	local c = ns.Career.Compute(db, now, { quick = true })
@@ -2034,6 +2290,7 @@ local function CheckKickoff(k)
 		return
 	end
 	db.session.kicked = true
+	ns.Changed(db)
 	ns.Debug("session", db.session.id, "kickoff")
 	UI.Ribbon({ text = k.title, hold = KICKOFF_HOLD })
 end
@@ -2077,9 +2334,6 @@ local function Rebuild(now)
 			local c = theme.accent2
 			Anim.Flash(w.pipFlash, c[1] * 0.6, c[2] * 0.6, c[3] * 0.6)
 		end
-		if ns.db.sounds.on then
-			ns.Sound.Play("coin")
-		end
 	end
 end
 
@@ -2093,7 +2347,7 @@ local function Second(now)
 	if p.countdown and p.lockout.nextAt then
 		DrawCountdown(p.lockout.nextAt, now)
 	elseif run and p.runID == run.id then
-		w.timer:SetText(ns.Duration(Run.Time(run, now)))
+		SetTimer(ns.Duration(Run.Time(run, now)))
 	end
 	if run and p.runID == run.id and p.rhythm and type(run.startAt) == "number"
 		and not (p.lockout and p.lockout.capped) then
@@ -2166,9 +2420,6 @@ local function Build()
 			ns.Protect(Tick, elapsed)
 		end
 	end)
-	C_Timer.NewTicker(Anim.CHIP_GAP, function()
-		ns.Protect(Flush)
-	end)
 
 	Paint()
 	frame:SetScale(View.Scale(ns.db.hud.scale))
@@ -2234,6 +2485,7 @@ function UI.Show()
 	ApplyMouse()
 	ns.Window.Refresh()
 	Redraw()
+	QueueFlush()
 end
 
 function UI.Hide()

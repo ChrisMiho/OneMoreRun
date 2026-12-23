@@ -100,7 +100,7 @@ function Landing.Check(db, now, route, char)
 			same[#same + 1] = other
 		end
 	end
-	local avg, sessionBest = Measure(run.session and Stats.Runs(db, run.session) or {}, run)
+	local avg, sessionBest = Measure(run.session and Stats.List(db, run.session) or {}, run)
 	local dungeonAvg, richest = Measure(same, run)
 	avg = avg or dungeonAvg
 	local value = Run.Market(run)
@@ -109,5 +109,6 @@ function Landing.Check(db, now, route, char)
 		return nil
 	end
 	run.landed = tier
+	ns.Changed(db)
 	return { tier = tier, value = value, avg = avg, was = tier == Landing.RICHEST and richest or nil }
 end

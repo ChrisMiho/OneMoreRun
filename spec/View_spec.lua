@@ -119,6 +119,103 @@ describe("View", function()
 		assert.equal("0%", d.pct)
 	end)
 
+	describe("behind", function()
+		local DOT = " \194\183 "
+
+		it("shows the session's runs and best run in place of a fall", function()
+			clear(T, 240, 50000)
+			local later = T + 270 + Run.SESSION_GAP + 100
+			clear(later, 240, 5000)
+			db.open.landed = 0
+			local p = View.Panel(db, later + 272)
+			assert.is_nil(p.delta)
+			assert.equal("1 run" .. DOT .. "best " .. ns.Gold(Run.Market(db.open), { colour = true }), p.cheer)
+		end)
+
+		it("keeps a rise as it was, with no cheer", function()
+			clear(T, 240, 5000)
+			clear(T + 270 + Run.SESSION_GAP + 100, 200, 50000)
+			db.open.landed = 0
+			local p = View.Panel(db, T + 270 + Run.SESSION_GAP + 400)
+			assert.is_true(p.delta.up)
+			assert.is_nil(p.cheer)
+		end)
+
+		it("drops a slower split's delta but keeps a faster one", function()
+			clear(T, 240, 0)
+			Run.Enter(db, T + 600, "Me", false)
+			Run.BossKill(db, T + 680, GIZLOCK, "Tinkerer Gizlock", route)
+			local p = View.Panel(db, T + 690)
+			assert.equal("1:20", p.split.at)
+			assert.is_nil(p.split.delta)
+			assert.is_falsy(p.split.ahead)
+		end)
+	end)
+
+	describe("idle ledger", function()
+		local function at(day, hour)
+			return os.time({ year = 2026, month = 12, day = day, hour = hour })
+		end
+		local NOW = at(16, 12) -- a Wednesday
+
+		local function farm(startAt, char, coin)
+			Run.Enter(db, startAt, char, false)
+			Run.Money(db, startAt + 10, coin, false)
+			Run.Leave(db, startAt + 60)
+		end
+
+		local function threeRuns()
+			farm(at(9, 10), "Alt", 30000)  -- the week before
+			farm(at(14, 10), "Me", 20000)  -- Monday
+			farm(at(16, 9), "Me", 10000)   -- today
+		end
+
+		it("sums today, this week and all time", function()
+			threeRuns()
+			local idle = View.Idle(db, NOW)
+			assert.equal(10000, idle.todayValue)
+			assert.equal(30000, idle.weekValue)
+			assert.equal(60000, idle.allValue)
+			assert.equal(ns.Gold(30000, { colour = true }), idle.week)
+		end)
+
+		it("splits by character, latest played first", function()
+			threeRuns()
+			local chars = View.Idle(db, NOW).chars
+			assert.equal(2, #chars)
+			assert.equal("Me", chars[1].name)
+			assert.equal(ns.Gold(10000, { colour = true }), chars[1].today)
+			assert.equal("2 runs", chars[1].runs)
+			assert.equal("Alt", chars[2].name)
+			assert.equal("-", chars[2].today)
+			assert.equal("-", chars[2].week)
+			assert.equal(ns.Gold(30000, { colour = true }), chars[2].all)
+		end)
+
+		it("shortens 10,000g and over", function()
+			farm(at(16, 9), "Me", 245000000) -- 24,500g
+			assert.equal("24.5k", View.Idle(db, NOW).all)
+			db = { runs = {} }
+			farm(at(16, 9), "Me", 2450000000) -- 245,000g
+			assert.equal("245k", View.Idle(db, NOW).all)
+			db = { runs = {} }
+			farm(at(16, 9), "Me", 99990000) -- 9,999g
+			assert.equal(ns.Gold(99990000, { colour = true }), View.Idle(db, NOW).all)
+		end)
+
+		it("is the panel once the session is over, and not while it is live", function()
+			threeRuns()
+			assert.is_nil(View.Panel(db, at(16, 9) + 600).idle)
+			local p = View.Panel(db, NOW, "Me")
+			assert.is_table(p.idle)
+			assert.is_nil(p.perHour)
+			assert.is_nil(p.delta)
+			assert.is_nil(p.runID)
+			Run.EndSession(db, at(16, 9) + 120)
+			assert.is_table(View.Panel(db, at(16, 9) + 130).idle)
+		end)
+	end)
+
 	describe("session kickoff", function()
 		local DOT = " \194\183 "
 		local LATER = T + 700 + Run.SESSION_GAP + 100
@@ -177,11 +274,13 @@ describe("View", function()
 			local p = View.Panel(db, LATER + 10)
 			assert.equal("SESSION 2" .. DOT .. "MARAUDON", p.kickoff.title)
 			assert.is_nil(p.delta)
+			assert.is_nil(p.cheer)
 			assert.equal(2, #p.ghost.points)
 			db.open.landed = 0
 			p = View.Panel(db, LATER + 10)
 			assert.is_nil(p.kickoff)
-			assert.is_table(p.delta)
+			-- No loot yet: behind all time, so the cheer and not a fall.
+			assert.is_string(p.cheer)
 			-- The ghost stays until the session's own graph has two points.
 			assert.equal(2, #p.ghost.points)
 		end)
@@ -246,6 +345,18 @@ describe("View", function()
 		assert.equal(ns.Gold(ns.Run.Market(db.open), { colour = true }), v.total.gold)
 	end)
 
+	it("splits vendor spending into repairs and purchases", function()
+		Run.Enter(db, T, "Me", false)
+		Run.Loot(db, T + 1, { id = 3, name = "Rag", quality = 0, count = 2, value = 20 })
+		Run.Leave(db, T + 5)
+		Run.Repair(db, T + 10, 25000)
+		Run.Money(db, T + 10, -25000, true)
+		Run.Money(db, T + 11, -400, true)
+		local v = View.Loot(db, T + 20, View.DefaultSession(db, T + 20))
+		assert.equal(ns.Gold(25000, { colour = true }), v.cash.repairs)
+		assert.equal(ns.Gold(400, { colour = true }), v.cash.purchases)
+	end)
+
 	it("says how each item was priced", function()
 		Run.Enter(db, T, "Me", false)
 		Run.Loot(db, T + 1, { id = 1, name = "Ore", quality = 1, count = 1, value = 100, ah = 1000 })
@@ -287,11 +398,55 @@ describe("View", function()
 		clear(T + 600, 200, 7000)
 		local v = View.Runs(db, T + 900, View.DefaultSession(db, T + 900))
 		assert.equal(3, #v.columns)
-		assert.equal(2, #v.rows)
+		assert.equal(2, v.count)
 		assert.equal("0:50", v.rows[1].splits[1])
 		assert.is_true(v.rows[2].best)
 		assert.is_true(v.rows[2].open)
 		assert.is_false(v.rows[1].open)
+	end)
+
+	it("formats a run's row only when it is read", function()
+		clear(T, 240, 5000)
+		clear(T + 600, 200, 7000)
+		local v = View.Runs(db, T + 900, "all")
+		assert.equal(2, v.count)
+		assert.is_nil(rawget(v.rows, 1))
+		assert.equal("#2", v.rows[2].number)
+		assert.equal(v.rows[2], v.rows[2])
+		assert.is_nil(rawget(v.rows, 1))
+		assert.is_nil(v.rows[3])
+		assert.is_nil(v.rows[0])
+	end)
+
+	it("caps the gold-per-run chart at the latest runs", function()
+		for i = 1, View.CHART_MAX + 5 do
+			clear(T + i * 600, 200, i == 3 and 900000 or 1000 + i)
+		end
+		local v = View.Runs(db, T + (View.CHART_MAX + 6) * 600, "all")
+		assert.equal(View.CHART_MAX + 5, v.count)
+		assert.equal(View.CHART_MAX, #v.chart.runs)
+		assert.equal("#6", v.chart.runs[1].label)
+		assert.equal("#" .. (View.CHART_MAX + 5), v.chart.runs[View.CHART_MAX].label)
+		-- Run #3 is richest overall but not shown: the richest shown is the latest.
+		assert.is_true(v.chart.runs[View.CHART_MAX].best)
+		assert.equal(1, v.chart.runs[View.CHART_MAX].height)
+	end)
+
+	it("formats only the top loot rows asked for, counting them all", function()
+		Run.Enter(db, T, "Me", false)
+		for i = 1, 20 do
+			Run.Loot(db, T + i, { id = i, name = "Gem" .. i, quality = 2, count = 1, value = 100 * i })
+		end
+		local session = View.DefaultSession(db, T + 30)
+		local v = View.Loot(db, T + 30, session, 15)
+		assert.equal(20, v.count)
+		assert.equal(15, #v.items)
+		assert.equal("Gem20", v.items[1].name)
+		assert.equal("Gem6", v.items[15].name)
+		assert.equal(ns.Gold(2000, { colour = true }), v.items[1].total)
+		local all = View.Loot(db, T + 30, session)
+		assert.equal(20, #all.items)
+		assert.equal("Gem1", all.items[20].name)
 	end)
 
 	it("leads the overview with the sources, as the Stats rows have them", function()
@@ -450,13 +605,6 @@ describe("View", function()
 		assert.truthy(line:find("best clear 4:00", 1, true))
 	end)
 
-	it("keeps the coin at or under the cha-ching when either is typed", function()
-		assert.same({ 500, 20000 }, { View.Thresholds(100, 20000, "good", 500) })
-		assert.same({ 30000, 30000 }, { View.Thresholds(100, 20000, "good", 30000) })
-		assert.same({ 1000, 1000 }, { View.Thresholds(5000, 20000, "great", 1000) })
-		assert.same({ 5000, 50000 }, { View.Thresholds(5000, 20000, "great", 50000) })
-		assert.same({ 0, 0 }, { View.Thresholds(5000, 20000, "great", 0) })
-	end)
 	describe("Graph", function()
 		local D = os.date
 
@@ -526,7 +674,7 @@ describe("View", function()
 			assert.equal("Week of " .. D("%b %d", ns.Graph.Monday(g.points[1].at)), g.points[1].label)
 			-- The axis under a week is short; "Week of" stays for the tooltip.
 			assert.equal(D("%b %d", ns.Graph.Monday(g.points[1].at)), g.points[1].axis)
-			assert.equal(g.points[1].label, g.points[1].tip.title)
+			assert.equal(g.points[1].label, g.Tip(g, g.points[1]).title)
 			db = { runs = {} }
 			for i = 0, 40 do clear(T + i * 86400 * 8, 240, 10000) end
 			g = View.Graph(db, T + 400 * 86400, "all")
@@ -539,7 +687,8 @@ describe("View", function()
 			clear(T + 2000, 240, 40000)
 			clear(T + 3000, 240, 10000)
 			local g = View.Graph(db, T + 4000, "all")
-			local tip = g.points[3].tip
+			assert.is_nil(g.points[3].tip) -- built on hover only
+			local tip = g.Tip(g, g.points[3])
 			assert.equal("Run #3", tip.title)
 			assert.equal("Gold", tip.pairs[1][1])
 			assert.equal(g.points[3].money, tip.pairs[1][2])
@@ -556,6 +705,7 @@ describe("View", function()
 			Run.Enter(db, T, "Me", false)
 			local g = View.Graph(db, T + 60, "all")
 			local p = g.points[1]
+			p.tip = g.Tip(g, p)
 			assert.equal("Run #1 (open)", p.tip.title)
 			assert.equal("-", p.tip.pairs[2][2])
 			assert.equal(2, #p.tip.pairs)
@@ -567,6 +717,7 @@ describe("View", function()
 			sessions(12, 3 * 3600)
 			local g = View.Graph(db, T + 90 * 3600, "all")
 			local p = g.points[2]
+			p.tip = View.GraphTip(g, p)
 			assert.equal(p.label, p.tip.title)
 			assert.equal("Gold per run", p.tip.pairs[1][1])
 			assert.same({ "Runs", "2" }, { p.tip.pairs[2][1], p.tip.pairs[2][2] })

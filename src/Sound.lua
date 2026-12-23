@@ -1,19 +1,18 @@
 local _, ns = ...
 
 -- Sounds: a soft ping when party lead lands on this character (time to reset),
--- and a sound for a valuable drop, bigger for a better one. All are the game's
+-- a cha-ching for a valuable drop and a choir for an epic. There was a coin for
+-- lesser drops; the player cut it, as it only ever said "not much". All are the game's
 -- own sounds, played by id. `Pick` makes no game calls (spec/Sound_spec.lua).
 
 local Sound = {}
 ns.Sound = Sound
 
--- The drop sounds are the addon's own files (made by scripts/make_sounds.py):
--- the game's coin clink is the sound looting money already makes, and went
--- unnoticed in a real run. An epic has its own sound (a choir): in the first test the
--- player found some of the sounds too alike (epic was the cha-ching again).
+-- The drop sounds are the addon's own files (made by scripts/make_sounds.py).
+-- An epic has its own sound (a choir): in the first test the player found the
+-- sounds too alike (epic was the cha-ching again).
 local MEDIA = "Interface\\AddOns\\" .. ns.name .. "\\media\\"
 Sound.files = {
-	coin = MEDIA .. "coin.mp3",
 	chaching = MEDIA .. "chaching.mp3",
 	epic = MEDIA .. "epic.mp3",
 }
@@ -22,7 +21,6 @@ Sound.files = {
 -- too, the kit is what plays only if the file will not.
 Sound.kits = {
 	leader = 3175,  -- MAP_PING: a soft ping
-	coin = 120,     -- LOOT_WINDOW_COIN_SOUND
 	chaching = 878, -- IG_QUEST_LIST_COMPLETE
 	epic = 31578,   -- UI_EPICLOOT_TOAST
 	milestone = 888, -- LEVEL_UP: a Career milestone passed
@@ -30,11 +28,11 @@ Sound.kits = {
 
 Sound.EPIC = 4 -- item quality
 
-local RANK = { coin = 1, chaching = 2, epic = 3 }
+local RANK = { chaching = 1, epic = 2 }
 local BURST = 1.5 -- one sound for a loot window's worth of drops
 
--- Which sound a drop earns: "epic" for an epic or better, else by what the
--- stack is worth (copper): "chaching" from cfg.great, "coin" from cfg.good.
+-- Which sound a drop earns: "epic" for an epic or better, "chaching" for a stack
+-- worth cfg.great copper or more, else none.
 function Sound.Pick(quality, value, cfg)
 	if type(quality) == "number" and quality >= Sound.EPIC then
 		return "epic"
@@ -44,8 +42,6 @@ function Sound.Pick(quality, value, cfg)
 	end
 	if value >= cfg.great then
 		return "chaching"
-	elseif value >= cfg.good then
-		return "coin"
 	end
 	return nil
 end
@@ -87,8 +83,8 @@ function Sound.Play(kind)
 end
 
 -- Several drops from one corpse arrive together, in no useful order: in a real
--- run a 40s pattern played its coin and the 2g rifle after it started its
--- cha-ching on top, so the player heard the coin. So the first drop waits
+-- run a lesser drop's sound started first and the cha-ching for the rifle after
+-- it was lost on top. So the first drop waits
 -- Sound.WAIT for the rest of its loot window, and only the best sound plays;
 -- after that, a sound no better than it is skipped for BURST seconds.
 Sound.WAIT = 0.3
@@ -123,14 +119,14 @@ end
 
 local queue = {}
 
--- A drop worth `value` copper. A cha-ching or an epic also gets a chat line
--- (`note` says where the price came from).
+-- A drop worth `value` copper. It also gets a chat line (`note` says where the
+-- price came from).
 function Sound.Drop(quality, value, link, note)
 	local kind = Sound.Pick(quality, value, ns.db.sounds)
 	if not kind then
 		return
 	end
-	if ns.db.sounds.on and kind ~= "coin" then
+	if ns.db.sounds.on then
 		ns.Print((kind == "epic" and "Epic drop: " or "Drop: ") .. tostring(link) .. " " .. ns.Money(value)
 			.. (note or ""))
 	end
@@ -174,15 +170,15 @@ function Sound.LeaderCheck(quiet)
 		return
 	end
 	Sound.Play("leader")
+	ns.UI.EdgeFlash()
 	ns.Print("You are party leader now: the instance can be reset.")
 end
 
 -- Plays each sound a second apart so they can be told apart.
 function Sound.Test()
-	local order = { "leader", "coin", "chaching", "epic" }
+	local order = { "leader", "chaching", "epic" }
 	local label = {
 		leader = "party lead is yours",
-		coin = "coin - a drop worth " .. ns.Coins(ns.db.sounds.good) .. " or more",
 		chaching = "cha-ching - a drop worth " .. ns.Coins(ns.db.sounds.great) .. " or more",
 		epic = "epic drop",
 	}
@@ -190,6 +186,9 @@ function Sound.Test()
 		ns.After((i - 1) * 2, function()
 			ns.Print("Sound: " .. label[kind])
 			Emit(kind)
+			if kind == "leader" then
+				ns.UI.EdgeFlash()
+			end
 		end)
 	end
 end

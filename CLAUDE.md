@@ -5,7 +5,8 @@ any 5-man dungeon (it began as Maraudon only): run times, boss splits, gold per 
 loot by source (bosses, mobs, pickpocket, boxes, gathering), and the extra mobs dragged
 along. The design for the move to any dungeon is
 `docs/superpowers/specs/2026-12-18-any-dungeon-design.md`.
-Saved account-wide in `OneMoreRunDB`. The comment block at the top of each `src/` file
+The vision (README `## Vision`): any dungeon, every farming style, and results players
+can share and compare; weigh features against it. Saved account-wide in `OneMoreRunDB`. The comment block at the top of each `src/` file
 holds the "why" for that module.
 
 This file follows https://code.claude.com/docs/en/best-practices: it lists only what
@@ -78,10 +79,11 @@ but not yet played.
 - A run's time is entry to the last route boss (`Run.Time`). Do not fold herbing,
   looting or the trip out into it; that time belongs to the session clock.
 - The addon was MaraFarmer until v0.2 (repo, folder, `MaraFarmerDB`, `/mf`). The game
-  names the saved file after the addon folder, so old data does not load by itself:
-  `scripts/install.ps1` copies each account's `MaraFarmer.lua` to `OneMoreRun.lua` once
-  and removes the old addon folder, and refuses while the game is open. The display
-  name lives only in `ns.TITLE`; media paths use the folder name (`ns.name`).
+  names the saved file after the addon folder, so old data does not load by itself;
+  players move it by hand (README, "Coming from MaraFarmer"). The display name lives
+  only in `ns.TITLE`; media paths use the folder name (`ns.name`).
+- `scripts/install.ps1` can run with the game open: Forever re-reads the AddOns folder
+  on `/reload`, new files and bindings included, so no restart is needed.
 - Every `ns.Debug` note is kept in `OneMoreRunDB.log` whether or not `/omr debug` is on.
   After the user reloads, read it from the SavedVariables file (`OneMoreRun.lua` under
   the game's `WTF/Account/<account>/SavedVariables`) before asking what they saw.

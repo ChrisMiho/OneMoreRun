@@ -226,12 +226,18 @@ end
 
 -- Vertical gradient from colour c1 to c2 ({ r, g, b, a } each). Tries SetGradient
 -- with CreateColor, then SetGradientAlpha, then a flat c2.
+-- The chart calls this per fill column, so the two colours are made once and reset
+-- with SetRGBA (SetGradient copies them; Leatrix Maps reuses its pair the same way).
+local gradFrom, gradTo
 function Anim.Gradient(texture, orientation, c1, c2)
 	texture:SetColorTexture(1, 1, 1, 1)
 	if texture.SetGradient and CreateColor then
-		local from = CreateColor(c1[1], c1[2], c1[3], c1[4] or 1)
-		local to = CreateColor(c2[1], c2[2], c2[3], c2[4] or 1)
-		if pcall(texture.SetGradient, texture, orientation, from, to) then return end
+		if not gradFrom then
+			gradFrom, gradTo = CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0)
+		end
+		gradFrom:SetRGBA(c1[1], c1[2], c1[3], c1[4] or 1)
+		gradTo:SetRGBA(c2[1], c2[2], c2[3], c2[4] or 1)
+		if pcall(texture.SetGradient, texture, orientation, gradFrom, gradTo) then return end
 	end
 	if texture.SetGradientAlpha and pcall(texture.SetGradientAlpha, texture, orientation,
 		c1[1], c1[2], c1[3], c1[4] or 1, c2[1], c2[2], c2[3], c2[4] or 1) then

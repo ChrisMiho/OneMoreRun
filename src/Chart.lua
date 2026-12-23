@@ -12,7 +12,8 @@ local _, ns = ...
 --
 -- Every region comes from pools (UI.Kit's) that each draw reuses; the ones a draw
 -- does not use are hidden. A redraw happens every 0.5 s while looting, so a draw
--- without `animate` shows everything at once and builds nothing new. With
+-- without `animate` shows everything at once and builds nothing new, and one that
+-- would draw what is already there (Chart:Signature) skips the layout. With
 -- `animate` (the window opening, switching to Overview or to another session, a new
 -- point, the panel's switch flipped; not the panel strip unfolding) and motion
 -- allowed, an OnUpdate reveals segments, columns and points left to right over
@@ -65,8 +66,10 @@ local LABEL_EDGE = 6         -- px between the mini strip's right edge and the l
 local STEPS = 8          -- curve samples per span between points
 local COLUMN = 2         -- fill column width, px
 local DASH, GAP = 3, 4   -- the average line
+local SLIVER = 1e-6       -- px: a dash or a piece shorter than this is done
 local MINI_DOTS = 12     -- the mini style leaves plain dots out past this many points
 local DRAW_IN = 1.1      -- seconds
+local RELAYOUT_HZ = 20   -- most whole-strip layouts a second while the mini plot rescales
 local MONEY_ROOM = 38    -- px between points below which ordinary gold labels go (full)
 local AXIS_GAP = 6       -- px kept clear between two x-axis labels (full)
 local WHITE = { 1, 1, 1 }
@@ -310,21 +313,27 @@ function Chart:Areas(curve, from, to, base, ay, theme, depth)
 		depth = math.max(base - top, 1)
 	end
 	local a = theme.accent
-	local x = from
+	-- Gradient reads its colours at once, so every column shares these two.
+	local clear, solid = { a[1], a[2], a[3], 0 }, { a[1], a[2], a[3], 0 }
+	local x, at = from, 1
 	while x < to do
 		local w = math.min(COLUMN, to - x)
-		local cy = Graph.YAt(curve, x + w / 2)
+		local cy, i = Graph.YAtFrom(curve, x + w / 2, at)
+		at = i or at
 		if base - cy > 0.5 then
 			local col = self:Box(self:Get("fill"), x, cy, w, base - cy)
-			Anim.Gradient(col, "VERTICAL", { a[1], a[2], a[3], 0 }, { a[1], a[2], a[3], 0.5 * (base - cy) / depth })
+			solid[4] = 0.5 * (base - cy) / depth
+			Anim.Gradient(col, "VERTICAL", clear, solid)
 			self:Reveal(x, col)
 		end
 		if ay and math.abs(ay - cy) > 0.5 then
 			local above = cy < ay
-			local band = self:Box(self:Get("band"), x, math.min(cy, ay), w, math.abs(ay - cy))
-			band:SetDrawLayer("BORDER", 1)
-			Kit().Fill(band, above and theme.pos or theme.neg, 0.2)
-			self:Reveal(x, band)
+			if above or self.style ~= "mini" then
+				local band = self:Box(self:Get("band"), x, math.min(cy, ay), w, math.abs(ay - cy))
+				band:SetDrawLayer("BORDER", 1)
+				Kit().Fill(band, above and theme.pos or theme.neg, 0.2)
+				self:Reveal(x, band)
+			end
 		end
 		x = x + COLUMN
 	end
@@ -350,7 +359,7 @@ function Chart:Point(p, x, y, theme, n, last, money, axis)
 	local full, light = self.style == "full", Light(theme.accent)
 	local coin, epic = theme.bar.coin, Epic()
 	local marker = p.epic and epic or (p.spike and coin or light)
-	local tone = p.above == nil and theme.text or (p.above and theme.pos or theme.neg)
+	local tone = p.above == nil and theme.text or (p.above and theme.pos or self:Below(theme))
 
 	if p.spike then
 		self:Reveal(x, self:Disc(x, y, full and 22 or 16, coin, 0.3, 0))
@@ -475,7 +484,15 @@ function Chart:Draw(g, width, height, animate)
 	end
 	local reveal = not Anim.Reduced() and (animate or carry)
 	self:Track(g, reveal)
-	self:Layout()
+	-- The panel redraws every 0.5 s while looting, mostly with nothing new to show:
+	-- then the regions from the last Layout stay as they are and only the live layer
+	-- (cheap, and its tip may have moved) is redrawn. A reveal, starting or carried
+	-- on, always lays out, since it hides and re-shows the regions.
+	if reveal or carry or self:Signature() ~= self.drawn then
+		self:Layout()
+	else
+		self:DrawLive()
+	end
 	self.frame:Show()
 
 	if reveal then
@@ -491,10 +508,47 @@ function Chart:Draw(g, width, height, animate)
 	end
 end
 
+-- Everything Layout's base draw reads, as one string: two equal signatures draw the
+-- same regions. The live tip is left out (DrawLive draws it), so is the hover and
+-- tooltip text (read from self.g when shown). Themes are cached, so a theme's table
+-- stands for its colours.
+local sig = {}
+local function Put(v)
+	sig[#sig + 1] = tostring(v)
+end
+
+function Chart:Signature()
+	local g = self.g
+	for i = #sig, 1, -1 do
+		sig[i] = nil
+	end
+	Put(self.style); Put(self.width); Put(self.height); Put(self.theme); Put(Anim.Reduced())
+	Put(self.live ~= nil)
+	if self.live then
+		Put(self.lo); Put(self.hi)
+	else
+		Put(g.lo); Put(g.hi)
+	end
+	Put(g.avg); Put(#g.points)
+	for _, p in ipairs(g.points) do
+		Put(p.value); Put(p.over); Put(p.spike); Put(p.epic); Put(p.open); Put(p.best); Put(p.above)
+		Put(p.money); Put(p.axis or p.label)
+	end
+	local ghost = self.style == "mini" and g.ghost
+	Put(ghost and #ghost.points or -1)
+	if ghost then
+		for _, p in ipairs(ghost.points) do
+			Put(p.value)
+		end
+	end
+	return table.concat(sig, "\1")
+end
+
 -- Lays out the whole graph from self.g. With a live run (mini) the plot's lo / hi
 -- are the displayed ones (self.lo / self.hi), the open point sits at the displayed
--- tip, and its span is left to DrawLive. Called by Draw, and by the live ticker on
--- each frame of an eased rescale: it reuses the pools, so it builds nothing new.
+-- tip, and its span is left to DrawLive. Called by Draw, and by the live ticker
+-- during an eased rescale (at most RELAYOUT_HZ): it reuses the pools, so it builds
+-- nothing new.
 function Chart:Layout()
 	local g, s, theme, width, height = self.g, self.s, self.theme, self.width, self.height
 	local full, live = self.style == "full", self.live
@@ -573,6 +627,7 @@ function Chart:Layout()
 		self.plot = nil
 	end
 	self:DrawLive(true)
+	self.drawn = self:Signature()
 end
 
 -- Reveals the draw left to right, `from` seconds already in (self.revealT counts
@@ -668,11 +723,17 @@ function Chart:CheckCross()
 	return true
 end
 
+-- The colour for below average: red in the window's chart, the theme's second
+-- colour in the panel's strip, which never scolds (src/UI.lua).
+function Chart:Below(theme)
+	return self.style == "mini" and theme.accent2 or theme.neg
+end
+
 -- A dashed straight line from a to b (the faint start). `sub` defaults to 2.
 function Chart:Dashed(a, b, thickness, c, alpha, sub)
 	local dx, dy = b[1] - a[1], b[2] - a[2]
 	local length = math.sqrt(dx * dx + dy * dy)
-	if length < 0.5 then
+	if not (length >= 0.5 and length < math.huge) then
 		return
 	end
 	local ux, uy = dx / length, dy / length
@@ -692,16 +753,19 @@ function Chart:DashedPath(pts, thickness, c, alpha, sub)
 		local a, b = pts[i], pts[i + 1]
 		local dx, dy = b[1] - a[1], b[2] - a[2]
 		local length = math.sqrt(dx * dx + dy * dy)
+		if length ~= length or length == math.huge then
+			length = 0
+		end
 		local ux, uy = length > 0 and dx / length or 0, length > 0 and dy / length or 0
 		local d = 0
-		while d < length do
+		while length - d > SLIVER do
 			local e = math.min(d + left, length)
 			if on then
 				self:Segment({ a[1] + ux * d, a[2] + uy * d }, { a[1] + ux * e, a[2] + uy * e }, thickness, c, alpha, sub)
 			end
 			left = left - (e - d)
 			d = e
-			if left <= 0 then
+			if left <= SLIVER then
 				on = not on
 				left = on and DASH or GAP
 			end
@@ -806,7 +870,7 @@ function Chart:DrawLive(register)
 			self.liveArrow = layer:Icon(Kit().ARROW_UP, b[1], b[2] - 5, 8, marker)
 		end
 		-- The gold counts up with the tip (never past the value, through the overshoot).
-		local tone = p.above == nil and theme.text or (p.above and theme.pos or theme.neg)
+		local tone = p.above == nil and theme.text or (p.above and theme.pos or self:Below(theme))
 		local money = live.started and ns.Gold(math.min(self.tip, live.value), COLOUR) or p.money
 		layer:Label(money, self.width - LABEL_EDGE, b[2], 10, live.started and tone or theme.muted, "RIGHT")
 		if register then
@@ -1158,7 +1222,12 @@ function Chart:Tick(dt)
 		local rescale, moved = lo ~= self.lo or hi ~= self.hi, tip ~= self.tip
 		self.tip, self.vel, self.lo, self.hi = tip, vel, lo, hi
 		local crossed = self:CheckCross()
-		if rescale then
+		-- A rescale re-lays the whole strip, so while it eases that runs at most
+		-- RELAYOUT_HZ; the frame it lands on the target always lays out, so it ends exact.
+		local landed = lo == g.lo and hi == g.hi
+		self.sinceLayout = (self.sinceLayout or 0) + dt
+		if rescale and (landed or self.sinceLayout >= 1 / RELAYOUT_HZ) then
+			self.sinceLayout = 0
 			self:Layout()
 		elseif moved or crossed then
 			self:DrawLive()
@@ -1196,7 +1265,9 @@ end
 --------------------------------------------------------------------------
 
 function Chart:Tooltip(hit, p, theme)
-	local tip = p.tip
+	-- View.Graph builds the tip only now, on hover (g.Tip); p.tip if one was given.
+	local model = self.g
+	local tip = p.tip or (model and model.Tip and model.Tip(model, p))
 	if not tip then
 		return
 	end
@@ -1205,7 +1276,7 @@ function Chart:Tooltip(hit, p, theme)
 	GameTooltip:SetText(tip.title, t[1], t[2], t[3])
 	for i, pair in ipairs(tip.pairs) do
 		if full or i == 1 or pair[3] ~= nil then
-			local c = pair[3] == nil and WHITE or (pair[3] and theme.pos or theme.neg)
+			local c = pair[3] == nil and WHITE or (pair[3] and theme.pos or (full and theme.neg or WHITE))
 			GameTooltip:AddDoubleLine(pair[1], pair[2], m[1], m[2], m[3], c[1], c[2], c[3])
 		end
 	end
@@ -1246,7 +1317,7 @@ function Chart:Hover(i)
 		Kit().Fill(self:Box(piece, x - 0.5, gy, 1, 2), theme.text, 0.35)
 		piece:Show()
 	end
-	local tone = p.above == nil and theme.accent or (p.above and theme.pos or theme.neg)
+	local tone = p.above == nil and theme.accent or (p.above and theme.pos or self:Below(theme))
 	if not self.ring then
 		self.ring = Maker("OVERLAY", true)(self)
 		self.ring:SetDrawLayer("OVERLAY", 6)
@@ -1293,6 +1364,7 @@ function Chart:Clear()
 	Kit().PoolFinish(self)
 	self.g, self.xy, self.money, self.hits = nil, nil, {}, {}
 	self.live, self.plot, self.liveRun, self.glintT = nil, nil, nil, nil
+	self.drawn = nil
 	self:ClearGhost()
 	self:DrawLive()
 	self:StopFx()
