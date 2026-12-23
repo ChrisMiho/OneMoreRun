@@ -58,7 +58,9 @@ local _, ns = ...
 -- destroyed / destroyedValue,
 -- loot = { [itemID] = { name, q (quality), n (count), v (vendor each), w (worth each, latest pickup),
 -- wt (worth total, exact against marketValue),
--- b (bind type or nil), k (gathering kind or nil), s (the run.by bucket it went in) } }
+-- b (bind type or nil), k (gathering kind or nil), s (the run.by bucket it went in),
+-- c / sc (item class and subclass ids) and e (equip slot, e.g. "INVTYPE_FINGER"), each nil
+-- when the game gave none and on entries saved before they were kept } }
 -- (absent on older runs; partial on a run open across an upgrade),
 -- trash = { [npcID] = corpses looted }, trashTotal, pulls, combat, deaths,
 -- picks (successful Pick Pocket casts), boxes (boxes opened from the bags),
@@ -652,7 +654,7 @@ function Run.Worth(item)
 	return math.max(vendor, math.floor((item.ah or 0) * Run.AH_CUT))
 end
 
--- item = { id, name, quality, count, value, ah, kind, source }: value is the
+-- item = { id, name, quality, count, value, ah, kind, source, class, subclass, slot }: value is the
 -- vendor price of one, ah its auction price when it can be sold there, kind
 -- "skin", "herb" or "mine" for gathered materials, source "boss" / "mob" / "other" for
 -- what it was looted from. Gathered materials are their own source, whatever
@@ -691,6 +693,9 @@ function Run.Loot(db, now, item)
 			entry = {
 				name = item.name, q = quality, n = 0, v = item.value or 0, w = worth, wt = 0,
 				b = item.bind, k = item.kind, s = key,
+				c = type(item.class) == "number" and item.class or nil,
+				sc = type(item.class) == "number" and type(item.subclass) == "number" and item.subclass or nil,
+				e = type(item.slot) == "string" and item.slot ~= "" and item.slot or nil,
 			}
 			run.loot[item.id] = entry
 		end

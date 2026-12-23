@@ -28,6 +28,22 @@ describe("Theme", function()
 		end
 	end)
 
+	it("has a colour for every segment of the loot bar's flavors, the new ones distinct", function()
+		for _, key in ipairs(Theme.ORDER) do
+			local t, seen = Theme.Get(key), {}
+			for _, k in ipairs(ns.Data.TYPES) do assert.is_table(t.bar[k], key .. ".bar." .. k) end
+			for _, k in ipairs({ "ah", "vendor", "rest" }) do assert.is_table(t.bar[k], key .. ".bar." .. k) end
+			for _, k in ipairs({ "weapon", "armor", "jewel", "cloth", "cook", "potion", "recipe", "ah", "vendor" }) do
+				local hex = table.concat(t.bar[k], ",")
+				assert.is_nil(seen[hex], key .. ": " .. k .. " matches " .. tostring(seen[hex]))
+				seen[hex] = k
+			end
+			assert.equal(t.bar.skin, t.bar.leather)
+			assert.equal(t.bar.herb, t.bar.herbs)
+			assert.equal(t.bar.mine, t.bar.ore)
+		end
+	end)
+
 	it("converts hex to 0..1 colour", function()
 		local r, g, b = Theme.Hex("FFD100")
 		assert.equal(1, r)

@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The session picker says where each session was: "Dec 22 23:47, Blackrock Spire, 2 runs, 1.8/hr". A session that mixed dungeons says "2 dungeons".
+- Career's Kills is a short list instead of a wall of cards: it opens on your five most killed bosses, and a button for each dungeon you have a kill in shows that dungeon's bosses in route order. Each boss is one row (kills, the bar to its next round number, hover for the rest), named from its own dungeon.
+
+- The panel's loot bar comes in five flavors: click it to move to the next, and your choice is kept. By source (as before), by rarity (epic, rare, uncommon, common, poor, in the game's colours), by type (weapons, armor, jewelry, cloth, leather, herbs, ore, cooking, consumables, recipes, junk), by where it sells (auction or vendor), and the big hitters (the three items worth the most, each named, against everything else). Every flavor adds up to the run's gold, and the "+gold" on a pickup takes the colour of the segment it landed in. The type flavor needs an item looted with this version: anything picked up before shows as "Other".
 - Debug notes (`/omr debug`) are headed "OneMoreRun" in grey instead of the old "MF".
 - Stepping out of a dungeon alive (to vendor, mail, repair) and walking back in no longer has to split your run: the first thing you loot inside tells whether it is the same instance, and if it is, the run carries on as one. Until then the panel shows "Same run?" in place of the split to join them by hand, and `/omr same` does the same. This works after ending the session outside too: walk back into the same instance within 30 minutes and the run, and the session, carry on.
 - The panel can be made wider: drag the small grip in its bottom-right corner (hidden while the panel is locked or click-through). Its left edge stays put and the width is kept.

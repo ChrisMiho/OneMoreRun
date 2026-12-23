@@ -379,16 +379,18 @@ local function GatherKind(itemID, classID, subclassID, subType)
 	return nil
 end
 
+local untyped = {} -- item ids already noted as of no known type (this session)
+
 local function RecordItem(link, count, retried, source, gathering, bossNpc)
 	-- Claim the source now: by the time a retry runs, the loot window's
 	-- contents may have expired. A boss item keeps which boss it came from.
 	if not source then
 		source, bossNpc = ns.Source.ClaimItem(pool, ns.Now(), ns.ItemID(link), count)
 	end
-	local ok, name, _, quality, _, _, _, subType, _, _, _, price, classID, subclassID, bindType
+	local ok, name, _, quality, _, _, _, subType, _, slot, _, price, classID, subclassID, bindType
 		= pcall(GetItem, link)
 	name, quality, price = ns.Plain(name), ns.Plain(quality), ns.Plain(price)
-	subType = ns.Plain(subType)
+	subType, slot = ns.Plain(subType), ns.Plain(slot)
 	classID, subclassID, bindType = ns.Plain(classID), ns.Plain(subclassID), ns.Plain(bindType)
 	-- false once decided "not gathered", so a retry does not ask again later
 	if gathering == nil then
@@ -411,16 +413,25 @@ local function RecordItem(link, count, retried, source, gathering, bossNpc)
 		bind = bindType,
 		kind = gathering or nil,
 		source = source,
+		class = classID, subclass = subclassID, slot = slot,
 	}
 	local run = Run.Loot(ns.db, ns.Now(), item)
 	if not run then
 		return -- not the farm's: looted outside, and not from a box
 	end
+	-- The loot bar's type view (Data.TypeOf) rests on ids Forever documents nowhere:
+	-- note, once per item, what it could not place, so a wrong id shows in the log.
+	if item.id and not untyped[item.id]
+		and ns.Data.TypeOf(classID, subclassID, slot, item.quality, item.kind) == "other" then
+		untyped[item.id] = true
+		ns.Debug("type other", item.name, "class", tostring(classID), "subclass", tostring(subclassID),
+			"slot", tostring(slot))
+	end
 	local worth = Run.Worth(item)
 	if ns.UI then
 		-- The bucket Run.Loot put it in: the gathering kind, else where it dropped.
 		-- Protected: a drawing error must not cost the sound or the junk check below.
-		ns.Protect(ns.UI.Gained, item.kind or item.source or "other", worth * count)
+		ns.Protect(ns.UI.Gained, item.kind or item.source or "other", worth * count, item)
 		if source == "boss" and bossNpc then
 			-- Every boss item goes on that boss's card (which folds the commons);
 			-- if the card is gone, the row is dropped.

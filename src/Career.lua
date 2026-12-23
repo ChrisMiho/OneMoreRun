@@ -103,7 +103,12 @@ local function Walk(db)
 		for _, kill in ipairs(run.kills) do
 			local boss = c.bosses[kill.id]
 			if not boss then
-				boss = { name = kill.name, kills = 0, fights = 0, sumFight = 0, firstAt = run.startAt + kill.at }
+				-- Its dungeon is the one it was first killed in: the Kills list is
+				-- shown per dungeon.
+				boss = {
+					name = kill.name, kills = 0, fights = 0, sumFight = 0, firstAt = run.startAt + kill.at,
+					dungeon = Run.Dungeon(run),
+				}
 				c.bosses[kill.id] = boss
 			end
 			boss.kills = boss.kills + 1

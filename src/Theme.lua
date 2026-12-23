@@ -43,6 +43,15 @@ local HEX = {
 	},
 }
 
+-- The loot bar's other flavors (src/Flavor.lua), the same in every theme: what kind
+-- of thing an item is, and where it sells. Leather, herbs and ore take the theme's
+-- skinning, herbalism and mining colours; junk and "everything else" the muted one.
+local FLAVOUR = {
+	weapon = "E5534B", armor = "7C8CFF", jewel = "F29BFF", cloth = "F2E3C2", cook = "FF9F45", potion = "3FD0C9",
+	recipe = "B9E05A", ah = "5FD38D", vendor = "C9A66B",
+}
+local ALIAS = { leather = "skin", herbs = "herb", ore = "mine" }
+
 -- "FFD100" -> 1, 0.82, 0
 function Theme.Hex(hex)
 	return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
@@ -56,7 +65,8 @@ local cache = {}
 
 -- The theme's colours, each { r, g, b } in 0..1: bg, panel, accent, accent2, text,
 -- muted, pos, neg, hdr1 / hdr2 (header gradient), bar[source key] for each of
--- Stats.BUCKETS ("other" is the muted colour), money.gold / silver / copper, and
+-- Stats.BUCKETS ("other" is the muted colour) and for the loot bar's other flavors
+-- (every Data.TYPES key, "ah", "vendor", "rest"), money.gold / silver / copper, and
 -- crest = { texture, coords = { left, right, top, bottom } }.
 function Theme.Get(key)
 	if cache[key] then
@@ -71,6 +81,13 @@ function Theme.Get(key)
 		t.bar[source] = Colour(value)
 	end
 	t.bar.other = t.muted
+	for segment, value in pairs(FLAVOUR) do
+		t.bar[segment] = Colour(value)
+	end
+	for segment, source in pairs(ALIAS) do
+		t.bar[segment] = t.bar[source]
+	end
+	t.bar.junk, t.bar.rest = t.muted, t.muted
 	-- The same in every theme (ns.COIN_HEX, src/Util.lua).
 	for coin, value in pairs(ns.COIN_HEX) do
 		t.money[coin] = Colour(value)

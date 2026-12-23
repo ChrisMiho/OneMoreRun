@@ -101,6 +101,9 @@ local ARM_TIME = 3                 -- seconds the new-session flag waits for its
 local COLOUR = { colour = true }
 -- Legend words: the source labels (Stats.LABELS), shortened where they would crowd the panel.
 local LEGEND = setmetatable({ herb = "Herbs", coin = "Coin" }, { __index = ns.Stats.LABELS })
+-- The same for the bar's other flavors (src/Flavor.lua), whose segments carry their own label.
+local LEGEND_SHORT = { ah = "Auction", ore = "Ore", potion = "Potions", rest = "The rest" }
+local LEGEND_MAX = 14              -- characters of an item's name in the legend (the big hitters)
 -- Used when the client has no ITEM_QUALITY_COLORS.
 local QUALITY = {
 	[0] = { 0.62, 0.62, 0.62 }, { 1, 1, 1 }, { 0.12, 1, 0 }, { 0, 0.44, 0.87 }, { 0.64, 0.21, 0.93 }, { 1, 0.5, 0 },
@@ -120,6 +123,7 @@ local PaintCard                    -- colours a boss card (defined with the card
 local ribbons = {}                 -- the ribbon queue (src/Ribbon.lua)
 local pending                      -- a coalesced rebuild is waiting
 local Redraw                       -- rebuilds and draws the panel now (defined with the frame)
+local SegColour                    -- a bar segment's colour from its colourKey (defined with QualityColour)
 
 --------------------------------------------------------------------------
 -- Small builders
@@ -918,8 +922,9 @@ local function BuildRun(body)
 	w.splitFlash:SetAlpha(0)
 	BuildWaiting(run)
 
-	-- Line 4: the source bar, its shine and the legend.
-	local bar = CreateFrame("Frame", nil, body)
+	-- Line 4: the loot bar, its shine and the legend. A click moves to the next
+	-- flavor (src/Flavor.lua); a Button, so a drag of the panel is not a click.
+	local bar = CreateFrame("Button", nil, body)
 	bar:SetSize(INNER, BAR_HEIGHT)
 	bar:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -60)
 	pcall(bar.SetClipsChildren, bar, true)
@@ -932,6 +937,9 @@ local function BuildRun(body)
 	end)
 	bar:SetScript("OnLeave", function()
 		GameTooltip:Hide()
+	end)
+	bar:SetScript("OnClick", function(self)
+		ns.Protect(UI.NextFlavor, self)
 	end)
 	w.bar = bar
 	w.barBg = Solid(bar, "BACKGROUND")
@@ -1292,8 +1300,21 @@ local function Paint()
 	end
 end
 
+-- The legend's word for a segment: the short source names on the source bar, else
+-- the segment's own label, an item's name cut to fit.
+local function LegendText(seg, flavor)
+	if flavor == "source" then
+		return LEGEND[seg.key] or seg.label or seg.key
+	end
+	local text = LEGEND_SHORT[seg.key] or seg.label or seg.key
+	if #text > LEGEND_MAX then
+		text = text:sub(1, LEGEND_MAX - 3) .. "..."
+	end
+	return text
+end
+
 -- Segment widths from the values, rounded so they meet edge to edge.
-local function DrawBar(bar)
+local function DrawBar(bar, flavor)
 	local total = 0
 	for _, seg in ipairs(bar) do
 		total = total + seg.value
@@ -1311,7 +1332,7 @@ local function DrawBar(bar)
 			tex:ClearAllPoints()
 			tex:SetPoint("TOPLEFT", w.bar, "TOPLEFT", x, 0)
 			tex:SetSize(right - x, BAR_HEIGHT)
-			Fill(tex, theme.bar[seg.colourKey] or theme.bar.other)
+			Fill(tex, SegColour(seg.colourKey))
 			tex:Show()
 		else
 			tex:Hide()
@@ -1322,7 +1343,7 @@ local function DrawBar(bar)
 		w.segs[i]:Hide()
 	end
 
-	-- The legend: a dot and the source's key, as many as fit on one line.
+	-- The legend: a dot and the segment's name, as many as fit on one line.
 	local left = 0
 	for i, seg in ipairs(bar) do
 		local item = w.legend[i]
@@ -1331,7 +1352,7 @@ local function DrawBar(bar)
 			item.dot:SetSize(6, 6)
 			w.legend[i] = item
 		end
-		item.text:SetText(LEGEND[seg.key] or seg.label or seg.key)
+		item.text:SetText(LegendText(seg, flavor))
 		local width = 6 + 3 + item.text:GetStringWidth() + 8
 		local fits = left + width - 8 <= INNER
 		item.dot:SetShown(fits)
@@ -1341,7 +1362,7 @@ local function DrawBar(bar)
 			item.dot:SetPoint("TOPLEFT", w.bar, "BOTTOMLEFT", left, -6)
 			item.text:ClearAllPoints()
 			item.text:SetPoint("LEFT", item.dot, "RIGHT", 3, 0)
-			Fill(item.dot, theme.bar[seg.colourKey] or theme.bar.other)
+			Fill(item.dot, SegColour(seg.colourKey))
 			Ink(item.text, theme.muted)
 		end
 		left = left + width
@@ -1674,7 +1695,7 @@ local function Draw(p, now)
 		w.splitName:SetText("")
 	end
 	ShowWaiting(waiting)
-	DrawBar(p.bar or {})
+	DrawBar(p.bar or {}, p.flavor)
 	w.body:SetHeight(BODY_FULL)
 	frame:SetHeight(HEADER + 3 + BODY_FULL + DrawGraph())
 end
@@ -1767,16 +1788,16 @@ function UI.LedgerTooltip(owner)
 	GameTooltip:Show()
 end
 
--- The bar's tooltip: each source's gold and share, then the vendor-only total.
+-- The bar's tooltip: each segment's gold and share, then the vendor-only total.
 function UI.BarTooltip(owner)
 	local p = model
 	if not p or not p.runID then
 		return
 	end
 	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
-	GameTooltip:SetText("This run by source", theme.text[1], theme.text[2], theme.text[3])
+	GameTooltip:SetText(p.barTitle or "This run", theme.text[1], theme.text[2], theme.text[3])
 	for _, seg in ipairs(p.bar or {}) do
-		local c = theme.bar[seg.colourKey] or theme.bar.other
+		local c = SegColour(seg.colourKey)
 		GameTooltip:AddDoubleLine(seg.label, seg.gold .. "  " .. seg.pct, c[1], c[2], c[3], 1, 1, 1)
 	end
 	local m = theme.muted
@@ -1784,7 +1805,21 @@ function UI.BarTooltip(owner)
 	if p.est then
 		GameTooltip:AddLine("Includes auction prices (est)", m[1], m[2], m[3])
 	end
+	GameTooltip:AddLine("Click for the next view", m[1], m[2], m[3])
 	GameTooltip:Show()
+end
+
+-- A click on the bar: the next flavor, kept in db.hud.flavor. The bar is redrawn
+-- now (not on the coalesced refresh) so the tooltip under the mouse can follow.
+function UI.NextFlavor(owner)
+	ns.db.hud.flavor = ns.Flavor.Next(ns.db.hud.flavor)
+	Redraw()
+	if w.bar:IsShown() then
+		Play(w.shine, w.shineAnim)
+	end
+	if owner and owner:IsMouseOver() then
+		UI.BarTooltip(owner)
+	end
 end
 
 --------------------------------------------------------------------------
@@ -1798,7 +1833,7 @@ local function ShowChip(shown)
 	local chip = chips[nextChip]
 	nextChip = nextChip % #chips + 1
 	chip.text:SetText("+" .. ns.Gold(shown.amount))
-	Ink(chip.text, theme.bar[shown.key] or theme.bar.other)
+	Ink(chip.text, SegColour(shown.key))
 	chip:SetWidth(chip.text:GetStringWidth() + 12)
 	chip:Show()
 	if chip.ag then
@@ -1850,12 +1885,15 @@ function Flush()
 	QueueFlush()
 end
 
--- Gold just gained: `key` is the source (a Stats.BUCKETS key), `amount` copper.
+-- Gold just gained: `key` is the source (a Stats.BUCKETS key), `amount` copper,
+-- `item` what was looted (as given to Run.Loot; nil for coin). The chip takes the
+-- colour of the bar segment the gain lands in under the chosen flavor.
 -- A burst of fast loot becomes one chip; what is held shows from QueueFlush.
-function UI.Gained(key, amount)
+function UI.Gained(key, amount, item)
 	if not frame or not frame:IsShown() or type(amount) ~= "number" or amount <= 0 then
 		return
 	end
+	key = ns.Flavor.Token(ns.db.hud.flavor, key, item)
 	local shown = Anim.Merge(chipState, GetTime(), amount, key)
 	if shown then
 		ShowChip(shown)
@@ -1872,6 +1910,16 @@ local function QualityColour(quality)
 	end
 	c = QUALITY[quality] or QUALITY[1]
 	return c[1], c[2], c[3]
+end
+
+-- "q0" .. "q5" is an item quality colour (the rarity and big hitters flavors),
+-- anything else a theme.bar key.
+function SegColour(token)
+	local q = type(token) == "string" and tonumber(token:match("^q(%d)$"))
+	if q then
+		return { QualityColour(q) }
+	end
+	return theme.bar[token] or theme.bar.other
 end
 
 -- A good drop: `item` as given to Run.Loot, `worth` the value of one.

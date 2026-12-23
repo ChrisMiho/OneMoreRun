@@ -558,6 +558,22 @@ describe("Run", function()
 		db.open.inside = false
 		assert.is_true(ns.Landing.Ready(db.open, route, T + 1000))
 	end)
+
+	it("keeps a looted item's class, and nothing when the game gave none", function()
+		Run.Enter(db, T, "Me", false)
+		Run.Loot(db, T + 1, { id = 10, name = "Cloth", quality = 1, count = 3, value = 100, class = 7,
+			subclass = 5, slot = "" })
+		Run.Loot(db, T + 2, { id = 20, name = "Ring", quality = 2, count = 1, value = 900, class = 4, subclass = 0,
+			slot = "INVTYPE_FINGER" })
+		Run.Loot(db, T + 3, { id = 30, name = "Odd", quality = 1, count = 1, value = 5, class = "?", subclass = {} })
+		local loot = db.open.loot
+		assert.equal(7, loot[10].c)
+		assert.equal(5, loot[10].sc)
+		assert.is_nil(loot[10].e)
+		assert.equal("INVTYPE_FINGER", loot[20].e)
+		assert.is_nil(loot[30].c)
+		assert.is_nil(loot[30].sc)
+	end)
 end)
 
 describe("Run.Worth", function()
@@ -574,4 +590,5 @@ describe("Run.Worth", function()
 		assert.equal(100, Run.Worth({ value = 100, ah = 5000, bind = 1 }))
 		assert.equal(0, Run.Worth({ value = 0, ah = 5000, bind = 4 }))
 	end)
+
 end)
