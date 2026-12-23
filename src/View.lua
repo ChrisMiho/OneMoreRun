@@ -464,6 +464,8 @@ function View.Panel(db, now, char)
 	p.runGold, p.runValue, p.est = Money(Run.Market(run)), Run.Market(run), Run.Market(run) > Run.Gold(run)
 	p.vendorOnly = Money(Run.Gold(run))
 	p.split = PanelSplit(db, run)
+	-- Walked back in alive: the run it may be joined to (the "Same run?" link).
+	p.maybe = run.maybe
 	p.bar = Bar(run)
 	if #sessionRuns == 1 then
 		local k = View.Kickoff(db, now)

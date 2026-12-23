@@ -282,6 +282,7 @@ local function Help()
 	print("  /omr kit - at the bank, refill your farm kit;  /omr kit preview - what it would do")
 	print("  /omr sound - turn sounds on or off;  /omr sound test - hear each one")
 	print("  /omr end - close the current run now;  /omr pos - put the panel back")
+	print("  /omr same - walked back into the same instance: join this run to the one before")
 	print("  /omr debug - print each tracked event;  /omr wipe confirm - delete all saved runs")
 end
 
@@ -311,6 +312,8 @@ local function Command(msg)
 		Route(rest)
 	elseif command == "new" then
 		ns.Tracker.NewSession()
+	elseif command == "same" then
+		ns.Tracker.SameRun()
 	elseif command == "config" or command == "settings" or command == "options" then
 		ns.Settings.Toggle()
 	elseif command == "junk" then

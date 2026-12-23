@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Stepping out of a dungeon alive (to vendor, mail, repair) and walking back in no longer has to split your run: the first thing you loot inside tells whether it is the same instance, and if it is, the run carries on as one. Until then the panel shows "Same run?" in place of the split to join them by hand, and `/omr same` does the same.
 - The panel can be made wider: drag the small grip in its bottom-right corner (hidden while the panel is locked or click-through). Its left edge stays put and the width is kept.
 - Nothing on the panel runs into anything else: a long boss name beside the run's gold is cut short with "...", its times always show, and a large gold per hour drops "vs all-time" from its change when the two would meet.
 - Lighter on the game, most of all with a long run history: the panel and window no longer recount every saved run on each refresh, the Runs tab only builds the rows on screen, charts skip redraws when nothing changed, and the addon no longer redraws on every zone, fight or party member's cast. The gold-per-run chart on the Runs tab shows the latest 120 runs.

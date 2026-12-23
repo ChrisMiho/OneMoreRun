@@ -13,7 +13,8 @@ local _, ns = ...
 --      becomes "next m:ss", the wait for the oldest slot to free; when it frees the panel
 --      rebuilds, the pips flash (not with reduce motion);
 --   2. the session's gold per hour, large, and its change against the all-time rate;
---   3. this run's gold ("est" when auction prices raised it) and the last split;
+--   3. this run's gold ("est" when auction prices raised it) and the last split, or "Same
+--      run?" while walking back in alive has not yet said whether it is a new run;
 --   4. a bar of this run's gold by source, with a legend; hovering it lists each source;
 --   5. a 46 px strip of gold per run (View.Graph, drawn by src/Chart.lua's "mini" style):
 --      the last 12 runs, or the whole session through the small switch at its top-left,
@@ -347,6 +348,7 @@ local function ApplyMouse()
 	w.graphSwitch:EnableMouse(on)
 	w.deltaTip:EnableMouse(on)
 	w.ledgerHit:EnableMouse(on)
+	w.same:EnableMouse(on)
 	w.chart:SetMouse(on)
 end
 
@@ -881,6 +883,32 @@ local function BuildRun(body)
 	w.splitName = Text(run, 11, "RIGHT")
 	w.splitName:SetPoint("LEFT", w.runGold, "RIGHT", SPLIT_GAP, 0)
 	w.splitName:SetPoint("RIGHT", w.split, "LEFT", -4, 0)
+	-- "Same run?" in the split's place while the run is a maybe (walked back in
+	-- alive, src/Run.lua): a click joins it to the run before (Tracker.SameRun).
+	local same = CreateFrame("Button", nil, run)
+	same:SetPoint("RIGHT", run, "RIGHT", -PAD, 0)
+	same:SetHeight(16)
+	same.text = Text(same, 11, "RIGHT")
+	same.text:SetPoint("RIGHT")
+	same.text:SetText("Same run?")
+	same:SetWidth(math.ceil(same.text:GetStringWidth()) + 2)
+	same:SetScript("OnClick", function()
+		ns.Tracker.SameRun()
+	end)
+	same:SetScript("OnEnter", function(self)
+		Ink(self.text, theme.text)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Only stepped out?", 1, 1, 1)
+		GameTooltip:AddLine("Click if this is the same instance as run #" .. tostring(self.to)
+			.. ": it carries on as one run. Your first loot here decides it by itself.", nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	same:SetScript("OnLeave", function(self)
+		Ink(self.text, theme.accent)
+		GameTooltip:Hide()
+	end)
+	same:Hide()
+	w.same = same
 	w.splitFlash = Solid(run, "ARTWORK")
 	w.splitFlash:SetPoint("TOPLEFT", w.split, "TOPLEFT", -4, 2)
 	w.splitFlash:SetPoint("BOTTOMRIGHT", w.split, "BOTTOMRIGHT", 4, -2)
@@ -1247,6 +1275,7 @@ local function Paint()
 	PaintWaiting()
 	Ink(w.split, theme.text)
 	Ink(w.splitName, theme.muted)
+	Ink(w.same.text, theme.accent)
 	Fill(w.graphRule, theme.accent, 0.2)
 	Fill(w.fold.rule, theme.accent, 0.2)
 	Ink(w.graphSwitch.text, theme.muted)
@@ -1634,6 +1663,13 @@ local function Draw(p, now)
 	w.runGold:SetShown(not waiting)
 	w.est:SetShown(p.est and not waiting)
 	DrawSplit(p)
+	-- Undecided whether this is the run before carried on: the link in the split's place.
+	w.same.to = p.maybe
+	w.same:SetShown(p.maybe ~= nil)
+	if p.maybe then
+		w.split:SetText("")
+		w.splitName:SetText("")
+	end
 	ShowWaiting(waiting)
 	DrawBar(p.bar or {})
 	w.body:SetHeight(BODY_FULL)
