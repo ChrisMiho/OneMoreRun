@@ -1142,18 +1142,43 @@ end
 -- Career
 --------------------------------------------------------------------------
 
-local BOSS_H = 58 -- a Career boss card: a Records cell with a milestone bar
+-- What the Kills list shows: nil for the five most killed, or a dungeon key. Not
+-- saved; the window opens on the top five.
+local careerPick
+local CHIP_H, CHIP_PAD, CHIP_GAP = 18, 8, 4
 
-local function NewTipCell(pane)
-	local cell = NewRecord(pane)
-	cell:EnableMouse(true)
-	cell:EnableMouseWheel(true)
-	cell:SetScript("OnMouseWheel", function(_, delta)
+local function NewChip(pane)
+	local chip = Kit.FlatButton(pane.content, "", 10, function(self)
+		careerPick = self.key
+		Redraw()
+	end)
+	chip:EnableMouseWheel(true)
+	chip:SetScript("OnMouseWheel", function(_, delta)
 		Wheel(pane, delta)
 	end)
-	cell:SetScript("OnEnter", Enter)
-	cell:SetScript("OnLeave", HideTip)
-	return cell
+	return chip
+end
+
+-- A line of chips, each as wide as its words, wrapping when the pane runs out;
+-- the chosen one is edged and tinted.
+local function Chips(pane, y, chips)
+	local x = 0
+	for _, c in ipairs(chips) do
+		local chip = Get(pane, "careerChip", NewChip)
+		chip.key = c.key
+		chip.text:SetText(c.label)
+		local width = math.ceil(chip.text:GetStringWidth() or 0) + CHIP_PAD * 2
+		if x > 0 and x + width > INNER then
+			x, y = 0, y + CHIP_H + CHIP_GAP
+		end
+		chip:SetSize(width, CHIP_H)
+		At(pane, chip, x, y)
+		Kit.PaintButton(chip, theme, c.on and theme.accent2 or nil)
+		Fill(chip.bg, c.on and theme.accent2 or WHITE, c.on and 0.22 or 0.06)
+		Ink(chip.text, c.on and theme.text or theme.muted)
+		x = x + width + CHIP_GAP
+	end
+	return y + CHIP_H + 6
 end
 
 local function BossTip(b)
@@ -1161,16 +1186,6 @@ local function BossTip(b)
 	for _, pair in ipairs(b.tip) do
 		TipPair(pair[1], pair[2])
 	end
-end
-
--- One line of small muted figures, `parts` joined by a spaced dash.
-local function Extras(pane, y, parts)
-	local text = Get(pane, "careerExtra", Label(10))
-	At(pane, text, 0, y)
-	text:SetWidth(INNER)
-	text:SetText(table.concat(parts, "   -   "))
-	Ink(text, theme.muted)
-	return y + 16
 end
 
 -- A thin bar `share` full: a faint track and its fill.
@@ -1188,6 +1203,41 @@ local function Progress(pane, x, y, width, share, colour)
 	else
 		fill:Hide()
 	end
+end
+
+-- A boss a row: its place in the list, name (and dungeon, on the top five), kills,
+-- the bar to its next round number and how far that is. Hover for the rest.
+local BOSS_BAR, BOSS_SUB, BOSS_KILLS = 110, 64, 36
+
+local function BossRows(pane, y, bosses)
+	local subX = INNER - BOSS_SUB
+	local barX = subX - 10 - BOSS_BAR
+	local killX = barX - 10 - BOSS_KILLS
+	local columns = { { 0, 16, "LEFT" }, { 20, killX - 26, "LEFT" }, { killX, BOSS_KILLS }, { subX, BOSS_SUB } }
+	local muted = Code(theme.muted)
+	for _, b in ipairs(bosses) do
+		local row = Row(pane, "careerBossRow", y, ROW, columns)
+		row.cells[1]:SetText(b.rank)
+		Ink(row.cells[1], theme.muted)
+		row.cells[2]:SetText(b.name .. (b.place and ("  " .. muted .. b.place .. "|r") or ""))
+		row.cells[3]:SetText(b.value)
+		row.cells[4]:SetText(b.sub)
+		Ink(row.cells[4], theme.muted)
+		row.tip, row.data = BossTip, b
+		Progress(pane, barX, y + math.floor(ROW / 2) - 1, BOSS_BAR, b.share, theme.bar.boss)
+		y = y + ROW
+	end
+	return y + 6
+end
+
+-- One line of small muted figures, `parts` joined by a spaced dash.
+local function Extras(pane, y, parts)
+	local text = Get(pane, "careerExtra", Label(10))
+	At(pane, text, 0, y)
+	text:SetWidth(INNER)
+	text:SetText(table.concat(parts, "   -   "))
+	Ink(text, theme.muted)
+	return y + 16
 end
 
 local function CareerHeader(pane, v)
@@ -1259,7 +1309,7 @@ local function Milestones(pane, y, list)
 end
 
 function Draw.career(pane, db, now)
-	local v = View.Career(db, now)
+	local v = View.Career(db, now, careerPick)
 	if v.empty then
 		return v, 0
 	end
@@ -1277,19 +1327,8 @@ function Draw.career(pane, db, now)
 
 	if #v.bosses > 0 then
 		y = Section(pane, y, "Kills")
-		local per = math.min(3, #v.bosses)
-		local bw = (INNER - GAP * (per - 1)) / per
-		for i, b in ipairs(v.bosses) do
-			local bx, by = ((i - 1) % per) * (bw + GAP), y + math.floor((i - 1) / per) * (BOSS_H + GAP)
-			local cell = Get(pane, "careerBoss", NewTipCell)
-			cell:SetSize(bw, BOSS_H)
-			At(pane, cell, bx, by)
-			DrawRecord(cell, { label = b.name, value = b.value, sub = b.sub }, bw)
-			Fill(cell.edge, theme.bar.boss)
-			cell.tip, cell.data = BossTip, b
-			Progress(pane, bx + 10, by + 38, bw - 20, b.share, theme.bar.boss)
-		end
-		y = y + math.ceil(#v.bosses / per) * (BOSS_H + GAP) - GAP + 6
+		y = Chips(pane, y, v.chips)
+		y = BossRows(pane, y, v.bosses)
 	end
 	y = Extras(pane, y, v.extras)
 
@@ -1538,7 +1577,7 @@ local function BuildHeader()
 
 	-- The session dropdown: the label of what is shown and a down arrow.
 	local drop = CreateFrame("Button", nil, frame)
-	drop:SetSize(190, 18)
+	drop:SetSize(240, 18) -- fits "Dec 22 23:47, Blackrock Spire, 2 runs"; the rest is cut
 	drop:SetPoint("LEFT", box, "RIGHT", 8, 0)
 	local bg = Solid(drop, "BACKGROUND")
 	bg:SetAllPoints()
@@ -1576,6 +1615,8 @@ local function BuildHeader()
 	w.prices = Text(frame, 9, "RIGHT")
 	w.prices:SetPoint("RIGHT", close, "LEFT", -6, 0)
 	w.prices:SetText(View.PRICES)
+	-- The played line gives way (cut short) before it runs into the prices note.
+	w.info:SetPoint("RIGHT", w.prices, "LEFT", -8, 0)
 end
 
 local function BuildTabs()
@@ -1748,6 +1789,7 @@ function Window.Toggle()
 		return
 	end
 	selected = View.DefaultSession(ns.db)
+	careerPick = nil
 	ns.Protect(Sessions, ns.db, ns.Now(), true)
 	ns.Protect(Paint)
 	frame:Show()
