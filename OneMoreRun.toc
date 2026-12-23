@@ -15,6 +15,7 @@ src\Run.lua
 src\Source.lua
 src\Card.lua
 src\Stats.lua
+src\Flavor.lua
 src\Career.lua
 src\Lockout.lua
 src\Graph.lua

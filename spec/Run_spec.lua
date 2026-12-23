@@ -561,7 +561,8 @@ describe("Run", function()
 
 	it("keeps a looted item's class, and nothing when the game gave none", function()
 		Run.Enter(db, T, "Me", false)
-		Run.Loot(db, T + 1, { id = 10, name = "Cloth", quality = 1, count = 3, value = 100, class = 7, subclass = 5, slot = "" })
+		Run.Loot(db, T + 1, { id = 10, name = "Cloth", quality = 1, count = 3, value = 100, class = 7,
+			subclass = 5, slot = "" })
 		Run.Loot(db, T + 2, { id = 20, name = "Ring", quality = 2, count = 1, value = 900, class = 4, subclass = 0,
 			slot = "INVTYPE_FINGER" })
 		Run.Loot(db, T + 3, { id = 30, name = "Odd", quality = 1, count = 1, value = 5, class = "?", subclass = {} })

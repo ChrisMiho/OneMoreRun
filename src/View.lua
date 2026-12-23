@@ -13,7 +13,8 @@ local _, ns = ...
 --     for the drawing code to colour from the Theme: `up` (rate rose), `flat`
 --     (it rounds to no change: no arrow, plain text colour), `ahead` (split
 --     faster than the best), `est` (auction prices raised the figure),
---     `best` / `open` (badges), `q` (item quality), `colourKey` (a Theme.bar key).
+--     `best` / `open` (badges), `q` (item quality), `colourKey` (a Theme.bar key, or
+--     on the panel's bar "q0" .. "q5" for an item quality colour).
 --   * Where drawing needs the number (bar widths, heights), it sits beside the
 --     text as `value` (copper), `share` (0..1 of the total) or `height` (0..1).
 --   * "-" stands for a figure there is nothing to work out from.
@@ -211,18 +212,13 @@ local function PanelSplit(db, run)
 	return nil
 end
 
--- The run's gold by source, adding up to Run.Market(run).
-local function Bar(run)
-	local buckets, total, bar = Stats.RunBuckets(run), Run.Market(run), {}
-	for _, key in ipairs(Stats.BUCKETS) do
-		local value = buckets[key].market
-		if value > 0 then
-			bar[#bar + 1] = {
-				key = key, label = Stats.LABELS[key], colourKey = key,
-				value = value, gold = Money(value),
-				share = total > 0 and value / total or 0, pct = Percent(total > 0 and value / total or 0),
-			}
-		end
+-- The run's gold split the way the chosen flavor splits it (src/Flavor.lua),
+-- adding up to Run.Market(run).
+local function Bar(run, flavor)
+	local total, bar = Run.Market(run), ns.Flavor.Bar(run, flavor)
+	for _, seg in ipairs(bar) do
+		local share = total > 0 and seg.value / total or 0
+		seg.gold, seg.share, seg.pct = Money(seg.value), share, Percent(share)
 	end
 	return bar
 end
@@ -466,7 +462,9 @@ function View.Panel(db, now, char)
 	p.split = PanelSplit(db, run)
 	-- Walked back in alive: the run it may be joined to (the "Same run?" link).
 	p.maybe = run.maybe
-	p.bar = Bar(run)
+	p.flavor = ns.Flavor.Valid(type(db.hud) == "table" and db.hud.flavor or nil)
+	p.barTitle = ns.Flavor.TITLES[p.flavor]
+	p.bar = Bar(run, p.flavor)
 	if #sessionRuns == 1 then
 		local k = View.Kickoff(db, now)
 		p.ghost = k.ghost

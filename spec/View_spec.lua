@@ -86,6 +86,31 @@ describe("View", function()
 		assert.equal("4:00", p.timer)
 	end)
 
+	it("splits the bar the way the chosen flavor does", function()
+		clear(T, 240, 5000)
+		db.hud = { flavor = "rarity" }
+		local p, sum = View.Panel(db, T + 250), 0
+		for _, seg in ipairs(p.bar) do
+			sum = sum + seg.value
+			assert.is_string(seg.gold)
+			assert.is_string(seg.pct)
+		end
+		assert.equal("rarity", p.flavor)
+		assert.equal("This run by rarity", p.barTitle)
+		assert.equal("q3", p.bar[1].key)
+		assert.equal(ns.Run.Market(db.open), sum)
+	end)
+
+	it("shows the bar by source until a flavor is chosen, or when it is not one", function()
+		clear(T, 240, 5000)
+		local p = View.Panel(db, T + 250)
+		assert.equal("source", p.flavor)
+		assert.equal("This run by source", p.barTitle)
+		assert.equal("coin", p.bar[1].key)
+		db.hud = { flavor = "bogus" }
+		assert.equal("source", View.Panel(db, T + 250).flavor)
+	end)
+
 	it("marks the run's gold as an estimate when auction prices raise it", function()
 		Run.Enter(db, T, "Me", false)
 		assert.is_false(View.Panel(db, T + 10).est)
