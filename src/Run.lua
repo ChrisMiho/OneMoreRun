@@ -14,7 +14,14 @@ local _, ns = ...
 --   * the "<instance> has been reset" message, when the client shows it;
 --   * walking into a different dungeon;
 --   * walking back in alive after at least one boss kill (walking in as a ghost
---     is a corpse run, and resumes the same run);
+--     is a corpse run, and resumes the same run). That new run is a "maybe"
+--     (run.maybe = the id of the run before) while it could be the player only
+--     stepping out: the first creature looted from the run before's copy joins
+--     the two again (Run.Copy, Run.Join); another copy, or a boss the run before
+--     killed coming up again, settles it as new. The player can join it by hand
+--     too (the panel's "Same run?", /omr same). Walking back into the same dungeon
+--     soon after ending the session outside makes a "maybe" run as well; joined,
+--     the ended session is live again;
 --   * a boss dying that this run has already killed, when the player has walked
 --     in again since that kill (the run is split at that entry). Without a new
 --     entry it is the same kill reported again: the encounter event can arrive
@@ -212,6 +219,7 @@ function Run.Finish(db, endAt)
 		run.combat = run.combat + math.max(0, run.endAt - run.combatSince)
 	end
 	run.inside, run.seen, run.combatSince, run.fights = nil, nil, nil, nil
+	run.maybe = nil -- a saved run is settled: only the open one can be joined
 	-- Market, not Gold: loot with only an auction price is still a gain.
 	if #run.kills == 0 and Run.Market(run) == 0 then
 		-- Dropped from the history, but the entry still used an instance slot.
@@ -300,12 +308,25 @@ function Run.Enter(db, now, char, ghost, dungeon)
 		Touch(db, now)
 		return run, "same"
 	end
-	local closed
+	local closed, maybe
+	-- No open run and no session: the session was ended (the flag). Ended outside and
+	-- back in the same dungeon soon after, the player may be carrying on in the same
+	-- instance, so the new run is a "maybe" too, settled as below. Ended inside, the
+	-- rest of the instance is meant to be the new session's first run
+	-- (Tracker.NewSession): the run was closed at that moment, after its last exit.
+	-- A run closed by hand (/omr end) leaves the session live, and stays closed.
+	local last = not run and not db.session and db.runs[#db.runs]
+	local carry = last and Same(Run.Dungeon(last), dungeon) and last.exitAt ~= nil
+		and last.endAt == last.exitAt and now - (last.lastAt or last.endAt) <= Run.STALE
 	if run then
-		local fresh = db.resetSeen
-			or not same
-			or (#run.kills > 0 and not ghost)
-			or now - (run.lastAt or run.startAt) > Run.STALE
+		local stale = now - (run.lastAt or run.startAt) > Run.STALE
+		local alive = #run.kills > 0 and not ghost
+		local fresh = db.resetSeen or not same or alive or stale
+		-- Walking back in alive is the one reason that can be wrong: the player may
+		-- only have stepped out (vendor, mail). The new run is a "maybe" until the
+		-- first creature looted says which copy this is (Run.Copy), a boss the last
+		-- run killed dies again, or the player joins it by hand (Run.Join).
+		maybe = alive and not db.resetSeen and same and not stale
 		if not fresh then
 			if dungeon ~= "sm" then
 				run.dungeon = dungeon -- the stand-in, now known
@@ -322,6 +343,11 @@ function Run.Enter(db, now, char, ghost, dungeon)
 		closed = Run.Finish(db)
 	end
 	run = Start(db, now, char, dungeon)
+	if maybe and closed and closed.session == run.session then
+		run.maybe = closed.id
+	elseif carry then
+		run.maybe = last.id
+	end
 	Touch(db, now)
 	return run, "new", closed
 end
@@ -368,6 +394,139 @@ local function Split(db, now)
 	return run, closed
 end
 
+-- The saved run a "maybe" run may be joined to: the newest one, when it is the
+-- one the open run was started after.
+local function Previous(db, run)
+	local last = db.runs[#db.runs]
+	return run and run.maybe ~= nil and last and last.id == run.maybe and last or nil
+end
+
+-- A boss the run before already killed is up again in a "maybe" run: the instance
+-- was reset, so this is a new run after all.
+local function Settle(db, run, bossID)
+	local before = run.maybe and Previous(db, run)
+	if before and Run.Killed(before, bossID) then
+		run.maybe = nil
+	end
+end
+
+-- Adds `from`'s counts into `into`: numbers are summed and tables of counts
+-- merged key by key (quality, trash, by.<source>, gather.<kind>, casts).
+local function AddCounts(into, from)
+	for key, value in pairs(from) do
+		if type(value) == "number" then
+			into[key] = (into[key] or 0) + value
+		elseif type(value) == "table" then
+			into[key] = into[key] or {}
+			AddCounts(into[key], value)
+		end
+	end
+end
+
+-- What a run holds that is not a count, so Run.Join does not add it up.
+local NOT_COUNTS = {
+	id = true, dungeon = true, session = true, char = true, startAt = true, endAt = true,
+	exitAt = true, lastEntryAt = true, lastAt = true, inside = true, kills = true,
+	clearAt = true, items = true, loot = true, copy = true, seen = true, fights = true,
+	combatSince = true, landed = true, maybe = true, instanceName = true, bossLoot = true,
+	marketValue = true, entries = true,
+}
+
+-- Joins the open run to the saved run it was started after (it must be a "maybe"
+-- run, see Run.Enter): the player only stepped out and walked back into the same
+-- instance. The saved run is opened again with everything the newer one had (its
+-- loot, kills, money and time inside) and the newer one is gone, as if the player
+-- had never left. `route` (Data.Route) lets the joined kills time the clear.
+-- When the player had ended the session in between, the newer run is the first of
+-- a new session: that session goes and the ended one is live again, so its run,
+-- its clock and its kickoff are as they were.
+-- Returns the run, or nil when there is nothing to join.
+function Run.Join(db, now, route)
+	local run = db.open
+	local before = Previous(db, run)
+	if not before then
+		return nil
+	end
+	if before.session ~= run.session then
+		db.sessions = db.sessions or {}
+		local ended = db.sessions[before.session]
+		if not ended or not db.session or db.session.id ~= run.session then
+			return nil
+		end
+		ended.endAt = nil
+		db.sessions[run.session] = nil
+		if db.sessionSeq == run.session then
+			db.sessionSeq = run.session - 1
+		end
+		db.session = { id = before.session, startAt = ended.startAt, kicked = true }
+	end
+	table.remove(db.runs)
+	ns.Changed(db, true)
+	-- Market first: either side may lack it (saved before auction prices), and
+	-- then its vendor total stands in, as in Run.Loot.
+	if before.marketValue or run.marketValue then
+		before.marketValue = (before.marketValue or before.itemValue or 0) + (run.marketValue or run.itemValue or 0)
+	end
+	for key, value in pairs(run) do
+		if not NOT_COUNTS[key] then
+			if type(value) == "number" then
+				before[key] = (before[key] or 0) + value
+			elseif type(value) == "table" then
+				before[key] = before[key] or {}
+				AddCounts(before[key], value)
+			end
+		end
+	end
+	for id, entry in pairs(run.loot or {}) do
+		before.loot = before.loot or {}
+		local mine = before.loot[id]
+		if mine then
+			mine.n, mine.wt, mine.w = mine.n + entry.n, mine.wt + entry.wt, entry.w
+		else
+			before.loot[id] = entry
+		end
+	end
+	for _, item in ipairs(run.items) do
+		before.items[#before.items + 1] = item
+	end
+	for npc, at in pairs(run.bossLoot or {}) do
+		before.bossLoot = before.bossLoot or {}
+		before.bossLoot[npc] = at
+	end
+	local shift = run.startAt - before.startAt
+	for _, kill in ipairs(run.kills) do
+		kill.at = kill.at + shift
+		before.kills[#before.kills + 1] = kill
+	end
+	if not before.clearAt and run.clearAt then
+		before.clearAt = run.clearAt + shift
+	elseif not before.clearAt and route and next(route) then
+		local last = 0
+		for id in pairs(route) do
+			local kill = Run.Killed(before, id)
+			if not kill then
+				last = nil
+				break
+			end
+			last = math.max(last, kill.at)
+		end
+		before.clearAt = last
+	end
+	before.entries = (before.entries or 1) + (run.entries or 1)
+	before.endAt = nil
+	before.inside, before.exitAt, before.lastEntryAt = run.inside, run.exitAt, run.lastEntryAt
+	before.lastAt = math.max(before.lastAt or 0, run.lastAt or 0)
+	before.seen, before.fights, before.combatSince = run.seen, run.fights, run.combatSince
+	before.copy = before.copy or run.copy
+	before.instanceName = before.instanceName or run.instanceName
+	db.open = before
+	if db.runSeq == run.id then
+		db.runSeq = run.id - 1 -- the next run takes the number this one had
+	end
+	Touch(db, now)
+	return before
+end
+
 -- A creature from instance copy `copy` was seen (a loot window's GUID). The run
 -- keeps the first copy it sees. A different copy after the player walked in
 -- again means the instance was reset while they were out: the run is split at
@@ -377,6 +536,16 @@ function Run.Copy(db, now, copy)
 	local run = db.open
 	if not run or not run.inside or copy == nil then
 		return run
+	end
+	-- A "maybe" run (walked back in alive) is settled by its first creature: the
+	-- copy the run before saw means the player only stepped out, and the two are
+	-- one run again; another copy means the instance was reset.
+	local before = run.maybe and Previous(db, run)
+	if before and not run.copy and before.copy ~= nil then
+		if before.copy == copy then
+			return Run.Join(db, now), nil, true
+		end
+		run.maybe = nil
 	end
 	if not run.copy then
 		run.copy = copy
@@ -396,6 +565,7 @@ function Run.BossStart(db, now, bossID)
 	if not run or not run.inside then
 		return nil
 	end
+	Settle(db, run, bossID)
 	local closed
 	local kill = Run.Killed(run, bossID)
 	if kill then
@@ -419,6 +589,9 @@ function Run.BossKill(db, now, bossID, name, route, soft)
 	local run = db.open
 	if not run or not run.inside then
 		return nil
+	end
+	if not soft then
+		Settle(db, run, bossID)
 	end
 	local closed
 	local kill = Run.Killed(run, bossID)

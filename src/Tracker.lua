@@ -131,7 +131,12 @@ function Tracker.CheckZone()
 			ns.Debug("enter", what, "run", run.id, key)
 			Announce(closed)
 			if what == "new" then
-				ns.Print("Run #" .. run.id .. " started in " .. Data.Name(run.dungeon, db) .. ".")
+				local line = "Run #" .. run.id .. " started in " .. Data.Name(run.dungeon, db) .. "."
+				if run.maybe then
+					line = line .. " Only stepped out? It joins run #" .. run.maybe
+						.. " on your first loot here, or click \"Same run?\" on the panel."
+				end
+				ns.Print(line)
 				if ns.UI and db.hud.auto then
 					ns.UI.Show()
 				end
@@ -574,10 +579,16 @@ local function OnLootOpened()
 	local pocket = inside and IsPickpocket(now)
 	-- The first creature says which instance copy this is (src/Run.lua).
 	if inside and corpses[1] then
-		local _, closed = Run.Copy(db, now, ns.CopyID(corpses[1].guid))
+		local maybe = db.open.maybe
+		local run, closed, joined = Run.Copy(db, now, ns.CopyID(corpses[1].guid))
 		if closed then
 			ns.Debug("new instance copy: run split")
 			Announce(closed)
+		elseif joined then
+			ns.Debug("same instance copy: joined run", maybe, "to run", run.id)
+			ns.Print("Same instance as before: carrying on with run #" .. run.id .. ".")
+		elseif maybe and not run.maybe then
+			ns.Debug("new instance copy: run", run.id, "is a new run")
 		end
 	end
 	local bosses = Data.Get(Run.Dungeon(db.open), db).bosses
@@ -671,6 +682,21 @@ end
 --------------------------------------------------------------------------
 -- The panel's buttons
 --------------------------------------------------------------------------
+
+-- The player says the open run is the same instance as the run before (the panel's
+-- "Same run?", /omr same): the two are joined (Run.Join).
+function Tracker.SameRun()
+	local db = ns.db
+	local maybe = db.open and db.open.maybe
+	local run = Run.Join(db, ns.Now(), OpenRoute())
+	if run then
+		ns.Debug("joined run", maybe, "to run", run.id, "by hand")
+		ns.Print("Joined: run #" .. run.id .. " carries on.")
+	else
+		ns.Print("Nothing to join: that is for a run started by walking back into the same dungeon.")
+	end
+	Changed()
+end
 
 function Tracker.NewSession()
 	local db = ns.db
