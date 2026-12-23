@@ -275,6 +275,44 @@ function Data.Gathering(key)
 	return nil
 end
 
+-- What kind of thing an item is, for the loot bar's "type" view (src/Flavor.lua),
+-- in display order. Anything not listed is "other".
+Data.TYPES = { "weapon", "armor", "jewel", "cloth", "leather", "herbs", "ore", "cook", "potion", "recipe", "junk" }
+Data.TYPE_LABELS = {
+	weapon = "Weapons", armor = "Armor", jewel = "Jewelry", cloth = "Cloth", leather = "Leather", herbs = "Herbs",
+	ore = "Ore & stone", cook = "Cooking", potion = "Consumables", recipe = "Recipes", junk = "Junk",
+}
+
+-- Trade goods (class 7) by subclass, and the slots that make armor jewelry. The
+-- ids match what the installed addons use; Forever documents none of them, so
+-- the tracker notes the ids of whatever lands in "other".
+local TRADE = { [5] = "cloth", [6] = "leather", [7] = "ore", [8] = "cook", [9] = "herbs" }
+local JEWEL = { INVTYPE_TRINKET = true, INVTYPE_FINGER = true, INVTYPE_NECK = true }
+local GATHERED = { herb = "herbs", mine = "ore", skin = "leather" }
+
+-- The Data.TYPES key (or "other") for an item's class id, subclass id, equip slot
+-- and quality. Every grey is junk, whatever it is. An item saved before classes
+-- were kept has none: `kind` (how it was gathered, if it was) places it then.
+function Data.TypeOf(classID, subclassID, slot, quality, kind)
+	if quality == 0 then
+		return "junk"
+	end
+	if classID == 2 then
+		return "weapon"
+	elseif classID == 4 then
+		return JEWEL[slot] and "jewel" or "armor"
+	elseif classID == 7 then
+		return TRADE[subclassID] or "other"
+	elseif classID == 0 then
+		return "potion"
+	elseif classID == 9 then
+		return "recipe"
+	elseif type(classID) ~= "number" then
+		return GATHERED[kind] or "other"
+	end
+	return "other"
+end
+
 -- The key of the dungeon for an instance id and the player's map id (which
 -- tells SM's wings apart). An instance with no entry gets "i<instanceID>": it is
 -- still tracked, and its bosses are learned.

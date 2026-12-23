@@ -385,10 +385,10 @@ local function RecordItem(link, count, retried, source, gathering, bossNpc)
 	if not source then
 		source, bossNpc = ns.Source.ClaimItem(pool, ns.Now(), ns.ItemID(link), count)
 	end
-	local ok, name, _, quality, _, _, _, subType, _, _, _, price, classID, subclassID, bindType
+	local ok, name, _, quality, _, _, _, subType, _, slot, _, price, classID, subclassID, bindType
 		= pcall(GetItem, link)
 	name, quality, price = ns.Plain(name), ns.Plain(quality), ns.Plain(price)
-	subType = ns.Plain(subType)
+	subType, slot = ns.Plain(subType), ns.Plain(slot)
 	classID, subclassID, bindType = ns.Plain(classID), ns.Plain(subclassID), ns.Plain(bindType)
 	-- false once decided "not gathered", so a retry does not ask again later
 	if gathering == nil then
@@ -411,6 +411,7 @@ local function RecordItem(link, count, retried, source, gathering, bossNpc)
 		bind = bindType,
 		kind = gathering or nil,
 		source = source,
+		class = classID, subclass = subclassID, slot = slot,
 	}
 	local run = Run.Loot(ns.db, ns.Now(), item)
 	if not run then
