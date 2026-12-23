@@ -168,9 +168,32 @@ end
 -- One pass over every session (Stats.Sessions, the costly part) for what the
 -- window keeps between refreshes: list, the dropdown ({ { id, label } }, newest
 -- session first, then all time).
+-- Each label names where the session was: the dungeon, or "2 dungeons" for a
+-- session that mixed them.
 function View.SessionInfo(db, now)
+	local places = {} -- [session id] = { n, key (of the first), [dungeon key] = true }
+	for _, run in ipairs(Stats.List(db)) do
+		if run.session ~= nil then
+			local p = places[run.session]
+			if not p then
+				p = { n = 0 }
+				places[run.session] = p
+			end
+			local key = Run.Dungeon(run)
+			if not p[key] then
+				p[key] = true
+				p.n = p.n + 1
+				p.key = p.key or key
+			end
+		end
+	end
 	local list = {}
 	for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do
+		local p = places[session.id]
+		local place = ""
+		if p then
+			place = (p.n > 1 and (p.n .. " dungeons") or Data.Name(p.key, db)) .. ", "
+		end
 		local rate = ""
 		if session.stats.runs >= 2 then
 			local pace = Lockout.Pace(db, session.id, now)
@@ -179,7 +202,7 @@ function View.SessionInfo(db, now)
 		end
 		list[#list + 1] = {
 			id = session.id,
-			label = Date("%b %d %H:%M", session.startAt) .. ", " .. ns.Count(session.stats.runs, "run")
+			label = Date("%b %d %H:%M", session.startAt) .. ", " .. place .. ns.Count(session.stats.runs, "run")
 				.. rate .. (session.live and " (now)" or ""),
 		}
 	end
@@ -968,15 +991,21 @@ function View.MilestoneLabel(key, n)
 	return MILESTONE[key](n)
 end
 
+local TOP_BOSSES = 5
+
 -- The Career tab: { empty, title, gold, est, since, sub, tiles = { label, value, sub },
--- bosses = { id, name, value, sub, share, tip = { pairs } }, extras = { text },
+-- pick ("top" or a dungeon key), chips = { key, label, on },
+-- bosses = { id, rank, name, place, value, sub, share, tip = { pairs } }, extras = { text },
 -- time = { total, segments = { key, label, value, share }, extras = { text } },
 -- quality = { q, label, n, share }, bestDrop = { name, q, value } or nil,
 -- hunt = { name, q, sub, found }, milestones = { key, label, share } }.
-function View.Career(db, now)
+-- The Kills list is long over many dungeons, so `pick` chooses what it shows: the
+-- five most killed (nil or "top"; `place` then names each boss's dungeon), or one
+-- dungeon's bosses in route order. Everything else on the tab is all time.
+function View.Career(db, now, pick)
 	if RunCount(db) == 0 then
 		return {
-			empty = true, tiles = {}, bosses = {}, extras = {}, quality = {}, milestones = {},
+			empty = true, tiles = {}, bosses = {}, chips = {}, extras = {}, quality = {}, milestones = {},
 			time = { segments = {}, extras = {} },
 		}
 	end
@@ -1001,19 +1030,86 @@ function View.Career(db, now)
 		bosses = {}, extras = {}, quality = {}, milestones = {},
 	}
 
-	-- Bosses in the order a clear meets them, then any the data does not know.
-	local order, listed = {}, {}
-	for _, id in ipairs(Data.Get(Run.Focus(db), db).order) do
-		if c.bosses[id] then
-			order[#order + 1], listed[id] = id, true
+	-- A chip for the five most killed, then one per dungeon with a kill: the
+	-- listed dungeons in their order, then any other by name.
+	local has = {}
+	for _, boss in pairs(c.bosses) do
+		has[boss.dungeon] = true
+	end
+	local chips = { { key = "top", label = "Top 5" } }
+	for _, d in ipairs(Data.List(db)) do
+		if has[d.key] then
+			chips[#chips + 1], has[d.key] = { key = d.key, label = d.name }, nil
 		end
 	end
-	for id in pairs(c.bosses) do
-		if not listed[id] then
+	local rest = {}
+	for key in pairs(has) do
+		rest[#rest + 1] = { key = key, label = Data.Name(key, db) }
+	end
+	table.sort(rest, function(a, b)
+		if a.label ~= b.label then
+			return a.label < b.label
+		end
+		return a.key < b.key
+	end)
+	for _, chip in ipairs(rest) do
+		chips[#chips + 1] = chip
+	end
+	-- A pick with no kills (or none given) is the top five.
+	v.pick = "top"
+	for _, chip in ipairs(chips) do
+		if chip.key == pick then
+			v.pick = pick
+		end
+	end
+	for _, chip in ipairs(chips) do
+		chip.on = chip.key == v.pick or nil
+	end
+	v.chips = chips
+
+	-- Boss keys can be numbers or strings, so ties are settled on their text.
+	local function Earlier(a, b)
+		local x, y = c.bosses[a], c.bosses[b]
+		if x.firstAt ~= y.firstAt then
+			return x.firstAt < y.firstAt
+		end
+		return tostring(a) < tostring(b)
+	end
+	local order = {}
+	if v.pick == "top" then
+		for id in pairs(c.bosses) do
+			order[#order + 1] = id
+		end
+		table.sort(order, function(a, b)
+			local x, y = c.bosses[a], c.bosses[b]
+			if x.kills ~= y.kills then
+				return x.kills > y.kills
+			end
+			return Earlier(a, b)
+		end)
+		for i = #order, TOP_BOSSES + 1, -1 do
+			order[i] = nil
+		end
+	else
+		-- The order a clear meets them, then any the data does not know.
+		local listed = {}
+		for _, id in ipairs(Data.Get(v.pick, db).order) do
+			if c.bosses[id] and c.bosses[id].dungeon == v.pick and not listed[id] then
+				order[#order + 1], listed[id] = id, true
+			end
+		end
+		local unknown = {}
+		for id, boss in pairs(c.bosses) do
+			if boss.dungeon == v.pick and not listed[id] then
+				unknown[#unknown + 1] = id
+			end
+		end
+		table.sort(unknown, Earlier)
+		for _, id in ipairs(unknown) do
 			order[#order + 1] = id
 		end
 	end
-	for _, id in ipairs(order) do
+	for rank, id in ipairs(order) do
 		local boss = c.bosses[id]
 		local nextAt = Career.Next(boss.kills, Career.BOSS_START)
 		local tip = {
@@ -1025,7 +1121,8 @@ function View.Career(db, now)
 			tip[#tip + 1] = { "Time spent fighting", Hours(boss.sumFight) }
 		end
 		v.bosses[#v.bosses + 1] = {
-			id = id, name = Data.BossName(id, Run.Focus(db), db, boss.name),
+			id = id, rank = rank, name = Data.BossName(id, boss.dungeon, db, boss.name),
+			place = v.pick == "top" and Data.Name(boss.dungeon, db) or nil,
 			value = Thousands(boss.kills), sub = (nextAt - boss.kills) .. " to " .. nextAt,
 			share = boss.kills / nextAt, tip = tip,
 		}

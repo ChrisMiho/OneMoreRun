@@ -345,6 +345,30 @@ describe("View", function()
 		assert.is_nil(p.bar)
 	end)
 
+	describe("session labels name the dungeon", function()
+		it("for a session in one dungeon", function()
+			clear(T, 240, 5000)
+			local label = View.SessionInfo(db, T + 400).list[1].label
+			assert.is_truthy(label:find(", Maraudon, 1 run", 1, true))
+		end)
+
+		it("as a count when the session mixed dungeons", function()
+			clear(T, 240, 5000)
+			Run.Enter(db, T + 600, "Me", false, "zf")
+			Run.BossKill(db, T + 660, 7267, "Chief Ukorz Sandscalp", { [7267] = true })
+			Run.Leave(db, T + 700)
+			local list = View.SessionInfo(db, T + 800).list
+			assert.equal(2, #list)
+			assert.is_truthy(list[1].label:find(", 2 dungeons, 2 runs", 1, true))
+		end)
+
+		it("for a session whose only run is still open", function()
+			Run.Enter(db, T, "Me", false, "zf")
+			local label = View.SessionInfo(db, T + 10).list[1].label
+			assert.is_truthy(label:find(", Zul'Farrak, ", 1, true))
+		end)
+	end)
+
 	it("lists sessions newest first, then all time", function()
 		clear(T, 240, 5000)
 		clear(T + 270 + Run.SESSION_GAP + 100, 200, 7000)
@@ -619,6 +643,80 @@ describe("View", function()
 			assert.equal("1 hour", v.milestones[2].label)
 			assert.equal("100g", v.milestones[3].label)
 			assert.equal("25 blues", v.milestones[4].label)
+		end)
+
+		-- A Zul'Farrak run: Ukorz, then Gahz'rilla (earlier on the route), then a
+		-- boss the data does not list.
+		local UKORZ, GAHZ = 7267, 7273
+		local function zf(startAt, key)
+			local r = { [UKORZ] = true, [GAHZ] = true }
+			Run.Enter(db, startAt, "Me", false, key or "zf")
+			Run.BossKill(db, startAt + 60, UKORZ, "Chief Ukorz Sandscalp", r)
+			Run.BossKill(db, startAt + 70, GAHZ, "Gahz'rilla", r)
+			Run.BossKill(db, startAt + 80, "e9999", "Mystery", r)
+			Run.Leave(db, startAt + 90)
+		end
+
+		local function names(v)
+			local list = {}
+			for i, b in ipairs(v.bosses) do
+				list[i] = b.name
+			end
+			return table.concat(list, ", ")
+		end
+
+		it("opens on the five most killed, most first, then the earlier first kill", function()
+			clear(T, 240, 0)
+			clear(T + 600, 240, 0)
+			zf(T + 1200)
+			local v = View.Career(db, T + 2000)
+			assert.equal("top", v.pick)
+			assert.equal("Tinkerer Gizlock, Rotgrip, Princess Theradras, Chief Ukorz Sandscalp, Gahz'rilla", names(v))
+			assert.equal(1, v.bosses[1].rank)
+			assert.equal("Maraudon", v.bosses[1].place)
+			assert.equal("Zul'Farrak", v.bosses[4].place)
+			assert.equal("2", v.bosses[1].value)
+			-- The tile still counts every boss.
+			assert.equal("6 bosses", v.tiles[1].sub)
+		end)
+
+		it("offers Top 5 and a chip for each dungeon with a kill", function()
+			clear(T, 240, 0)
+			zf(T + 600)
+			local v = View.Career(db, T + 2000)
+			assert.equal(3, #v.chips)
+			assert.same({ key = "top", label = "Top 5", on = true }, v.chips[1])
+			assert.same({ key = "zf", label = "Zul'Farrak" }, v.chips[2])
+			assert.same({ key = "maraudon", label = "Maraudon" }, v.chips[3])
+		end)
+
+		it("shows one dungeon's bosses in route order, unknown ones last", function()
+			clear(T, 240, 0)
+			zf(T + 600)
+			local v = View.Career(db, T + 2000, "zf")
+			assert.equal("zf", v.pick)
+			assert.is_true(v.chips[2].on)
+			assert.is_nil(v.chips[1].on)
+			assert.equal("Gahz'rilla, Chief Ukorz Sandscalp, Mystery", names(v))
+			assert.is_nil(v.bosses[1].place)
+			assert.equal("9 to 10", v.bosses[1].sub)
+		end)
+
+		it("falls back to Top 5 for a dungeon with no kills", function()
+			clear(T, 240, 0)
+			local v = View.Career(db, T + 2000, "brs")
+			assert.equal("top", v.pick)
+			assert.equal(3, #v.bosses)
+			assert.is_true(v.chips[1].on)
+		end)
+
+		it("gives a dungeon outside the list its own chip", function()
+			clear(T, 240, 0)
+			zf(T + 600, "sm")
+			local v = View.Career(db, T + 2000, "sm")
+			assert.equal("sm", v.chips[#v.chips].key)
+			assert.equal("Scarlet Monastery", v.chips[#v.chips].label)
+			assert.equal(3, #v.bosses)
 		end)
 
 		it("celebrates the Blade once it drops", function()
