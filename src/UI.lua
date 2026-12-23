@@ -1,6 +1,9 @@
 local _, ns = ...
 
--- The glance panel: four lines and a graph, about 270 px wide, that stay on screen while farming.
+-- The glance panel: four lines and a graph, 268 px wide or wider (the grip in its bottom-right
+-- corner, db.hud.width), that stay on screen while farming. No text on a line may run into
+-- another: a boss name is cut short before the split's times, the rate's change drops
+-- "vs all-time" before it meets the rate.
 --   1. crest, "RUN n" (the crest is the brand), five instance-cap pips, the run timer (a
 --      tick once cleared) and four icon buttons. A pip is filled for each instance entered
 --      this hour; the oldest drains from the top as its hour runs out, and hovering the pips
@@ -63,7 +66,7 @@ local Ribbon = ns.Ribbon
 local UI = {}
 ns.UI = UI
 
-local WIDTH, PAD, HEADER = 268, 9, 22
+local WIDTH, PAD, HEADER = View.PANEL_WIDTH, 9, 22
 local INNER = WIDTH - PAD * 2      -- the bar's width
 local ICON, BAR_HEIGHT = 14, 7
 local BODY_FULL, BODY_RATE = 86, 38 -- body height with a run open, and with only the rate
@@ -71,6 +74,11 @@ local BODY_IDLE = 26               -- body height for the idle ledger's one line
 local GRAPH, FOLD = 46, 12         -- the graph strip's height and the fold tab's
 local PIP, PIP_GAP = 6, 2          -- an instance-cap pip's size and the gap between two
 local INNER_RULE = WIDTH - 2       -- the header rule's width (the rhythm bar)
+-- WIDTH, INNER and INNER_RULE follow the panel's width (db.hud.width, View.PanelWidth),
+-- dragged from the grip in its bottom-right corner: see ApplyWidth.
+local GRIP = 12                    -- the width grip's size
+local WIDTH_REDRAW = 0.05          -- seconds between redraws while the grip is dragged
+local SPLIT_GAP = 18               -- px from the run's gold to the boss's name, room for "est"
 local AMBER = { 1, 0.70, 0.28 }    -- capped: the pips, the rule and the countdown
 local BUTTON_HEIGHT = 18
 local TWEEN, TOAST_TIME = 0.45, 4
@@ -258,10 +266,12 @@ local function Shine(parent, width, height, alpha)
 end
 
 -- A sweep of `band` from just left of its parent to just past its right edge.
+-- The group keeps its move (ag.move) so a wider panel can lengthen it.
 local function Sweep(band, distance, seconds)
 	local ok, ag = pcall(function()
 		local g = band:CreateAnimationGroup()
 		local move = g:CreateAnimation("Translation")
+		g.move = move
 		move:SetOffset(distance, 0)
 		move:SetDuration(seconds)
 		move:SetSmoothing("OUT")
@@ -376,10 +386,118 @@ function UI.SetScale(scale)
 	Place()
 end
 
+-- Sets the panel's width (View.PanelWidth) and everything built to it. The bar's
+-- segments, the legend, the chart and the header rule read it when next drawn.
+local function ApplyWidth(width)
+	WIDTH = View.PanelWidth(width)
+	INNER = WIDTH - PAD * 2
+	INNER_RULE = WIDTH - 2
+	frame:SetWidth(WIDTH)
+	w.bar:SetWidth(INNER)
+	if w.shineAnim and w.shineAnim.move then
+		w.shineAnim.move:SetOffset(INNER + 50, 0)
+	end
+	w.graph:SetWidth(WIDTH)
+	w.toast:SetWidth(WIDTH)
+	for _, card in ipairs(cards) do
+		card:SetWidth(WIDTH)
+		for _, row in pairs(card.rows) do
+			row:SetWidth(INNER)
+		end
+	end
+	w.ruleWidth = nil
+end
+
+-- The grip in the bottom-right corner widens the panel: its left edge stays where it
+-- is while the right follows the pointer, the panel redraws as it goes (no more than
+-- every WIDTH_REDRAW s), and on release the width and the new corner are saved.
+local drag -- while dragging: { x, width, at, drawn }
+local function GripUpdate()
+	local x = GetCursorPosition() / frame:GetEffectiveScale()
+	local width = View.PanelWidth(drag.width + x - drag.x)
+	if width ~= WIDTH then
+		ApplyWidth(width)
+	end
+	local now = GetTime()
+	if drag.drawn ~= WIDTH and now - drag.at >= WIDTH_REDRAW then
+		drag.at, drag.drawn = now, WIDTH
+		Redraw()
+	end
+end
+
+local function GripStop()
+	if not drag then
+		return
+	end
+	drag = nil
+	w.grip:SetScript("OnUpdate", nil)
+	ns.db.hud.width = WIDTH
+	local right, top = frame:GetRight(), frame:GetTop()
+	local es = frame:GetEffectiveScale()
+	if right and top and es then
+		SaveCorner(right * es, top * es)
+	end
+	Place()
+	Redraw()
+end
+
+local function GripStart(_, button)
+	if button ~= "LeftButton" or ns.db.hud.locked or drag then
+		return
+	end
+	local left, top = frame:GetLeft(), frame:GetTop()
+	if not left or not top then
+		return
+	end
+	-- Pinned by its top-left while dragging, so a wider panel grows to the right.
+	frame:ClearAllPoints()
+	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+	drag = { x = GetCursorPosition() / frame:GetEffectiveScale(), width = WIDTH, at = 0 }
+	w.grip:SetScript("OnUpdate", function()
+		ns.Protect(GripUpdate)
+	end)
+end
+
+local function BuildGrip()
+	local grip = CreateFrame("Button", nil, frame)
+	grip:SetSize(GRIP, GRIP)
+	grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+	grip:SetFrameLevel(frame:GetFrameLevel() + 10) -- above the fold tab
+	grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+	grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+	grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+	grip:SetAlpha(0.6)
+	grip:SetScript("OnMouseDown", GripStart)
+	grip:SetScript("OnMouseUp", GripStop)
+	grip:SetScript("OnHide", GripStop)
+	grip:SetScript("OnEnter", function(self)
+		self:SetAlpha(1)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText("Drag to widen", 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	grip:SetScript("OnLeave", function(self)
+		self:SetAlpha(0.6)
+		GameTooltip:Hide()
+	end)
+	w.grip = grip
+end
+
+-- The grip shows only while the panel can be moved: not locked, not click-through.
+local function ShowGrip()
+	if w.grip then
+		w.grip:SetShown(not ns.db.hud.locked and not ns.db.hud.clickThrough)
+	end
+end
+
 function UI.SetLocked(locked)
 	ns.db.hud.locked = locked and true or false
 	if frame and locked then
 		frame:StopMovingOrSizing()
+	end
+	if frame then
+		GripStop()
+		ShowGrip()
 	end
 end
 
@@ -387,6 +505,8 @@ function UI.SetClickThrough(on)
 	ns.db.hud.clickThrough = on and true or false
 	if frame then
 		ApplyMouse()
+		GripStop()
+		ShowGrip()
 	end
 end
 
@@ -718,7 +838,10 @@ local function ShowWaiting(on)
 	box:SetPoint("LEFT", w.run, "LEFT", PAD - 4, 0)
 	local split = w.split:GetText()
 	if split and split ~= "" then
-		box:SetPoint("RIGHT", w.split, "LEFT", -8, 0)
+		-- Up to the boss's name, which sits left of the times (the gold is hidden).
+		local name = w.splitName:GetText()
+		local named = name and name ~= "" and (w.splitName:GetStringWidth() + 4) or 0
+		box:SetPoint("RIGHT", w.split, "LEFT", -(8 + named), 0)
 	else
 		box:SetPoint("RIGHT", w.run, "RIGHT", -(PAD - 4), 0)
 	end
@@ -749,8 +872,15 @@ local function BuildRun(body)
 	w.est = Text(run, 8)
 	w.est:SetPoint("TOPLEFT", w.runGold, "TOPRIGHT", 2, 1)
 	w.est:SetText("est")
+	-- The split is two texts: its times, which always show, pinned to the right, and
+	-- the boss's name, which runs from the gold (and its "est") to the times and is
+	-- cut short with "..." when they would meet. A long name ("Rivendare (UD)") beside
+	-- a two-part gold once drew the two over each other.
 	w.split = Text(run, 11, "RIGHT")
 	w.split:SetPoint("RIGHT", run, "RIGHT", -PAD, 0)
+	w.splitName = Text(run, 11, "RIGHT")
+	w.splitName:SetPoint("LEFT", w.runGold, "RIGHT", SPLIT_GAP, 0)
+	w.splitName:SetPoint("RIGHT", w.split, "LEFT", -4, 0)
 	w.splitFlash = Solid(run, "ARTWORK")
 	w.splitFlash:SetPoint("TOPLEFT", w.split, "TOPLEFT", -4, 2)
 	w.splitFlash:SetPoint("BOTTOMRIGHT", w.split, "BOTTOMRIGHT", 4, -2)
@@ -1116,6 +1246,7 @@ local function Paint()
 	Ink(w.kick, theme.muted)
 	PaintWaiting()
 	Ink(w.split, theme.text)
+	Ink(w.splitName, theme.muted)
 	Fill(w.graphRule, theme.accent, 0.2)
 	Fill(w.fold.rule, theme.accent, 0.2)
 	Ink(w.graphSwitch.text, theme.muted)
@@ -1189,6 +1320,30 @@ local function DrawBar(bar)
 	end
 end
 
+-- The rate's change must not run into the rate: with too little room "vs all-time"
+-- goes, and a cheer still too long is cut short with "...". The rate counts up, so
+-- its room is measured from the value it is counting to, on a ruler never seen.
+local function FitDelta(p, kickoff)
+	local left
+	if kickoff then
+		left = w.kick:GetStringWidth()
+	else
+		if not w.ruler then
+			w.ruler = Text(w.body, 22)
+			w.ruler:SetAlpha(0)
+		end
+		w.ruler:SetText(p.perHourValue and Money(p.perHourValue) or "-")
+		left = w.ruler:GetStringWidth() + 4 + w.per:GetStringWidth()
+	end
+	local room = INNER - left - 8 - (w.arrow:IsShown() and 13 or 0)
+	w.delta:SetWidth(0) -- no box: measure the whole text
+	if p.delta and w.delta:GetStringWidth() > room then
+		w.delta:SetText(p.delta.pct)
+	end
+	-- No wider than the text, so the arrow (anchored to its left) stays beside it.
+	w.delta:SetWidth(math.max(1, math.min(w.delta:GetStringWidth() + 1, room)))
+end
+
 -- Counts a money figure from what was shown to the new value.
 local function CountUp(fs, key, value)
 	if value == nil then
@@ -1209,15 +1364,17 @@ local function DrawSplit(p)
 	local split = p.split
 	if not split then
 		w.split:SetText("")
+		w.splitName:SetText("")
 		last.split = nil
 		return
 	end
 	local muted = Code(theme.muted)
-	local text = muted .. split.name .. "|r " .. (split.best and (muted .. "best|r ") or "") .. split.at
+	local text = (split.best and (muted .. "best|r ") or "") .. split.at
 	if split.delta then
 		text = text .. " " .. Code(split.ahead and theme.pos or theme.neg) .. split.delta .. "|r"
 	end
 	w.split:SetText(text)
+	w.splitName:SetText(split.name)
 	-- A new kill with a time to beat flashes green or red. Not on the first draw
 	-- after a reload, which is not news.
 	local key = p.runID .. ":" .. split.name .. ":" .. split.at
@@ -1440,6 +1597,7 @@ local function Draw(p, now)
 		w.arrow:Hide()
 		w.deltaTip:Hide()
 	end
+	FitDelta(p, k)
 
 	if not p.runID then
 		w.title:SetText("SESSION")
@@ -1939,6 +2097,7 @@ local function DrawCard(card)
 			row:SetParent(card)
 			card.rows[key] = row
 		end
+		row:SetWidth(INNER) -- likewise a pooled row
 		FillRow(row, r)
 		row.y = -(CARD_HEAD + (i - 1) * CARD_ROW)
 		if new and not reduced then
@@ -2003,6 +2162,7 @@ function UI.BossCard(npc, name)
 	card.life = CardTime()
 	card.left, card.fade = card.life, nil
 	card:SetAlpha(1)
+	card:SetWidth(WIDTH) -- a pooled card may come from a narrower panel
 	card.line:SetWidth(WIDTH - 2)
 end
 
@@ -2409,6 +2569,9 @@ local function Build()
 		chips[i] = BuildChip()
 	end
 	BuildToast()
+	BuildGrip()
+	ShowGrip()
+	ApplyWidth(ns.db.hud.width)
 
 	-- Once a second: the timer, and now and then a full rebuild.
 	local since, elapsed = 0, { full = 0 }

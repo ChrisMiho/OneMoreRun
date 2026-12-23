@@ -39,6 +39,18 @@ function View.Scale(value)
 	return math.max(0.8, math.min(2, value))
 end
 
+-- The glance panel's width, dragged from its corner grip (db.hud.width): whole
+-- pixels from its designed width up to MAX_WIDTH. Nil (never dragged) or a broken
+-- value is the designed width.
+View.PANEL_WIDTH, View.PANEL_MAX_WIDTH = 268, 460
+
+function View.PanelWidth(value)
+	if type(value) ~= "number" or value ~= value then
+		return View.PANEL_WIDTH
+	end
+	return math.max(View.PANEL_WIDTH, math.min(View.PANEL_MAX_WIDTH, math.floor(value + 0.5)))
+end
+
 View.EMPTY = "No runs yet: walk into a dungeon to start"
 View.FOOTER = "Values: best of vendor / auction"
 View.PRICES = "Prices from Auctionator"
