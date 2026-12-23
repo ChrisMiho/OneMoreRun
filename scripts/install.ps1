@@ -55,4 +55,6 @@ New-Item -ItemType Directory -Force (Join-Path $dest "media") | Out-Null
 Copy-Item (Join-Path $repo "media\*.mp3") (Join-Path $dest "media")
 Copy-Item (Join-Path $repo "media\*.tga") (Join-Path $dest "media")
 
-Write-Host "Installed to $dest - type /reload in game (restart the game the first time)."
+# Forever reads the AddOns folder again on /reload, so new files and a new addon
+# load without a restart (tried with the farm kit's new files and bindings).
+Write-Host "Installed to $dest - type /reload in game."
