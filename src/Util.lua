@@ -246,7 +246,7 @@ function ns.Debug(...)
 		end
 	end
 	if db.debug then
-		print("|cff888888MF|r", ...)
+		print("|cff888888" .. ns.TITLE .. "|r", ...) -- grey: a note, not a player message
 	end
 end
 
