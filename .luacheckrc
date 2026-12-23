@@ -48,6 +48,7 @@ read_globals = {
 	"ClearCursor",
 	"DeleteCursorItem",
 	"GetCursorInfo",
+	"GetCursorPosition",
 	"InCombatLockdown",
 	"PlaySoundFile",
 	"C_AddOns",

@@ -21,6 +21,7 @@ ns.defaults = {
 		trash = false, -- the panel's trash can (destroy next grey); off until turned on in settings
 		cardTime = 10, cardRow = 10000, -- boss card: seconds shown; copper a white/grey stack needs for its own row
 		-- winW / winH: the window's size, left nil until the player resizes it (src/Window.lua)
+		-- width: the panel's width, left nil (268 px) until the player drags its grip (src/UI.lua)
 	},
 	debug = false,
 	-- copper a drop must be worth for the cha-ching (great)

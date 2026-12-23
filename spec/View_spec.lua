@@ -30,6 +30,14 @@ describe("View", function()
 		assert.equal(1.25, View.Scale(1.27))
 	end)
 
+	it("keeps the dragged panel width between the designed width and the most", function()
+		assert.equal(View.PANEL_WIDTH, View.PanelWidth(nil))
+		assert.equal(View.PANEL_WIDTH, View.PanelWidth(0 / 0))
+		assert.equal(View.PANEL_WIDTH, View.PanelWidth(100))
+		assert.equal(View.PANEL_MAX_WIDTH, View.PanelWidth(9000))
+		assert.equal(301, View.PanelWidth(300.6))
+	end)
+
 	it("is an empty state with no runs", function()
 		db = { runs = {} }
 		assert.is_true(View.Panel(db, T).empty)
