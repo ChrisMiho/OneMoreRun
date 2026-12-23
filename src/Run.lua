@@ -19,7 +19,9 @@ local _, ns = ...
 --     stepping out: the first creature looted from the run before's copy joins
 --     the two again (Run.Copy, Run.Join); another copy, or a boss the run before
 --     killed coming up again, settles it as new. The player can join it by hand
---     too (the panel's "Same run?", /omr same);
+--     too (the panel's "Same run?", /omr same). Walking back into the same dungeon
+--     soon after ending the session outside makes a "maybe" run as well; joined,
+--     the ended session is live again;
 --   * a boss dying that this run has already killed, when the player has walked
 --     in again since that kill (the run is split at that entry). Without a new
 --     entry it is the same kill reported again: the encounter event can arrive
@@ -307,6 +309,15 @@ function Run.Enter(db, now, char, ghost, dungeon)
 		return run, "same"
 	end
 	local closed, maybe
+	-- No open run and no session: the session was ended (the flag). Ended outside and
+	-- back in the same dungeon soon after, the player may be carrying on in the same
+	-- instance, so the new run is a "maybe" too, settled as below. Ended inside, the
+	-- rest of the instance is meant to be the new session's first run
+	-- (Tracker.NewSession): the run was closed at that moment, after its last exit.
+	-- A run closed by hand (/omr end) leaves the session live, and stays closed.
+	local last = not run and not db.session and db.runs[#db.runs]
+	local carry = last and Same(Run.Dungeon(last), dungeon) and last.exitAt ~= nil
+		and last.endAt == last.exitAt and now - (last.lastAt or last.endAt) <= Run.STALE
 	if run then
 		local stale = now - (run.lastAt or run.startAt) > Run.STALE
 		local alive = #run.kills > 0 and not ghost
@@ -334,6 +345,8 @@ function Run.Enter(db, now, char, ghost, dungeon)
 	run = Start(db, now, char, dungeon)
 	if maybe and closed and closed.session == run.session then
 		run.maybe = closed.id
+	elseif carry then
+		run.maybe = last.id
 	end
 	Touch(db, now)
 	return run, "new", closed
@@ -424,12 +437,28 @@ local NOT_COUNTS = {
 -- instance. The saved run is opened again with everything the newer one had (its
 -- loot, kills, money and time inside) and the newer one is gone, as if the player
 -- had never left. `route` (Data.Route) lets the joined kills time the clear.
+-- When the player had ended the session in between, the newer run is the first of
+-- a new session: that session goes and the ended one is live again, so its run,
+-- its clock and its kickoff are as they were.
 -- Returns the run, or nil when there is nothing to join.
 function Run.Join(db, now, route)
 	local run = db.open
 	local before = Previous(db, run)
-	if not before or before.session ~= run.session then
+	if not before then
 		return nil
+	end
+	if before.session ~= run.session then
+		db.sessions = db.sessions or {}
+		local ended = db.sessions[before.session]
+		if not ended or not db.session or db.session.id ~= run.session then
+			return nil
+		end
+		ended.endAt = nil
+		db.sessions[run.session] = nil
+		if db.sessionSeq == run.session then
+			db.sessionSeq = run.session - 1
+		end
+		db.session = { id = before.session, startAt = ended.startAt, kicked = true }
 	end
 	table.remove(db.runs)
 	ns.Changed(db, true)

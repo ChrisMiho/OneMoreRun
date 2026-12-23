@@ -141,6 +141,61 @@ describe("Run.Join", function()
 		assert.is_nil(db.open)
 	end)
 
+	-- A run in copy "A" with a kill, then out, and the session ended at T + 350.
+	local function endedOutside()
+		Run.Enter(db, T, "Me", false)
+		Run.Copy(db, T + 5, "A")
+		Run.BossKill(db, T + 60, GIZLOCK, "Tinkerer Gizlock", route)
+		Run.Loot(db, T + 70, GREY)
+		Run.Leave(db, T + 300)
+		return Run.EndSession(db, T + 350)
+	end
+
+	it("carries on in the same copy after the session was ended outside", function()
+		local ended = endedOutside()
+		local run = Run.Enter(db, T + 600, "Me", false)
+		assert.equal(1, run.maybe)
+		assert.equal(ended + 1, db.session.id)
+		local joined, _, didJoin = Run.Copy(db, T + 610, "A")
+		assert.is_true(didJoin)
+		assert.equal(1, joined.id)
+		assert.equal(ended, db.session.id)
+		assert.is_true(db.session.kicked)
+		assert.is_nil(db.sessions[ended].endAt)
+		assert.is_nil(db.sessions[ended + 1])
+		-- The next session gets the number the dropped one had.
+		Run.EndSession(db, T + 700)
+		Run.Enter(db, T + 9000, "Me", false)
+		assert.equal(ended + 1, db.session.id)
+	end)
+
+	it("keeps the new session when the copy after ending it is another", function()
+		local ended = endedOutside()
+		Run.Enter(db, T + 600, "Me", false)
+		Run.Copy(db, T + 610, "B")
+		assert.is_nil(db.open.maybe)
+		assert.equal(ended + 1, db.session.id)
+		assert.is_not_nil(db.sessions[ended].endAt)
+	end)
+
+	it("never carries on after a session ended inside, a hand close or a long break", function()
+		Run.Enter(db, T, "Me", false)
+		Run.BossKill(db, T + 60, GIZLOCK, "Tinkerer Gizlock", route)
+		Run.EndSession(db, T + 100) -- still inside: the rest is the new session's
+		assert.is_nil(Run.Enter(db, T + 100, "Me", false).maybe)
+
+		db = { runs = {} }
+		endedOutside()
+		assert.is_nil(Run.Enter(db, T + 350 + Run.STALE + 60, "Me", false).maybe)
+
+		db = { runs = {} }
+		Run.Enter(db, T, "Me", false)
+		Run.BossKill(db, T + 60, GIZLOCK, "Tinkerer Gizlock", route)
+		Run.Leave(db, T + 100)
+		Run.Finish(db) -- /omr end: the session stays live
+		assert.is_nil(Run.Enter(db, T + 200, "Me", false).maybe)
+	end)
+
 	it("leaves no stale figures in the stats cache", function()
 		steppedOut()
 		Run.Loot(db, T + 410, GREY)

@@ -839,7 +839,10 @@ local function ShowWaiting(on)
 	box:ClearAllPoints()
 	box:SetPoint("LEFT", w.run, "LEFT", PAD - 4, 0)
 	local split = w.split:GetText()
-	if split and split ~= "" then
+	if w.same:IsShown() then
+		-- Back in after ending the session: the bar stops short of "Same run?".
+		box:SetPoint("RIGHT", w.same, "LEFT", -8, 0)
+	elseif split and split ~= "" then
 		-- Up to the boss's name, which sits left of the times (the gold is hidden).
 		local name = w.splitName:GetText()
 		local named = name and name ~= "" and (w.splitName:GetStringWidth() + 4) or 0
