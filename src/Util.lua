@@ -347,9 +347,13 @@ function ns.CopyID(guid)
 	if type(guid) ~= "string" then
 		return nil
 	end
-	local kind, copy = guid:match("^(%a+)%-[^-]*%-[^-]*%-[^-]*%-([^-]*)%-%d+")
-	if (kind == "Creature" or kind == "Vehicle") and copy ~= "" then
-		return copy
+	-- A spell cast's GUID ("Cast-3-server-map-copy-spell-...") has the copy where a
+	-- creature's does; Nova Instance Tracker reads it from casts the same way.
+	-- Also returns the map (instance) id, the fourth field, to check the GUID is
+	-- from the dungeon the run is in.
+	local kind, map, copy = guid:match("^(%a+)%-[^-]*%-[^-]*%-([^-]*)%-([^-]*)%-%d+")
+	if (kind == "Creature" or kind == "Vehicle" or kind == "Cast") and copy ~= "" and copy ~= "0" then
+		return copy, tonumber(map)
 	end
 	return nil
 end

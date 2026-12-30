@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The first spell you cast in a dungeon now tells which instance it is, so after a reset (yours or a friend's) the new run is called in seconds, before your first pull or loot, and chat says "Same instance as before" or "New instance". Loot and bosses still decide when you cast nothing.
+- Coming back to the same instance after a long break (logged out mid-run, pinged at work) carries the run on instead of starting a new one: the first spell or loot from the same instance rejoins it, and the break counts in neither the run's time nor the session's.
 - `/stackin split`: when the addon missed a reset, this makes the instance you're in a new run, starting from when you came in (or logged in). Use it straight away: loot from before you typed it stays with the old run.
 - A friend resetting the instance while you're logged out inside it no longer folds your next clears into the old run. The game puts you straight into the new copy when you log in, and the first creature you loot there (or a boss you already killed coming up again) now starts a new run from your login. Chat says so: "New instance (a new copy): run #84 started.", or "Same instance as before" when it is.
 - Stackin' has its own icon in the game's AddOns list: a stack of gold coins wearing a crown, in place of the plain coin.
