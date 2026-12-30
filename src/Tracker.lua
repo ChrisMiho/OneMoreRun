@@ -753,9 +753,16 @@ function Tracker.Start()
 		Tracker.CheckZone()
 		Changed() -- after a loading screen, whether or not the zone check saw a change
 		-- The instance id is not always ready on the first frame of a load screen.
-		ns.After(2, Tracker.CheckZone)
+		ns.After(2, function()
+			Tracker.CheckZone()
+			ns.LeadBar.Check() -- walking out is when the lead countdown can show
+		end)
+		ns.Protect(ns.LeadBar.Check)
 	end)
-	ns.On("ZONE_CHANGED_NEW_AREA", Tracker.CheckZone)
+	ns.On("ZONE_CHANGED_NEW_AREA", function()
+		Tracker.CheckZone()
+		ns.LeadBar.Check()
+	end)
 	-- Moving about inside: the map id that tells SM's wings apart can arrive late.
 	-- It fires everywhere; CheckZone redraws only when something changed.
 	ns.On("ZONE_CHANGED_INDOORS", Tracker.CheckZone)
@@ -774,6 +781,9 @@ function Tracker.Start()
 			Changed()
 		end
 		-- Only a reset of the open run's instance makes its next entry a new run.
+		if instance then
+			ns.Protect(ns.LeadBar.Reset)
+		end
 		local open = ns.db.open
 		if instance and open and (not open.instanceName or instance == open.instanceName) then
 			Run.Reset(ns.db)
@@ -853,10 +863,15 @@ function Tracker.Start()
 	-- takes a baseline, so logging in as leader makes no sound.
 	ns.On("PARTY_LEADER_CHANGED", function()
 		ns.Sound.LeaderCheck()
+		ns.LeadBar.Check()
 	end)
 	ns.On("GROUP_ROSTER_UPDATE", function()
 		ns.Sound.LeaderCheck()
+		ns.LeadBar.Check()
 	end)
+	-- The leader going offline: the start of the wait for lead (src/LeadBar.lua).
+	ns.On("UNIT_CONNECTION", ns.LeadBar.Check)
+	ns.On("PLAYER_LOGOUT", ns.LeadBar.Logout)
 
 	ns.On("PLAYER_REGEN_DISABLED", function()
 		Run.CombatStart(ns.db, ns.Now())

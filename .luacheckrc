@@ -87,6 +87,7 @@ read_globals = {
 	"UISpecialFrames",
 	"UnitFactionGroup",
 	"UnitIsDeadOrGhost",
+	"UnitIsConnected",
 	"UnitIsGroupLeader",
 	"UnitName",
 	"date",

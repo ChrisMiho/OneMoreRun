@@ -1186,6 +1186,14 @@ function Contents.look(pane)
 	end, function(on)
 		db.hud.flash = on
 	end)
+	y = SwitchRow(pane, y, "Lead countdown", "a bar counts down until party lead comes to you", function()
+		return db.hud.leadBar ~= false
+	end, function(on)
+		db.hud.leadBar = on
+		if not on then
+			ns.LeadBar.Hide()
+		end
+	end)
 	y = SwitchRow(pane, y, "Farm log: all time", "between sessions, all time next to today and this week",
 		function()
 		return db.hud.ledgerAll ~= false
