@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The instances-this-hour tooltip says how long until a slot frees instead of making you do the sum: a line under the title says how many you can enter now and when the next one opens ("Full · next run in 3:20 (at 21:00)" in amber when you are capped), each entry shows "in 32 min" before its clock time, the next one to free is in gold, the clock times drop their seconds, and the countdowns tick while you hover.
 - While you wait for party lead between runs, a crown in a ring near the middle of the screen counts down the two minutes from the leader going offline: the gold ring drains like a spell cooldown with the time under the crown, then fills and says RESET when lead lands. Drag it where you like; Settings > Lead countdown turns it off.
 - The session picker says where each session was: "Dec 22 23:47, Blackrock Spire, 2 runs, 1.8/hr". A session that mixed dungeons says "2 dungeons".
 - Career's Kills is a short list instead of a wall of cards: it opens on your five most killed bosses, and a button for each dungeon you have a kill in shows that dungeon's bosses in route order. Each boss is one row (kills, the bar to its next round number, hover for the rest), named from its own dungeon.

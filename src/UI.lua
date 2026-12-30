@@ -520,23 +520,44 @@ end
 -- Building
 --------------------------------------------------------------------------
 
--- The instance cap's tooltip, from View.Panel's lockout.tip.
+-- The instance cap's tooltip, rebuilt from View.Lockout so its countdowns are live.
+-- Under the title, a summary in green (free now) or amber (full); each row's wait
+-- in white with its clock in grey, the next slot to free in gold.
 local function PipsTooltip(owner)
-	local lockout = model and model.lockout
+	local shown = model and model.lockout
+	local lockout = shown and View.Lockout(ns.db, ns.Now(), shown.char)
 	if not lockout then
 		return
 	end
 	local tip, m = lockout.tip, theme.muted
 	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
 	GameTooltip:SetText(tip.title, theme.text[1], theme.text[2], theme.text[3])
+	local s = tip.tone == "full" and AMBER or theme.pos
+	GameTooltip:AddLine(tip.summary, s[1], s[2], s[3])
+	local grey = Code(m)
 	for _, line in ipairs(tip.lines) do
-		GameTooltip:AddDoubleLine(line.left, line.right, 1, 1, 1, m[1], m[2], m[3])
+		local c = line.next and theme.accent2 or theme.text
+		GameTooltip:AddDoubleLine(line.left, line.wait .. "  " .. grey .. line.clock .. "|r",
+			c[1], c[2], c[3], c[1], c[2], c[3])
 	end
 	if tip.foot then
-		local c = lockout.capped and AMBER or m
-		GameTooltip:AddLine(tip.foot, c[1], c[2], c[3])
+		GameTooltip:AddLine(tip.foot, m[1], m[2], m[3])
 	end
 	GameTooltip:Show()
+end
+
+-- While the pips are hovered, the tooltip is redrawn each second.
+local function PipsTick(self, elapsed)
+	self.tipWait = (self.tipWait or 1) - elapsed
+	if self.tipWait > 0 then
+		return
+	end
+	self.tipWait = 1
+	if GameTooltip:IsOwned(self) then
+		ns.Protect(PipsTooltip, self)
+	else
+		self:SetScript("OnUpdate", nil)
+	end
 end
 
 -- One round mask over `owner` for each of the textures. Quietly does nothing on a
@@ -565,8 +586,11 @@ local function BuildPips()
 	pips:SetScript("OnDragStop", DragStop)
 	pips:SetScript("OnEnter", function(self)
 		ns.Protect(PipsTooltip, self)
+		self.tipWait = 1
+		self:SetScript("OnUpdate", PipsTick)
 	end)
-	pips:SetScript("OnLeave", function()
+	pips:SetScript("OnLeave", function(self)
+		self:SetScript("OnUpdate", nil)
 		GameTooltip:Hide()
 	end)
 	w.pips = pips

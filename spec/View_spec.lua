@@ -953,10 +953,43 @@ describe("View", function()
 			end
 			assert.equal("Instances this hour: 5 of 5", p.lockout.tip.title)
 			assert.equal(5, #p.lockout.tip.lines)
-			assert.equal(os.date("%H:%M:%S", L) .. " Maraudon", p.lockout.tip.lines[1].left)
-			assert.equal("frees " .. os.date("%H:%M:%S", L + 3600), p.lockout.tip.lines[1].right)
-			assert.equal("Next run allowed at " .. os.date("%H:%M:%S", L + 3600), p.lockout.tip.foot)
+			local first, second = p.lockout.tip.lines[1], p.lockout.tip.lines[2]
+			assert.equal("Maraudon  " .. os.date("%H:%M", L), first.left)
+			assert.equal("frees in 3:20", first.wait)
+			assert.equal(os.date("%H:%M", L + 3600), first.clock)
+			assert.is_true(first.next)
+			assert.equal("in 19 min", second.wait) -- 1107 s, rounded up
+			assert.equal(os.date("%H:%M", L + 4507), second.clock)
+			assert.is_nil(second.next)
+			assert.equal("Full \194\183 next run in 3:20 (at " .. os.date("%H:%M", L + 3600) .. ")",
+				p.lockout.tip.summary)
+			assert.equal("full", p.lockout.tip.tone)
+			assert.is_nil(p.lockout.tip.foot)
 			assert.is_true(p.countdown)
+		end)
+
+		it("panel lockout says how many are free and when the next frees", function()
+			quick(L)
+			local tip = View.Panel(db, L + 200).lockout.tip
+			assert.equal("4 free now \194\183 another frees in 57 min", tip.summary)
+			assert.equal("free", tip.tone)
+		end)
+
+		it("lockout is rebuilt on its own for the live tooltip", function()
+			quick(L)
+			local lockout = View.Lockout(db, L + 3000, "Me")
+			assert.equal("frees in 10 min", lockout.tip.lines[1].wait)
+			assert.equal("Me", lockout.char)
+		end)
+
+		it("waits read as hours, minutes, then minutes and seconds", function()
+			assert.equal("1h 00m", View.Wait(3600))
+			assert.equal("19 min", View.Wait(1107))
+			assert.equal("10 min", View.Wait(600))
+			assert.equal("9:59", View.Wait(599))
+			assert.equal("3:20", View.Wait(200))
+			assert.equal("0:01", View.Wait(0.2))
+			assert.equal("now", View.Wait(0))
 		end)
 
 		it("panel lockout has free pips and no countdown below the cap", function()
