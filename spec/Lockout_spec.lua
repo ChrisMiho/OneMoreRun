@@ -27,14 +27,15 @@ describe("Lockout", function()
 		local state = Lockout.State(db, T + 3400, "Me")
 		assert.equal(5, state.used)
 		assert.is_true(state.capped)
-		assert.equal(T + 3600, state.nextAt)
+		assert.equal(T + 90 + 3600, state.nextAt) -- an hour after the first run was left
 		assert.equal(5, #state.slots)
 		assert.equal("Maraudon", state.slots[1].name)
 	end)
 
-	it("frees after an hour", function()
+	it("frees an hour after the instance was left", function()
 		tonight()
-		local state = Lockout.State(db, T + 3601, "Me")
+		assert.equal(5, Lockout.State(db, T + 3601, "Me").used)
+		local state = Lockout.State(db, T + 3691, "Me")
 		assert.equal(4, state.used)
 		assert.is_false(state.capped)
 		assert.is_nil(state.nextAt)
@@ -84,12 +85,15 @@ describe("Lockout", function()
 		assert.equal(5, state.used)
 		assert.is_true(state.capped)
 		assert.equal(T - 3000 + 3600, state.nextAt)
+		-- A raid has no exit time: it counts from its entry. A run counts from its exit
+		-- (90 s in), and the open run, still inside, from now.
 		local want = {
-			{ T - 3000, "Molten Core" }, { T - 1500, "Maraudon" }, { T - 1000, "Onyxia's Lair" },
-			{ T - 400, "Maraudon" }, { T - 100, "Maraudon" },
+			{ T - 3000, T - 3000, "Molten Core" }, { T - 1500, T - 1410, "Maraudon" },
+			{ T - 1000, T - 1000, "Onyxia's Lair" }, { T - 400, T - 310, "Maraudon" },
+			{ T - 100, T, "Maraudon", true },
 		}
 		for i, w in ipairs(want) do
-			assert.same({ at = w[1], freesAt = w[1] + 3600, name = w[2] }, state.slots[i])
+			assert.same({ at = w[1], leftAt = w[2], freesAt = w[2] + 3600, name = w[3], inside = w[4] }, state.slots[i])
 		end
 		assert.equal(1, Lockout.State(db, T, "Alt").used)
 		-- An entry after `now` is not counted yet.
@@ -299,6 +303,96 @@ describe("Lockout", function()
 			run(T, "Me")
 			assert.equal(1, Lockout.State(db, T + 100, "Me").used)
 			assert.equal(0, #db.instances)
+		end)
+	end)
+	-- The hour runs from when the player last left an instance, not from walking in:
+	-- an instance stays theirs while they are in it. Nova Instance Tracker counts the
+	-- same way, and a player's logged timeline shows the hour starting at the exit.
+	describe("the hour from leaving", function()
+		it("holds a slot until an hour after the player left", function()
+			run(T) -- in at T, out at T + 90
+			local state = Lockout.State(db, T + 3650, "Me")
+			assert.equal(1, state.used)
+			assert.equal(T + 90 + 3600, state.slots[1].freesAt)
+			assert.equal(T + 90, state.slots[1].leftAt)
+			assert.equal(0, Lockout.State(db, T + 3691, "Me").used)
+		end)
+
+		it("holds the slot of the instance the player is in", function()
+			Run.Enter(db, T, "Me", false)
+			local state = Lockout.State(db, T + 4000, "Me")
+			assert.equal(1, state.used)
+			assert.is_true(state.slots[1].inside)
+			assert.equal(T + 4000 + 3600, state.slots[1].freesAt)
+		end)
+
+		it("holds the open run's slot from its exit while the player is out", function()
+			Run.Enter(db, T, "Me", false)
+			Run.Money(db, T + 60, 1000, false)
+			Run.Leave(db, T + 600)
+			local state = Lockout.State(db, T + 700, "Me")
+			assert.equal(T + 600 + 3600, state.slots[1].freesAt)
+			assert.is_nil(state.slots[1].inside)
+		end)
+
+		it("frees the slot left longest ago first", function()
+			tonight() -- each run out 90 s after it went in
+			local state = Lockout.State(db, T + 3400, "Me")
+			assert.equal(T + 90 + 3600, state.nextAt)
+		end)
+	end)
+
+	-- Ending the session inside closes the run there and starts the new session's
+	-- first run in the same instance (Tracker.NewSession): one instance, one slot.
+	describe("a session ended inside", function()
+		local function split(loot)
+			Run.Enter(db, T, "Me", false)
+			if loot then
+				Run.Money(db, T + 60, 1000, false)
+			end
+			Run.EndSession(db, T + 600)
+			Run.Enter(db, T + 600, "Me", false) -- the zone check right after
+			Run.Money(db, T + 700, 1000, false)
+			Run.Leave(db, T + 900)
+			Run.Finish(db)
+		end
+
+		it("counts the instance once when the first part had loot", function()
+			split(true)
+			local state = Lockout.State(db, T + 1000, "Me")
+			assert.equal(1, state.used)
+			assert.equal(T, state.slots[1].at)
+			assert.equal(T + 900 + 3600, state.slots[1].freesAt)
+		end)
+
+		it("counts the instance once when the first part was dropped", function()
+			split(false)
+			assert.equal(1, #db.instances) -- the empty first part is still kept as an entry
+			local state = Lockout.State(db, T + 1000, "Me")
+			assert.equal(1, state.used)
+			assert.equal(T + 900 + 3600, state.slots[1].freesAt)
+		end)
+
+		it("lists the instance once", function()
+			split(true)
+			assert.same({ T }, Lockout.Entries(db, "Me"))
+		end)
+
+		it("does not carry the entry to a later instance", function()
+			Run.Enter(db, T, "Me", false)
+			Run.Money(db, T + 60, 1000, false)
+			Run.EndSession(db, T + 600)
+			run(T + 1200) -- a new instance, well after
+			assert.equal(2, Lockout.State(db, T + 1400, "Me").used)
+		end)
+
+		it("does not carry it when the session ended outside", function()
+			Run.Enter(db, T, "Me", false)
+			Run.Money(db, T + 60, 1000, false)
+			Run.Leave(db, T + 300)
+			Run.EndSession(db, T + 400)
+			run(T + 402)
+			assert.equal(2, Lockout.State(db, T + 600, "Me").used)
 		end)
 	end)
 end)

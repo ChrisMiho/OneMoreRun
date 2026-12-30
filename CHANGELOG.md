@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The instances-this-hour count now agrees with the game (and Nova Instance Tracker): a dungeon holds its slot until an hour after you last left it, not an hour after you walked in, so slots no longer free a run early. Each row of the tooltip shows when you were in ("22:41-22:52", or "-now" while inside). Ending a session while inside no longer counts that instance twice.
+- The instances-this-hour tooltip says how long until a slot frees instead of making you do the sum: a line under the title says how many you can enter now and when the next one opens ("Full · next run in 3:20 (at 21:00)" in amber when you are capped), each entry shows "in 32 min" before its clock time, the next one to free is in gold, the clock times drop their seconds, and the countdowns tick while you hover.
+- While you wait for party lead between runs, a crown in a ring near the middle of the screen counts down the two minutes from the leader going offline: the gold ring drains like a spell cooldown with the time under the crown, then fills and says RESET when lead lands. Click it then to reset the instance, the same as the panel's reset button; it waits for that click. Settings > Lead ring size makes it bigger or smaller (75% to 300%), with a quick preview while you drag. The crown and ring are drawn at high resolution, so they stay sharp when made bigger. Drag it where you like; Settings > Lead countdown turns it off.
 - The session picker says where each session was: "Dec 22 23:47, Blackrock Spire, 2 runs, 1.8/hr". A session that mixed dungeons says "2 dungeons".
 - Career's Kills is a short list instead of a wall of cards: it opens on your five most killed bosses, and a button for each dungeon you have a kill in shows that dungeon's bosses in route order. Each boss is one row (kills, the bar to its next round number, hover for the rest), named from its own dungeon.
 

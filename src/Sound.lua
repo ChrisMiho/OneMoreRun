@@ -171,6 +171,7 @@ function Sound.LeaderCheck(quiet)
 	end
 	Sound.Play("leader")
 	ns.UI.EdgeFlash()
+	ns.LeadBar.Done()
 	ns.Print("You are party leader now: the instance can be reset.")
 end
 

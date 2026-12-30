@@ -4,6 +4,15 @@ local _, ns = ...
 -- no daily limit. This module counts them so the panel can say how many slots are
 -- used and when the next one frees. It makes no game calls, so it is tested.
 --
+-- An instance holds its slot until an hour after the player last left it, not an
+-- hour after walking in: it stays theirs while they are in it. Counting from entry
+-- freed each slot one run early and disagreed with Nova Instance Tracker, which
+-- counts from leaving; a player's logged timeline shows the hour starting at the
+-- exit too (Dec 29). The instance the player is in holds its slot until they leave.
+--
+-- One instance is one entry even when it spans two runs: ending the session inside
+-- splits the run there, and the second run carries the first's entryAt (Run.Enter).
+--
 -- Dungeon entries come from the runs themselves: a run's `startAt` is one entry,
 -- and a corpse-run re-entry resumes the same run, so it never adds one. Raids
 -- are not tracked as runs, so Tracker reports them through Note, and they are
@@ -36,21 +45,58 @@ local function List(db, key)
 	return db[key]
 end
 
--- Every entry for a character as { at, name }, oldest first.
+-- When a run's instance was walked into, and when the player last left it (`now`
+-- while still inside, with `inside` true).
+local function RunTimes(run, now)
+	local at = run.entryAt or run.startAt
+	if run.inside then
+		return at, now, true
+	end
+	return at, run.exitAt or run.endAt or run.lastAt or run.startAt
+end
+
+-- Entries for one character as { at, leftAt, inside, name }, one per instance (runs
+-- that share an entry merge, keeping the latest exit), oldest first.
+local function Merge(list)
+	local byAt, out = {}, {}
+	for _, e in ipairs(list) do
+		local same = byAt[e.at]
+		if same then
+			if e.leftAt > same.leftAt then
+				same.leftAt, same.inside = e.leftAt, e.inside
+			end
+		else
+			byAt[e.at] = e
+			out[#out + 1] = e
+		end
+	end
+	table.sort(out, function(x, y) return x.at < y.at end)
+	return out
+end
+
+local function FromRun(run, now, db)
+	local at, leftAt, inside = RunTimes(run, now)
+	return { at = at, leftAt = leftAt, inside = inside, name = ns.Data.Name(ns.Run.Dungeon(run), db) }
+end
+
+local function FromInstance(entry)
+	return { at = entry.at, leftAt = entry.left or entry.at, name = entry.name }
+end
+
+-- Every entry for a character, one per instance, oldest first.
 local function Collect(db, char)
 	local list = {}
 	for _, run in ipairs(ns.Stats.Runs(db)) do
 		if run.char == char and run.startAt then
-			list[#list + 1] = { at = run.startAt, name = ns.Data.Name(ns.Run.Dungeon(run), db) }
+			list[#list + 1] = FromRun(run, math.huge, db)
 		end
 	end
 	for _, entry in ipairs(List(db, "instances")) do
 		if entry.char == char then
-			list[#list + 1] = { at = entry.at, name = entry.name }
+			list[#list + 1] = FromInstance(entry)
 		end
 	end
-	table.sort(list, function(a, b) return a.at < b.at end)
-	return list
+	return Merge(list)
 end
 
 function Lockout.Entries(db, char)
@@ -63,49 +109,56 @@ end
 
 -- The entries for a character that still hold a slot at `now`, oldest first.
 -- db.runs and db.instances are saved oldest first, so each is walked back from
--- the newest and left at the first entry an hour old: this runs on every panel
--- rebuild, and a long history must not cost more than the last hour.
+-- the newest and left at the first entry left more than an hour ago: this runs on
+-- every panel rebuild, and a long history must not cost more than the last hour.
 local function Recent(db, char, now)
 	local from = now - Lockout.WINDOW
 	local list = {}
-	local function Add(run)
-		if run.char == char and run.startAt <= now then
-			list[#list + 1] = { at = run.startAt, name = ns.Data.Name(ns.Run.Dungeon(run), db) }
+	local function Add(e)
+		if e.at <= now and e.leftAt > from then
+			list[#list + 1] = e
 		end
 	end
 	local open = db.open
-	if open and open.startAt and open.startAt > from then
-		Add(open)
+	if open and open.startAt and open.char == char then
+		Add(FromRun(open, now, db))
 	end
 	local runs = db.runs
 	for i = #runs, 1, -1 do
 		local run = runs[i]
 		if run.startAt then
-			if run.startAt <= from then
+			local e = FromRun(run, now, db)
+			if e.leftAt <= from then
 				break
 			end
-			Add(run)
+			if run.char == char then
+				Add(e)
+			end
 		end
 	end
 	local instances = List(db, "instances")
 	for i = #instances, 1, -1 do
-		local entry = instances[i]
-		if entry.at <= from then
+		local e = FromInstance(instances[i])
+		if e.leftAt <= from then
 			break
 		end
-		if entry.char == char and entry.at <= now then
-			list[#list + 1] = { at = entry.at, name = entry.name }
+		if instances[i].char == char then
+			Add(e)
 		end
 	end
-	table.sort(list, function(a, b) return a.at < b.at end)
-	return list
+	return Merge(list)
 end
 
 function Lockout.State(db, now, char)
 	local slots = {}
 	for _, entry in ipairs(Recent(db, char, now)) do
-		slots[#slots + 1] = { at = entry.at, freesAt = entry.at + Lockout.WINDOW, name = entry.name }
+		slots[#slots + 1] = {
+			at = entry.at, leftAt = entry.leftAt, inside = entry.inside, name = entry.name,
+			freesAt = entry.leftAt + Lockout.WINDOW,
+		}
 	end
+	-- The one to free next first.
+	table.sort(slots, function(x, y) return x.freesAt < y.freesAt end)
 	local used = #slots
 	local capped = used >= Lockout.LIMIT
 	return {
@@ -170,7 +223,7 @@ function Lockout.Prune(db, now)
 	local before = #instances
 	local kept = {}
 	for _, entry in ipairs(instances) do
-		if now - entry.at <= 2 * Lockout.WINDOW then
+		if now - (entry.left or entry.at) <= 2 * Lockout.WINDOW then
 			kept[#kept + 1] = entry
 		end
 	end

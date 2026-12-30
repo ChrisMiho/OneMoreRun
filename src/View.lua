@@ -246,8 +246,32 @@ local function Bar(run, flavor)
 	return bar
 end
 
+local DOT = " \194\183 " -- a middle dot between spaces (UTF-8), as the ribbons use
+
+-- How long until a slot frees, as the tooltip says it: "1h 00m" from an hour,
+-- "19 min" (rounded up) from ten minutes, "6:12" under that, "now" at nothing.
+function View.Wait(seconds)
+	if seconds <= 0 then
+		return "now"
+	end
+	local s = math.ceil(seconds)
+	if s < 600 then
+		return string.format("%d:%02d", math.floor(s / 60), s % 60)
+	end
+	local m = math.ceil(s / 60)
+	if m >= 60 then
+		return string.format("%dh %02dm", math.floor(m / 60), m % 60)
+	end
+	return m .. " min"
+end
+
 -- The instance cap for the panel: used / capped / nextAt, five pips (the oldest
--- used slot drains, so it carries how full it still is) and the tooltip text.
+-- used slot drains, so it carries how full it still is) and the tooltip text. The
+-- tooltip leads with how long until a slot frees, not the clock: the player asked
+-- to see that at a glance (design doc 2026-12-29). A slot frees an hour after its
+-- instance was left (src/Lockout.lua), so each row shows in-out ("22:41-22:52", or
+-- "-now" while inside). Rows go next-to-free first (`next`), each with its wait and
+-- its clock apart.
 local function PanelLockout(db, now, char)
 	local state = Lockout.State(db, now, char)
 	local pips = {}
@@ -262,22 +286,37 @@ local function PanelLockout(db, now, char)
 	end
 	local lines = {}
 	for i, slot in ipairs(state.slots) do
+		local wait = View.Wait(slot.freesAt - now)
 		lines[i] = {
-			left = Date("%H:%M:%S", slot.at) .. " " .. slot.name,
-			right = "frees " .. Date("%H:%M:%S", slot.freesAt),
+			left = slot.name .. "  " .. Date("%H:%M", slot.at) .. "-"
+				.. (slot.inside and "now" or Date("%H:%M", slot.leftAt)),
+			wait = (i == 1 and "frees in " or "in ") .. wait,
+			clock = Date("%H:%M", slot.freesAt),
+			next = i == 1 or nil,
 		}
 	end
-	local foot
+	local summary, tone, foot
+	local free = Lockout.LIMIT - state.used
 	if state.capped then
-		foot = "Next run allowed at " .. Date("%H:%M:%S", state.nextAt)
-	elseif db.open then
-		foot = "This run " .. ns.Duration(now - db.open.startAt) .. " of " .. ns.Duration(Lockout.RHYTHM)
+		summary = "Full" .. DOT .. "next run in " .. View.Wait(state.nextAt - now)
+			.. " (at " .. Date("%H:%M", state.nextAt) .. ")"
+		tone = "full"
+	else
+		if state.used == 0 then
+			summary = "All " .. Lockout.LIMIT .. " free"
+		else
+			summary = free .. " free now" .. DOT .. "another frees in " .. View.Wait(state.slots[1].freesAt - now)
+		end
+		tone = "free"
+		if db.open then
+			foot = "This run " .. ns.Duration(now - db.open.startAt) .. " of " .. ns.Duration(Lockout.RHYTHM)
+		end
 	end
 	return {
-		used = state.used, capped = state.capped, nextAt = state.nextAt, pips = pips,
+		char = char, used = state.used, capped = state.capped, nextAt = state.nextAt, pips = pips,
 		tip = {
 			title = "Instances this hour: " .. state.used .. " of " .. Lockout.LIMIT,
-			lines = lines, foot = foot,
+			summary = summary, tone = tone, lines = lines, foot = foot,
 		},
 	}
 end
@@ -295,7 +334,11 @@ local function PanelChar(db, char)
 	return last and last.char
 end
 
-local DOT = " \194\183 " -- a middle dot between spaces (UTF-8), as the ribbons use
+-- The instance cap alone, for the tooltip to rebuild each second while hovered.
+function View.Lockout(db, now, char)
+	char = PanelChar(db, char)
+	return char and PanelLockout(db, now, char) or nil
+end
 
 -- The session kickoff for the open run's session, or nil with no run open:
 -- { title = "SESSION 14 · MARAUDON" (the session's place among all sessions by when

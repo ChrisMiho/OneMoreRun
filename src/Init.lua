@@ -16,11 +16,12 @@ ns.defaults = {
 	hud = {
 		shown = true, auto = true, rx = 620, ry = 260,
 		scale = 1, reduceMotion = false, locked = false, clickThrough = false,
-		toasts = true, ribbons = true, flash = true, ledgerAll = true, tab = "overview", settingsTab = "look",
+		toasts = true, ribbons = true, flash = true, leadBar = true, ledgerAll = true, tab = "overview", settingsTab = "look",
 		graph = true, graphAll = false, -- the panel graph: unfolded, and the last 12 runs
 		trash = false, -- the panel's trash can (destroy next grey); off until turned on in settings
 		cardTime = 10, cardRow = 10000, -- boss card: seconds shown; copper a white/grey stack needs for its own row
 		-- winW / winH: the window's size, left nil until the player resizes it (src/Window.lua)
+		-- leadX / leadY: where the lead countdown sits from the screen's centre, nil until dragged
 		-- width: the panel's width, left nil (268 px) until the player drags its grip (src/UI.lua)
 	},
 	debug = false,

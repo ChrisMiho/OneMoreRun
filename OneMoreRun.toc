@@ -23,6 +23,7 @@ src\Landing.lua
 src\Theme.lua
 src\View.lua
 src\Sound.lua
+src\Lead.lua
 src\Tracker.lua
 src\Junk.lua
 src\Farmkit.lua
@@ -31,6 +32,7 @@ src\Anim.lua
 src\Ribbon.lua
 src\Chart.lua
 src\UI.lua
+src\LeadBar.lua
 src\Window.lua
 src\Settings.lua
 src\Init.lua

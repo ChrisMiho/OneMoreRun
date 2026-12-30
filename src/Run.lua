@@ -39,6 +39,9 @@ local _, ns = ...
 -- db.sessions  [id] = { startAt, endAt }: endAt is set when a session is over, so
 --              the time after its last run (vendor, bank alt) is still counted
 -- db.lastAt    when anything was last recorded
+-- db.carryEntry { at, char, by }: the session was ended inside at `by`; the zone
+--              check right after starts the new session's first run in the same
+--              instance, which takes `at` as its entryAt (Run.Enter). Cleared there.
 -- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
 --              live, waiting for the next run to start (Run.Money)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
@@ -47,6 +50,8 @@ local _, ns = ...
 --
 -- A run: id, dungeon, copy (instance copy id, from creature GUIDs), session, char,
 -- startAt, endAt, exitAt, lastEntryAt, lastAt, inside,
+-- entryAt (when the instance was walked into, if before startAt: the run began
+-- mid-instance when a session was ended inside; nil on most runs, read as startAt),
 -- entries, kills = { { id, name, at, fight } } (at = seconds after startAt),
 -- clearAt (seconds to the last route boss), coin (looted money), itemValue
 -- (vendor price of looted items), vendored / spent (real money at a merchant),
@@ -226,7 +231,10 @@ function Run.Finish(db, endAt)
 	if #run.kills == 0 and Run.Market(run) == 0 then
 		-- Dropped from the history, but the entry still used an instance slot.
 		db.instances = db.instances or {}
-		db.instances[#db.instances + 1] = { at = run.startAt, char = run.char, name = ns.Data.Name(Run.Dungeon(run), db) }
+		db.instances[#db.instances + 1] = {
+			at = run.entryAt or run.startAt, left = run.endAt, char = run.char,
+			name = ns.Data.Name(Run.Dungeon(run), db),
+		}
 		return nil
 	end
 	db.runs[#db.runs + 1] = run
@@ -245,6 +253,10 @@ function Run.EndSession(db, now)
 	local quietAt = db.lastAt and now - db.lastAt > Run.SESSION_GAP and db.lastAt or nil
 	local run = db.open
 	if run then
+		if run.inside then
+			-- Still the same instance for the hourly cap: see db.carryEntry.
+			db.carryEntry = { at = run.entryAt or run.startAt, char = run.char, by = now }
+		end
 		Run.Finish(db, (run.inside and now) or run.exitAt or quietAt or now)
 	end
 	db.sessions = db.sessions or {}
@@ -299,8 +311,12 @@ end
 -- Still inside, the map can only make the dungeon more exact: "sm" becomes its
 -- wing, and a run with no kill yet takes the wing reported. A run with kills
 -- keeps its wing, so a stray map id mid-clear never splits or relabels it.
+Run.CARRY = 5 -- seconds from ending a session inside to the zone check that follows
+
 function Run.Enter(db, now, char, ghost, dungeon)
 	dungeon = dungeon or ns.Data.DEFAULT
+	local carryEntry = db.carryEntry
+	db.carryEntry = nil
 	local run = db.open
 	local same = run and Same(Run.Dungeon(run), dungeon)
 	if run and run.inside and Family(Run.Dungeon(run), dungeon) then
@@ -345,6 +361,9 @@ function Run.Enter(db, now, char, ghost, dungeon)
 		closed = Run.Finish(db)
 	end
 	run = Start(db, now, char, dungeon)
+	if carryEntry and carryEntry.char == char and now - carryEntry.by <= Run.CARRY then
+		run.entryAt = carryEntry.at
+	end
 	if maybe and closed and closed.session == run.session then
 		run.maybe = closed.id
 	elseif carry then
