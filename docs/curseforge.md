@@ -13,7 +13,8 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **Main category:** Dungeons & Raids
 - **Other category:** Auction & Economy
 - **License:** MIT
-- **Logo / avatar:** not made yet (a square image; see the icon question in chat).
+- **Logo / avatar:** `docs/marketing/icon.png` (512 x 512, the crowned coin stack; drawn by
+  `scripts/make_icons.py`).
 - **Source:** https://github.com/ChrisMiho/OneMoreRun
 - **Issues:** https://github.com/ChrisMiho/OneMoreRun/issues
 - **Description:** everything under "Description" below, from its first line to the
