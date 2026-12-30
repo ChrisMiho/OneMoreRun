@@ -3,8 +3,10 @@ local _, ns = ...
 -- The lead countdown: a crown in a ring a little above the middle of the screen. The
 -- ring's gold sweep drains, like a spell cooldown, over the two minutes the game takes
 -- to pass party lead on once the leader is offline (timing in src/Lead.lua). When lead
--- lands it fills gold and says RESET, where Sound.LeaderCheck already speaks up. Its
--- own frame on UIParent, so it shows with the panel hidden. Settings > Lead countdown
+-- lands it fills gold and says RESET, where Sound.LeaderCheck already speaks up, and a
+-- click on it resets the instance, as the panel's reset button does (the player asked
+-- for both paths). It stays up until the reset, a step back inside, or lead leaving
+-- this character. Its own frame on UIParent, so it shows with the panel hidden. Settings > Lead countdown
 -- (db.hud.leadBar) turns it off.
 --
 -- The look was picked for the stream from three mockups (design doc, 2026-12-29); a
@@ -25,7 +27,7 @@ ns.LeadBar = LeadBar
 local MEDIA = "Interface\\AddOns\\" .. ns.name .. "\\media\\"
 local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle
 local SIZE = 96
-local DONE_TIME = 10 -- seconds RESET stays up
+local DONE_TIME = 300 -- seconds RESET waits for a click before it gives up
 local POP = 0.35     -- seconds of the RESET pop
 
 local ring
@@ -91,13 +93,38 @@ end
 
 local function Build()
 	local kit = ns.UI.Kit
-	ring = CreateFrame("Frame", nil, UIParent)
+	ring = CreateFrame("Button", nil, UIParent)
 	ring:SetSize(SIZE, SIZE)
 	ring:SetFrameStrata("HIGH")
 	ring:SetClampedToScreen(true)
 	ring:SetMovable(true)
 	ring:EnableMouse(true)
 	ring:RegisterForDrag("LeftButton")
+	ring:RegisterForClicks("LeftButtonUp")
+	-- A click is the hardware event ResetInstances needs; a drag fires no click.
+	ring:SetScript("OnClick", function()
+		if doneAt then
+			ns.Tracker.ResetInstance()
+		elseif start then
+			ns.Print("Party lead is not yours yet (" .. Lead.Clock(Lead.Left(start, ns.Now())) .. ").")
+		end
+	end)
+	ring:SetScript("OnEnter", function(self)
+		local t = ns.Theme.Get(ns.Theme.Key(ns.db, ns.Call(UnitFactionGroup, "player"))).text
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText(doneAt and "Click to reset the instance" or "Waiting for party lead",
+			t[1], t[2], t[3])
+		if not doneAt then
+			GameTooltip:AddLine("Click to reset once lead is yours", 1, 1, 1)
+		end
+		if not ns.db.hud.locked then
+			GameTooltip:AddLine("Drag to move", 0.7, 0.7, 0.7)
+		end
+		GameTooltip:Show()
+	end)
+	ring:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
 	ring:SetScript("OnDragStart", function(self)
 		if not ns.db.hud.locked then
 			self:StartMoving()
@@ -203,6 +230,11 @@ function LeadBar.Check()
 	end
 	known, offline = true, isOff
 	if doneAt then
+		-- RESET waits for the click while this character still leads outside.
+		local leads = grouped and ns.Call(UnitIsGroupLeader, "player") == true
+		if not leads or not ns.Sound.LeaderWanted(db, now) then
+			LeadBar.Hide()
+		end
 		return
 	end
 	local want = isOff and db.hud.leadBar ~= false and ns.Sound.LeaderWanted(db, now)

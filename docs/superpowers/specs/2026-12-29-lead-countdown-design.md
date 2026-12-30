@@ -77,3 +77,12 @@ three mockups (a panel card, a crown ring, a broadcast strip), the player picked
   white `media/ring.tga` that the addon tints). `trash.tga` and `flag.tga` must come
   out unchanged.
 - My call: no caption under the ring, as in the mockup. The crown says what it's for.
+
+## Click to reset (Dec 29, second play)
+
+The player asked to reset from the ring as well as from the panel's button. Once lead
+lands, a click on the ring calls `Tracker.ResetInstance` (the click is the hardware
+event the reset needs). Before that, a click only says how long is left. With a click
+to wait for, RESET no longer hides after 10 s. It stays until the reset message, a
+step back inside, lead leaving this character, or 5 minutes. A drag still moves the
+ring and fires no click.
