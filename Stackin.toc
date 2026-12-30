@@ -6,7 +6,7 @@
 ## X-Website: https://github.com/ChrisMiho/OneMoreRun
 ## X-License: MIT
 ## SavedVariables: StackinDB
-## IconTexture: Interface\Icons\INV_Misc_Coin_02
+## IconTexture: Interface\AddOns\Stackin\media\icon
 ## Category: Dungeons & Raids
 
 src\Util.lua

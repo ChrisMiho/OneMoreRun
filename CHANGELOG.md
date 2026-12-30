@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Stackin' has its own icon in the game's AddOns list: a stack of gold coins wearing a crown, in place of the plain coin.
 - **OneMoreRun is now Stackin'.** The command is `/stackin`, or `/stack` for short (`/omr` is gone), and the addon folder and saved file are named Stackin. Coming from OneMoreRun: close the game, delete `Interface/AddOns/OneMoreRun`, and in `WTF/Account/<account>/SavedVariables` copy `OneMoreRun.lua` to `Stackin.lua` and change its first word from `OneMoreRunDB` to `StackinDB` to keep your runs.
 - The instances-this-hour count now agrees with the game (and Nova Instance Tracker): a dungeon holds its slot until an hour after you last left it, not an hour after you walked in, so slots no longer free a run early. Each row of the tooltip shows when you were in ("22:41-22:52", or "-now" while inside). Ending a session while inside no longer counts that instance twice.
 - The instances-this-hour tooltip says how long until a slot frees instead of making you do the sum: a line under the title says how many you can enter now and when the next one opens ("Full · next run in 3:20 (at 21:00)" in amber when you are capped), each entry shows "in 32 min" before its clock time, the next one to free is in gold, the clock times drop their seconds, and the countdowns tick while you hover.
