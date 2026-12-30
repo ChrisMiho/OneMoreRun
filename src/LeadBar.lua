@@ -104,6 +104,15 @@ local function Tick(self, elapsed)
 	ring.time:SetText(Lead.Clock(Lead.Left(start, now)))
 end
 
+-- The art is drawn large (ring 512 px, crown 128 px) so it stays sharp at 300%;
+-- trilinear filtering keeps it smooth when it is shown smaller. A client that
+-- refuses the filter argument gets the plain texture.
+local function Sharp(tex, file)
+	if not pcall(tex.SetTexture, tex, file, nil, nil, "TRILINEAR") then
+		tex:SetTexture(file)
+	end
+end
+
 local function Build()
 	local kit = ns.UI.Kit
 	ring = CreateFrame("Button", nil, UIParent)
@@ -155,14 +164,14 @@ local function Build()
 		Place()
 	end)
 	ring.disc = ring:CreateTexture(nil, "BACKGROUND")
-	ring.disc:SetTexture(DISC)
+	Sharp(ring.disc, DISC)
 	ring.disc:SetPoint("CENTER")
 	ring.disc:SetSize(SIZE * 0.84, SIZE * 0.84)
 	ring.track = ring:CreateTexture(nil, "BORDER")
-	ring.track:SetTexture(MEDIA .. "ring")
+	Sharp(ring.track, MEDIA .. "ring")
 	ring.track:SetAllPoints()
 	ring.full = ring:CreateTexture(nil, "ARTWORK")
-	ring.full:SetTexture(MEDIA .. "ring")
+	Sharp(ring.full, MEDIA .. "ring")
 	ring.full:SetAllPoints()
 	local ok, cd = pcall(CreateFrame, "Cooldown", nil, ring, "CooldownFrameTemplate")
 	if ok and cd and Try(cd, "SetSwipeTexture", MEDIA .. "ring") then
@@ -180,7 +189,7 @@ local function Build()
 	top:SetAllPoints()
 	top:SetFrameLevel(ring:GetFrameLevel() + 5)
 	ring.crown = top:CreateTexture(nil, "OVERLAY")
-	ring.crown:SetTexture(MEDIA .. "crown")
+	Sharp(ring.crown, MEDIA .. "crown")
 	ring.crown:SetSize(30, 30)
 	ring.crown:SetPoint("CENTER", 0, 12)
 	ring.time = kit.Text(top, 20, "CENTER")

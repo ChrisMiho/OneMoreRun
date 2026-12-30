@@ -1,6 +1,7 @@
 """Generates the panel's own header buttons: media/trash.tga (destroy a grey)
 and media/flag.tga (start a new session), and the lead countdown's art:
-media/crown.tga (gold, 64 x 64) and media/ring.tga (white, tinted in game).
+media/crown.tga (gold, 128 x 128) and media/ring.tga (white, 512 x 512, tinted in
+game), large enough to stay sharp at the 300% ring size.
 
 Drawn to sit beside the game's own header icons (the cog, the note, the
 refresh arrows): warm gold shading from light at the top to deep at the
@@ -115,7 +116,7 @@ def write(name, size, pixels):
     print("wrote", out)
 
 
-RING = 128           # px square
+RING = 512           # px square: sharp up to the 300% size setting
 RING_IN = 0.80       # inner edge, as a share of the outer radius
 
 
@@ -141,7 +142,7 @@ def ring():
 def main():
     draw(can, "trash.tga")
     draw(flag, "flag.tga")
-    draw(crown, "crown.tga", 64)
+    draw(crown, "crown.tga", 128)
     ring()
 
 
