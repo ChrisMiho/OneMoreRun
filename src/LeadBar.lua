@@ -1,10 +1,16 @@
 local _, ns = ...
 
--- The lead countdown: a bar a little above the middle of the screen that drains over
--- the two minutes the game takes to pass party lead on once the leader is offline
--- (timing in src/Lead.lua). It ends where Sound.LeaderCheck already speaks up: the
--- bar fills and says to reset. Its own frame on UIParent, so it shows with the panel
--- hidden. Settings > Lead countdown (db.hud.leadBar) turns it off.
+-- The lead countdown: a crown in a ring a little above the middle of the screen. The
+-- ring's gold sweep drains, like a spell cooldown, over the two minutes the game takes
+-- to pass party lead on once the leader is offline (timing in src/Lead.lua). When lead
+-- lands it fills gold and says RESET, where Sound.LeaderCheck already speaks up. Its
+-- own frame on UIParent, so it shows with the panel hidden. Settings > Lead countdown
+-- (db.hud.leadBar) turns it off.
+--
+-- The look was picked for the stream from three mockups (design doc, 2026-12-29); a
+-- plain bar read as a health bar. The game's Cooldown frame draws the sweep, masked
+-- to media/ring.tga (SetSwipeTexture, seen working in BetterBlizzFrames on Forever).
+-- If the client refuses one, the ring shows full and only the time counts down.
 --
 -- The leader going offline is watched everywhere, inside too: a leader who logs off
 -- before this character walks out still gives the right start. The first check after
@@ -16,32 +22,58 @@ local Lead = ns.Lead
 local LeadBar = {}
 ns.LeadBar = LeadBar
 
-local W, H = 260, 14
-local DONE_TIME = 10 -- seconds "reset now" stays up
+local MEDIA = "Interface\\AddOns\\" .. ns.name .. "\\media\\"
+local DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle
+local SIZE = 96
+local DONE_TIME = 10 -- seconds RESET stays up
+local POP = 0.35     -- seconds of the RESET pop
 
-local bar
+local ring
 local known, offline, offlineAt -- what the last check saw of the leader
-local start, doneAt
+local start, doneAt, popAt
+
+-- A method the client may not have: false when it is missing or throws.
+local function Try(obj, method, ...)
+	local fn = obj and obj[method]
+	return type(fn) == "function" and pcall(fn, obj, ...)
+end
 
 local function Colours()
 	return ns.Theme.Get(ns.Theme.Key(ns.db, ns.Call(UnitFactionGroup, "player")))
 end
 
 local function Place()
-	bar:ClearAllPoints()
-	bar:SetPoint("CENTER", UIParent, "CENTER", ns.db.hud.leadX or 0, ns.db.hud.leadY or 180)
+	ring:ClearAllPoints()
+	ring:SetPoint("CENTER", UIParent, "CENTER", ns.db.hud.leadX or 0, ns.db.hud.leadY or 180)
 end
 
-local function Paint(fraction, text, done)
-	local kit, c = ns.UI.Kit, Colours()
-	kit.Fill(bar.track, c.panel, 0.85)
-	kit.Fill(bar.fill, done and c.accent2 or c.accent)
-	kit.Ink(bar.label, c.text)
-	bar.fill:SetWidth(math.max(1, W * math.min(1, math.max(0, fraction))))
-	bar.label:SetText(text)
+local function Tint(tex, c, alpha)
+	tex:SetVertexColor(c[1], c[2], c[3], alpha or 1)
+end
+
+-- Colours for counting (done false) or for lead landed.
+local function Paint(done)
+	local c = Colours()
+	Tint(ring.disc, c.panel, 0.92)
+	Tint(ring.track, c.bg, 0.9)
+	Tint(ring.full, c.accent2)
+	ring.full:SetShown(done or not ring.cd)
+	ns.UI.Kit.Ink(ring.time, done and c.accent2 or c.text)
+	if ring.cd then
+		Try(ring.cd, "SetSwipeColor", c.accent2[1], c.accent2[2], c.accent2[3], 1)
+	end
 end
 
 local function Tick(self, elapsed)
+	if popAt then
+		local t = (GetTime() - popAt) / POP
+		if t >= 1 then
+			popAt = nil
+			self:SetScale(1)
+		else
+			self:SetScale(1 + 0.18 * math.sin(math.pi * t))
+		end
+	end
 	self.wait = (self.wait or 0) - elapsed
 	if self.wait > 0 then
 		return
@@ -54,25 +86,24 @@ local function Tick(self, elapsed)
 		end
 		return
 	end
-	local left = Lead.Left(start, now)
-	Paint(left / Lead.WAIT, Lead.Label(left))
+	ring.time:SetText(Lead.Clock(Lead.Left(start, now)))
 end
 
 local function Build()
 	local kit = ns.UI.Kit
-	bar = CreateFrame("Frame", nil, UIParent)
-	bar:SetSize(W, H)
-	bar:SetFrameStrata("HIGH")
-	bar:SetClampedToScreen(true)
-	bar:SetMovable(true)
-	bar:EnableMouse(true)
-	bar:RegisterForDrag("LeftButton")
-	bar:SetScript("OnDragStart", function(self)
+	ring = CreateFrame("Frame", nil, UIParent)
+	ring:SetSize(SIZE, SIZE)
+	ring:SetFrameStrata("HIGH")
+	ring:SetClampedToScreen(true)
+	ring:SetMovable(true)
+	ring:EnableMouse(true)
+	ring:RegisterForDrag("LeftButton")
+	ring:SetScript("OnDragStart", function(self)
 		if not ns.db.hud.locked then
 			self:StartMoving()
 		end
 	end)
-	bar:SetScript("OnDragStop", function(self)
+	ring:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
 		local x, y = self:GetCenter()
 		local px, py = UIParent:GetCenter()
@@ -82,34 +113,67 @@ local function Build()
 		end
 		Place()
 	end)
-	bar.track = kit.Solid(bar, "BACKGROUND")
-	bar.track:SetAllPoints()
-	bar.fill = kit.Solid(bar, "ARTWORK")
-	bar.fill:SetPoint("TOPLEFT")
-	bar.fill:SetPoint("BOTTOMLEFT")
-	bar.label = kit.Text(bar, 15, "CENTER")
-	bar.label:SetPoint("BOTTOM", bar, "TOP", 0, 5)
-	bar:Hide()
+	ring.disc = ring:CreateTexture(nil, "BACKGROUND")
+	ring.disc:SetTexture(DISC)
+	ring.disc:SetPoint("CENTER")
+	ring.disc:SetSize(SIZE * 0.84, SIZE * 0.84)
+	ring.track = ring:CreateTexture(nil, "BORDER")
+	ring.track:SetTexture(MEDIA .. "ring")
+	ring.track:SetAllPoints()
+	ring.full = ring:CreateTexture(nil, "ARTWORK")
+	ring.full:SetTexture(MEDIA .. "ring")
+	ring.full:SetAllPoints()
+	local ok, cd = pcall(CreateFrame, "Cooldown", nil, ring, "CooldownFrameTemplate")
+	if ok and cd and Try(cd, "SetSwipeTexture", MEDIA .. "ring") then
+		cd:SetAllPoints()
+		Try(cd, "SetDrawEdge", false)
+		Try(cd, "SetDrawBling", false)
+		Try(cd, "SetHideCountdownNumbers", true)
+		Try(cd, "SetReverse", false)
+		ring.cd = cd
+	else
+		ns.Debug("lead", "no cooldown sweep on this client: the ring stays full")
+	end
+	-- Above the sweep, so the crown and time are never covered.
+	local top = CreateFrame("Frame", nil, ring)
+	top:SetAllPoints()
+	top:SetFrameLevel(ring:GetFrameLevel() + 5)
+	ring.crown = top:CreateTexture(nil, "OVERLAY")
+	ring.crown:SetTexture(MEDIA .. "crown")
+	ring.crown:SetSize(30, 30)
+	ring.crown:SetPoint("CENTER", 0, 12)
+	ring.time = kit.Text(top, 20, "CENTER")
+	ring.time:SetPoint("CENTER", 0, -15)
+	ring:Hide()
 	Place()
 end
 
 local function Show()
-	if not bar then
+	if not ring then
 		Build()
 	end
-	if not bar:IsShown() then
-		ns.Debug("lead", "countdown from", Lead.Left(start, ns.Now()), "s left")
+	if not ring:IsShown() then
+		local left = Lead.Left(start, ns.Now())
+		ns.Debug("lead", "countdown from", left, "s left")
+		Paint(false)
+		ring:SetScale(1)
+		if ring.cd then
+			-- The Cooldown frame runs on GetTime; start is in server seconds.
+			Try(ring.cd, "SetCooldown", GetTime() - (Lead.WAIT - left), Lead.WAIT)
+		end
+		ring.time:SetText(Lead.Clock(left))
 	end
-	bar.wait = 0
-	bar:SetScript("OnUpdate", Tick)
-	bar:Show()
+	ring.wait = 0
+	ring:SetScript("OnUpdate", Tick)
+	ring:Show()
 end
 
 function LeadBar.Hide()
 	start, doneAt = nil, nil
-	if bar then
-		bar:SetScript("OnUpdate", nil)
-		bar:Hide()
+	popAt = nil
+	if ring then
+		ring:SetScript("OnUpdate", nil)
+		ring:Hide()
 	end
 end
 
@@ -161,7 +225,14 @@ function LeadBar.Done()
 		return
 	end
 	doneAt = ns.Now()
-	Paint(1, "Lead is yours: reset now", true)
+	if ring.cd then
+		Try(ring.cd, "Clear")
+	end
+	Paint(true)
+	ring.time:SetText("RESET")
+	if not ns.Anim.Reduced() then
+		popAt = GetTime()
+	end
 end
 
 -- The instance was reset: nothing left to wait for.

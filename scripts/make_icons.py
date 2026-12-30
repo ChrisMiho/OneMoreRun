@@ -1,5 +1,6 @@
 """Generates the panel's own header buttons: media/trash.tga (destroy a grey)
-and media/flag.tga (start a new session).
+and media/flag.tga (start a new session), and the lead countdown's art:
+media/crown.tga (gold, 64 x 64) and media/ring.tga (white, tinted in game).
 
 Drawn to sit beside the game's own header icons (the cog, the note, the
 refresh arrows): warm gold shading from light at the top to deep at the
@@ -51,19 +52,43 @@ def flag(x, y, grow=0.0, slits=True):
     return False
 
 
+def crown(x, y, grow=0.0, slits=True):
+    """Whether (x, y) is on the crown: three points over a band, a jewel on each point."""
+    g = grow
+    for cx, cy in ((6, 7.5), (16, 4.5), (26, 7.5)):  # jewels
+        if (x - cx) ** 2 + (y - cy) ** 2 <= (2.2 + g) ** 2:
+            return True
+    if not (6 - g <= x <= 26 + g and y <= 26 + g):
+        return False
+    # The top edge runs point, valley, point, valley, point.
+    edge = ((6, 9), (11, 16), (16, 6), (21, 16), (26, 9))
+    cx = min(max(x, 6), 26)
+    for (x0, y0), (x1, y1) in zip(edge, edge[1:]):
+        if x0 <= cx <= x1:
+            top = y0 + (y1 - y0) * (cx - x0) / (x1 - x0)
+            break
+    if y < top - g:
+        return False
+    if slits and 20 <= y <= 21.2 and 7.5 <= x <= 24.5:  # the line above the band
+        return False
+    return True
+
+
 def mix(a, b, t):
     return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def draw(shape, name):
+def draw(shape, name, size=SIZE):
+    """Draws `shape` (laid out on a 32 px grid) at `size` px square."""
     pixels = bytearray()
     n = SS * SS
-    for py in range(SIZE):
-        for px in range(SIZE):
+    k = SIZE / size
+    for py in range(size):
+        for px in range(size):
             fill = edge = 0
             for sx in range(SS):
                 for sy in range(SS):
-                    x, y = px + (sx + 0.5) / SS, py + (sy + 0.5) / SS
+                    x, y = (px + (sx + 0.5) / SS) * k, (py + (sy + 0.5) / SS) * k
                     if shape(x, y):
                         fill += 1
                     elif shape(x, y, OUTLINE, slits=False):
@@ -73,22 +98,51 @@ def draw(shape, name):
                 pixels += bytes((0, 0, 0, 0))
                 continue
             # A highlight on the lid and the left of the body, like lit metal.
-            t = min(max((py - 3) / 25, 0), 1)
+            t = min(max((py * k - 3) / 25, 0), 1)
             gold = mix(TOP_GOLD, LOW_GOLD, t)
-            if px <= 10 and py >= 12:
+            if px * k <= 10 and py * k >= 12:
                 gold = mix(gold, (255, 240, 170), 0.2)
             r, g, b = mix(EDGE, gold, fill / covered)
             pixels += bytes((b, g, r, round(255 * covered / n)))  # BGRA
+    write(name, size, pixels)
+
+
+def write(name, size, pixels):
     # Origin top-left (descriptor bit 5) with 8 alpha bits.
-    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 0x28)
+    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, size, size, 32, 0x28)
     out = Path(__file__).resolve().parent.parent / "media" / name
     out.write_bytes(header + bytes(pixels))
     print("wrote", out)
 
 
+RING = 128           # px square
+RING_IN = 0.80       # inner edge, as a share of the outer radius
+
+
+def ring():
+    """A white ring with soft edges: the countdown's track and, as the Cooldown
+    frame's swipe texture, its sweep. The addon tints it."""
+    pixels = bytearray()
+    n = SS * SS
+    half = RING / 2
+    outer, inner = half - 1, (half - 1) * RING_IN
+    for py in range(RING):
+        for px in range(RING):
+            on = 0
+            for sx in range(SS):
+                for sy in range(SS):
+                    dx, dy = px + (sx + 0.5) / SS - half, py + (sy + 0.5) / SS - half
+                    if inner * inner <= dx * dx + dy * dy <= outer * outer:
+                        on += 1
+            pixels += bytes((255, 255, 255, round(255 * on / n)))
+    write("ring.tga", RING, pixels)
+
+
 def main():
     draw(can, "trash.tga")
     draw(flag, "flag.tga")
+    draw(crown, "crown.tga", 64)
+    ring()
 
 
 if __name__ == "__main__":

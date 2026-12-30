@@ -59,3 +59,21 @@ what the receiving character sees: the leader's unit going offline.
 
 - No change to when the ping plays.
 - No automatic reset: `ResetInstances` stays on the player's click or `/omr reset`.
+
+## Look for the stream (Dec 29, after the first play)
+
+The first version worked in game, but its plain red bar read as a health bar. From
+three mockups (a panel card, a crown ring, a broadcast strip), the player picked the
+**crown ring**:
+
+- It's a 96 px ring with a gold sweep (theme `accent2`) that drains clockwise like a
+  spell cooldown, over a dark track. The game's own Cooldown frame draws the sweep
+  (`SetSwipeTexture`, seen working in BetterBlizzFrames on Forever).
+- In the middle: a gold crown, with the time under it ("1:40", then "soon" at 0:00),
+  on a disc in the theme's panel colour.
+- When lead lands, the ring fills, the crown and ring turn gold, and the text reads
+  "RESET". It goes away on the reset message, or after 10 s, as before.
+- The crown and ring are drawn by `scripts/make_icons.py` (`media/crown.tga`, and a
+  white `media/ring.tga` that the addon tints). `trash.tga` and `flag.tga` must come
+  out unchanged.
+- My call: no caption under the ring, as in the mockup. The crown says what it's for.

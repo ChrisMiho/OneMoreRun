@@ -5,7 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- While you wait for party lead between runs, a bar in the middle of the screen counts down the two minutes from the leader going offline ("Party lead in 1:40"), then says "Lead is yours: reset now" when it lands. Drag it where you like; Settings > Lead countdown turns it off.
+- While you wait for party lead between runs, a crown in a ring near the middle of the screen counts down the two minutes from the leader going offline: the gold ring drains like a spell cooldown with the time under the crown, then fills and says RESET when lead lands. Drag it where you like; Settings > Lead countdown turns it off.
 - The session picker says where each session was: "Dec 22 23:47, Blackrock Spire, 2 runs, 1.8/hr". A session that mixed dungeons says "2 dungeons".
 - Career's Kills is a short list instead of a wall of cards: it opens on your five most killed bosses, and a button for each dungeon you have a kill in shows that dungeon's bosses in route order. Each boss is one row (kills, the bar to its next round number, hover for the rest), named from its own dungeon.
 

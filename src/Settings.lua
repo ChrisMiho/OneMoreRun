@@ -1186,7 +1186,7 @@ function Contents.look(pane)
 	end, function(on)
 		db.hud.flash = on
 	end)
-	y = SwitchRow(pane, y, "Lead countdown", "a bar counts down until party lead comes to you", function()
+	y = SwitchRow(pane, y, "Lead countdown", "a crown ring counts down until party lead comes to you", function()
 		return db.hud.leadBar ~= false
 	end, function(on)
 		db.hud.leadBar = on

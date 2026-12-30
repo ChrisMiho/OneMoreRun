@@ -34,12 +34,14 @@ function Lead.Left(start, now)
 	return math.max(0, start + Lead.WAIT - now)
 end
 
-function Lead.Label(left)
+-- The time in the ring: "1:40", then "soon" once the wait has run out and lead has
+-- not come yet.
+function Lead.Clock(left)
 	if left <= 0 then
-		return "Party lead any moment"
+		return "soon"
 	end
 	local s = math.ceil(left)
-	return string.format("Party lead in %d:%02d", math.floor(s / 60), s % 60)
+	return string.format("%d:%02d", math.floor(s / 60), s % 60)
 end
 
 -- The leader logging out while farming notes when, for a character that logs in later.
