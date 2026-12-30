@@ -427,6 +427,23 @@ local function Split(db, now)
 	return run, closed
 end
 
+-- The player says this instance is a new run (/stackin split): the reset was
+-- missed and nothing has split the run yet. It is split at the last entry, as a
+-- new copy or a repeat boss would split it (a login inside counts as an entry).
+-- Returns the new run and the closed one, or nil and why: "outside" (not in the
+-- dungeon), "start" (no entry since the run started: it is already this instance).
+-- Loot picked up since that entry stays with the run before; split straight away.
+function Run.SplitHere(db, now)
+	local run = db.open
+	if not run or not run.inside then
+		return nil, "outside"
+	end
+	if run.lastEntryAt <= run.startAt then
+		return nil, "start"
+	end
+	return Split(db, now)
+end
+
 -- The saved run a "maybe" run may be joined to: the newest one, when it is the
 -- one the open run was started after.
 local function Previous(db, run)

@@ -729,6 +729,23 @@ function Tracker.SameRun()
 	Changed()
 end
 
+-- The player says this instance is a new run (/stackin split): split the open run
+-- at the last entry (Run.SplitHere). For a reset the tracker missed.
+function Tracker.SplitRun()
+	local db = ns.db
+	local run, closed = Run.SplitHere(db, ns.Now())
+	if run then
+		ns.Debug("split run", closed.id, "by hand, run", run.id, "started")
+		Announce(closed)
+		ns.Print("Split: run #" .. run.id .. " started when you came in.")
+	elseif closed == "outside" then
+		ns.Print("Nothing to split: go into the dungeon first.")
+	else
+		ns.Print("Nothing to split: run #" .. db.open.id .. " already started when you came in.")
+	end
+	Changed()
+end
+
 function Tracker.NewSession()
 	local db = ns.db
 	if not db.session then

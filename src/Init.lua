@@ -284,6 +284,7 @@ local function Help()
 	print("  /stackin sound - turn sounds on or off;  /stackin sound test - hear each one")
 	print("  /stackin end - close the current run now;  /stackin pos - put the panel back")
 	print("  /stackin same - walked back into the same instance: join this run to the one before")
+	print("  /stackin split - a reset was missed: this instance is a new run from when you came in")
 	print("  /stackin debug - print each tracked event;  /stackin wipe confirm - delete all saved runs")
 end
 
@@ -316,6 +317,8 @@ local function Command(msg)
 		ns.Tracker.NewSession()
 	elseif command == "same" then
 		ns.Tracker.SameRun()
+	elseif command == "split" then
+		ns.Tracker.SplitRun()
 	elseif command == "config" or command == "settings" or command == "options" then
 		ns.Settings.Toggle()
 	elseif command == "junk" then
