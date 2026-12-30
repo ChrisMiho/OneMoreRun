@@ -73,6 +73,10 @@ but not yet played.
 - A farm with no route (pickpocket, trash) has no clear and no boss to split on. Its
   run is split by the reset message, or by a creature from a new instance copy after
   re-entry (`Run.Copy`, the GUID's fifth field). Change those rules only with a test.
+- The first zone check after a login or `/reload` that finds the player inside counts
+  as an entry (`Run.Enter`'s `login`): a party member can reset the instance while the
+  player is logged out in it, and the game then logs them into the new copy with no
+  exit and no reset message (Dec 30: three clears folded into run 83).
 - A Pick Pocket loot window is a living creature: it must never count a corpse or a
   boss kill. A loot window from an `Item-` GUID is a box opened from the bags, and is
   the only loot credited while outside.

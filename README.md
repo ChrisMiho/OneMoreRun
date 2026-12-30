@@ -62,6 +62,7 @@ number yet.
 | `/stackin config` | Settings: theme and the panel, sounds and their amounts, prices and grey items, which bosses make a clear (the panel's cog) |
 | `/stackin junk` | Destroy the next grey item you looted in a dungeon |
 | `/stackin sound`, `/stackin sound test` | Turn sounds on or off; hear each one |
+| `/stackin split` | A reset was missed (a friend reset while you were logged out inside): this instance becomes a new run from when you came in |
 | `/stackin end` | Close the current run now |
 | `/stackin pos` | Put the panel back where it started |
 | `/stackin debug` | Print each tracked event as it happens |

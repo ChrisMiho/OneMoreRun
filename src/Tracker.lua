@@ -96,8 +96,26 @@ local function Announce(closed)
 	ns.Print(line .. ".")
 end
 
+-- A run split mid-instance (a creature from a new copy, or a boss it killed up
+-- again): the closed run's summary, then which run this is now, as Nova Instance
+-- Tracker says so for a new instance id.
+local function AnnounceSplit(closed, why)
+	if not closed then
+		return
+	end
+	Announce(closed)
+	local open = ns.db.open
+	if open then
+		ns.Debug("split:", why, "- run", closed.id, "closed, run", open.id, "started")
+		ns.Print("New instance (" .. why .. "): run #" .. open.id .. " started.")
+	end
+end
+
 local smWaits = 0 -- times CheckZone has waited for SM's map id (see below)
 local SM_WAITS = 3
+-- Until a zone check has found the player in a dungeon since this login or
+-- /reload: that check counts as walking in again (Run.Enter's `login`).
+local justLoaded = true
 
 function Tracker.CheckZone()
 	local db = ns.db
@@ -120,9 +138,11 @@ function Tracker.CheckZone()
 	if key then
 		local ghost = ns.Call(UnitIsDeadOrGhost, "player") and true or false -- 1 on some clients
 		local before = open and open.inside and Run.Dungeon(open)
-		local run, what, closed = Run.Enter(db, now, Char(), ghost, key)
+		local login = justLoaded
+		justLoaded = false
+		local run, what, closed = Run.Enter(db, now, Char(), ghost, key, login)
 		local name = instanceName or run.instanceName
-		changed = what ~= "same" or Run.Dungeon(run) ~= before or name ~= run.instanceName
+		changed = (what ~= "same" and what ~= "login") or Run.Dungeon(run) ~= before or name ~= run.instanceName
 		if run.instanceName ~= name then
 			run.instanceName = name
 			ns.Changed(db)
@@ -173,7 +193,7 @@ end
 local function BossKilled(bossID, name, soft, via)
 	local db = ns.db
 	local run, kill, closed = Run.BossKill(db, ns.Now(), bossID, name, OpenRoute(), soft)
-	Announce(closed)
+	AnnounceSplit(closed, tostring(name) .. " killed again")
 	if not kill then
 		return
 	end
@@ -223,7 +243,7 @@ local function OnEncounterStart(encounterID, name)
 		return
 	end
 	local _, closed = Run.BossStart(ns.db, ns.Now(), bossID)
-	Announce(closed)
+	AnnounceSplit(closed, tostring(name) .. " up again")
 	Changed()
 end
 
@@ -593,13 +613,13 @@ local function OnLootOpened()
 		local maybe = db.open.maybe
 		local run, closed, joined = Run.Copy(db, now, ns.CopyID(corpses[1].guid))
 		if closed then
-			ns.Debug("new instance copy: run split")
-			Announce(closed)
+			AnnounceSplit(closed, "a new copy")
 		elseif joined then
 			ns.Debug("same instance copy: joined run", maybe, "to run", run.id)
 			ns.Print("Same instance as before: carrying on with run #" .. run.id .. ".")
 		elseif maybe and not run.maybe then
 			ns.Debug("new instance copy: run", run.id, "is a new run")
+			ns.Print("New instance: run #" .. run.id .. " is a new run.")
 		end
 	end
 	local bosses = Data.Get(Run.Dungeon(db.open), db).bosses
@@ -705,6 +725,24 @@ function Tracker.SameRun()
 		ns.Print("Joined: run #" .. run.id .. " carries on.")
 	else
 		ns.Print("Nothing to join: that is for a run started by walking back into the same dungeon.")
+	end
+	Changed()
+end
+
+-- The player says this instance is a new run (/stackin split): split the open run
+-- at the last entry (Run.SplitHere). For a reset the tracker missed.
+function Tracker.SplitRun()
+	local db = ns.db
+	local run, closed = Run.SplitHere(db, ns.Now())
+	if run then
+		-- `closed` is nil when the run before had nothing in it (dropped).
+		ns.Debug("split by hand: run", closed and closed.id, "closed, run", run.id, "started")
+		Announce(closed)
+		ns.Print("Split: run #" .. run.id .. " started when you came in.")
+	elseif closed == "outside" then
+		ns.Print("Nothing to split: go into the dungeon first.")
+	else
+		ns.Print("Nothing to split: run #" .. db.open.id .. " already started when you came in.")
 	end
 	Changed()
 end
