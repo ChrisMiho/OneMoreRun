@@ -27,7 +27,9 @@ local _, ns = ...
 --     entry it is the same kill reported again: the encounter event can arrive
 --     minutes after the boss was seen dead;
 --   * a creature from a different instance copy (Run.Copy) after walking in
---     again: the copy id in a creature's GUID changes when the instance is reset.
+--     again, or after logging in inside (a party member can reset the instance
+--     while the player is logged out in it; Run.Enter's `login`): the copy id in
+--     a creature's GUID changes when the instance is reset.
 --     This is what splits a farm with no bosses (pickpocket, trash) when the
 --     reset message was missed; walking back into the same copy resumes the run.
 --
@@ -306,14 +308,20 @@ function Run.CloseStale(db, now)
 end
 
 -- The player is inside dungeon `dungeon` (a Data key; Maraudon when nil).
--- Returns the run, what happened ("same", "resume" or "new") and the run that
--- was closed to make room, if any.
+-- Returns the run, what happened ("same", "login", "resume" or "new") and the run
+-- that was closed to make room, if any.
+-- `login` is the first zone check after a login or /reload. Found inside the open
+-- run's dungeon, it counts as walking in again ("login"): a party member may have
+-- reset the instance while the player was logged out inside, and the game then
+-- puts them straight into the new copy, with no exit and no reset message. The
+-- run carries on, and a creature from another copy or a boss it killed coming up
+-- again splits it at the login (Run.Copy, Run.BossStart), as after any entry.
 -- Still inside, the map can only make the dungeon more exact: "sm" becomes its
 -- wing, and a run with no kill yet takes the wing reported. A run with kills
 -- keeps its wing, so a stray map id mid-clear never splits or relabels it.
 Run.CARRY = 5 -- seconds from ending a session inside to the zone check that follows
 
-function Run.Enter(db, now, char, ghost, dungeon)
+function Run.Enter(db, now, char, ghost, dungeon, login)
 	dungeon = dungeon or ns.Data.DEFAULT
 	local carryEntry = db.carryEntry
 	db.carryEntry = nil
@@ -323,8 +331,12 @@ function Run.Enter(db, now, char, ghost, dungeon)
 		if dungeon ~= "sm" and Run.Dungeon(run) ~= dungeon and (run.dungeon == "sm" or #run.kills == 0) then
 			run.dungeon = dungeon
 		end
+		if login then
+			run.lastEntryAt = now
+			run.entries = run.entries + 1
+		end
 		Touch(db, now)
-		return run, "same"
+		return run, login and "login" or "same"
 	end
 	local closed, maybe
 	-- No open run and no session: the session was ended (the flag). Ended outside and
