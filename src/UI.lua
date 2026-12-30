@@ -2650,7 +2650,7 @@ local function Tick(elapsed)
 end
 
 local function Build()
-	frame = CreateFrame("Frame", "OneMoreRunHUD", UIParent)
+	frame = CreateFrame("Frame", "StackinHUD", UIParent)
 	frame:SetSize(WIDTH, HEADER + 4)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetClampedToScreen(true)

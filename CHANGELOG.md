@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **OneMoreRun is now Stackin'.** The command is `/stackin`, or `/stack` for short (`/omr` is gone), and the addon folder and saved file are named Stackin. Coming from OneMoreRun: close the game, delete `Interface/AddOns/OneMoreRun`, and in `WTF/Account/<account>/SavedVariables` copy `OneMoreRun.lua` to `Stackin.lua` and change its first word from `OneMoreRunDB` to `StackinDB` to keep your runs.
 - The instances-this-hour count now agrees with the game (and Nova Instance Tracker): a dungeon holds its slot until an hour after you last left it, not an hour after you walked in, so slots no longer free a run early. Each row of the tooltip shows when you were in ("22:41-22:52", or "-now" while inside). Ending a session while inside no longer counts that instance twice.
 - The instances-this-hour tooltip says how long until a slot frees instead of making you do the sum: a line under the title says how many you can enter now and when the next one opens ("Full · next run in 3:20 (at 21:00)" in amber when you are capped), each entry shows "in 32 min" before its clock time, the next one to free is in gold, the clock times drop their seconds, and the countdowns tick while you hover.
 - While you wait for party lead between runs, a crown in a ring near the middle of the screen counts down the two minutes from the leader going offline: the gold ring drains like a spell cooldown with the time under the crown, then fills and says RESET when lead lands. Click it then to reset the instance, the same as the panel's reset button; it waits for that click. Settings > Lead ring size makes it bigger or smaller (75% to 300%), with a quick preview while you drag. The crown and ring are drawn at high resolution, so they stay sharp when made bigger. Drag it where you like; Settings > Lead countdown turns it off.
@@ -12,12 +13,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Career's Kills is a short list instead of a wall of cards: it opens on your five most killed bosses, and a button for each dungeon you have a kill in shows that dungeon's bosses in route order. Each boss is one row (kills, the bar to its next round number, hover for the rest), named from its own dungeon.
 
 - The panel's loot bar comes in five flavors: click it to move to the next, and your choice is kept. By source (as before), by rarity (epic, rare, uncommon, common, poor, in the game's colours), by type (weapons, armor, jewelry, cloth, leather, herbs, ore, cooking, consumables, recipes, junk), by where it sells (auction or vendor), and the big hitters (the three items worth the most, each named, against everything else). Every flavor adds up to the run's gold, and the "+gold" on a pickup takes the colour of the segment it landed in. The type flavor needs an item looted with this version: anything picked up before shows as "Other".
-- Debug notes (`/omr debug`) are headed "OneMoreRun" in grey instead of the old "MF".
-- Stepping out of a dungeon alive (to vendor, mail, repair) and walking back in no longer has to split your run: the first thing you loot inside tells whether it is the same instance, and if it is, the run carries on as one. Until then the panel shows "Same run?" in place of the split to join them by hand, and `/omr same` does the same. This works after ending the session outside too: walk back into the same instance within 30 minutes and the run, and the session, carry on.
+- Debug notes (`/stackin debug`) are headed "Stackin'" in grey instead of the old "MF".
+- Stepping out of a dungeon alive (to vendor, mail, repair) and walking back in no longer has to split your run: the first thing you loot inside tells whether it is the same instance, and if it is, the run carries on as one. Until then the panel shows "Same run?" in place of the split to join them by hand, and `/stackin same` does the same. This works after ending the session outside too: walk back into the same instance within 30 minutes and the run, and the session, carry on.
 - The panel can be made wider: drag the small grip in its bottom-right corner (hidden while the panel is locked or click-through). Its left edge stays put and the width is kept.
 - Nothing on the panel runs into anything else: a long boss name beside the run's gold is cut short with "...", its times always show, and a large gold per hour drops "vs all-time" from its change when the two would meet.
 - Lighter on the game, most of all with a long run history: the panel and window no longer recount every saved run on each refresh, the Runs tab only builds the rows on screen, charts skip redraws when nothing changed, and the addon no longer redraws on every zone, fight or party member's cast. The gold-per-run chart on the Runs tab shows the latest 120 runs.
-- The kept log (`/omr debug`) no longer fills with "death" notes, so loot and boss notes stay in it longer.
+- The kept log (`/stackin debug`) no longer fills with "death" notes, so loot and boss notes stay in it longer.
 - Settings > Look > "Farm log: all time" hides the all-time figure on the panel between sessions, leaving today and this week.
 - Repairs are tracked on their own: Repair All records its bill (not a guild-bank repair), and the window shows Repairs and Purchases apart. Selling or repairing between sessions is no longer lost: before your first run it counts for the new session, after ending a session it counts for that one. Selling the next day no longer keeps yesterday's session going.
 - A session's first run shows "Run · waiting for first loot" as an in-progress bar across the whole line, "Run" included, until the first loot.
@@ -30,11 +31,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Between sessions the panel shows gold made today, this week and all time across your characters (hover for each one, click for the window), instead of the last session's figures.
 - The party lead ping now also plays right after you start a new session, before its
   first run, so passing lead to reset works straight away.
-- **MaraFarmer is now OneMoreRun.** The command is `/omr` (`/mf` is gone), and the
-  addon folder and saved file are named OneMoreRun. Coming from a MaraFarmer beta:
-  with the game closed, delete `Interface/AddOns/MaraFarmer`, then in
-  `WTF/Account/<account>/SavedVariables` copy `MaraFarmer.lua` to `OneMoreRun.lua` and
-  change its first word from `MaraFarmerDB` to `OneMoreRunDB` to keep your runs.
+- **MaraFarmer was renamed** (OneMoreRun, now Stackin', above; `/mf` is gone). Coming from a
+  MaraFarmer beta: with the game closed, delete `Interface/AddOns/MaraFarmer`, then in
+  `WTF/Account/<account>/SavedVariables` copy `MaraFarmer.lua` to `Stackin.lua` and
+  change its first word from `MaraFarmerDB` to `StackinDB` to keep your runs.
 - Each session starts with a kickoff: a session ribbon, last session's rate in place of -100%, and last session's graph as a ghost.
 - Ribbons across the panel for a richest run (Settings > Ribbons turns them off).
 - Each run gets a moment when its bosses are looted: over average, session best (a star that stays on the graph), or richest run.
@@ -57,8 +57,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
     what I'm wearing" replaces the kit's gear with what you wear now, so an upgrade
     takes the old piece's place. Dropping an item already in the kit keeps its count
     ("Already in the kit.").
-  - **Press it.** The "Refill kit" button on the bank window, `/omr kit`, or a key set
-    under Key Bindings > AddOns > OneMoreRun. Away from the bank, `/omr kit` lists what's
+  - **Press it.** The "Refill kit" button on the bank window, `/stackin kit`, or a key set
+    under Key Bindings > AddOns > Stackin'. Away from the bank, `/stackin kit` lists what's
     missing.
   - **Never banked:** conjured items (mage food and water, healthstones, soulstones),
     soul shards, the Hearthstone, profession and soul bags, the keyring, and your
@@ -67,7 +67,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
     lists it ("Didn't fit: ..."); your gear and supplies still come out. Full bags stop
     it with "No room for ...".
   - **Preview first.** The first press after a kit change only shows what it would do;
-    press again to do it. `/omr kit preview` shows it any time.
+    press again to do it. `/stackin kit preview` shows it any time.
 - **Destroyed greys come off the right run.** A grey looted in an earlier run and
   destroyed with the trash can now comes off the run that looted it, and a stack
   gathered over several runs is split between them. Before, all of it came off the
@@ -118,14 +118,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - First proof of concept: a run starts when you walk into Maraudon. Tracks the run timer,
   boss kill splits and fight lengths, looted coin, the vendor value of looted items, real
   vendor sales, extra mobs looted, pulls, time in combat and deaths.
-- A glance panel in four lines (`/omr`): the run's number and timer (with a tick once
+- A glance panel in four lines (`/stackin`): the run's number and timer (with a tick once
   cleared), your gold per hour this session against your average, the run's gold and
   your last boss split against your best, and a bar of where the run's gold came from
   (hover it for each source and the vendor-only total). Icon buttons reset the
   instance, open the window and open settings. It takes your faction's colours, counts
   gold up as it lands, floats a "+12g" chip in the source's colour, flashes a new split
   green or red, and pops up good drops under the panel.
-- A window in your theme's colours (`/omr full`, `/omr history` or the panel's window
+- A window in your theme's colours (`/stackin full`, `/stackin history` or the panel's window
   button). Pick a session, or all time, at the top; four tabs show it: Overview (gold
   per hour against your average, the session's gold, and a labelled bar per source with
   its share, gold and gold per hour; click a source for its bosses, mobs or materials;
@@ -155,9 +155,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   all time.
 - Records: "Luckiest run" (the most blues in one run) takes the Lifetime card's place,
   which moved to Career.
-- Reports in chat: `/omr stats`, `/omr session`, `/omr runs`, `/omr bosses`, `/omr mobs`,
-  `/omr loot`. `/omr reset` resets the instance, like the panel's reset button.
-- `/omr route` sets which bosses make a full clear (Gizlock, Rotgrip and Princess
+- Reports in chat: `/stackin stats`, `/stackin session`, `/stackin runs`, `/stackin bosses`, `/stackin mobs`,
+  `/stackin loot`. `/stackin reset` resets the instance, like the panel's reset button.
+- `/stackin route` sets which bosses make a full clear (Gizlock, Rotgrip and Princess
   Theradras by default).
 - A run's timer stops when the last boss on your route dies. What you do afterwards
   (herbing, looting, vendoring, the bank alt) counts towards the session and your gold
@@ -167,13 +167,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
   reset), and for boss loot only: a coin dropping for a drop worth 1s or more, a
   cash-register cha-ching for 2g or more, and a choir for an epic. Mob loot, chests
   and gathered materials stay silent. Drops from one loot window play one sound,
-  the best of them. `/omr sound` turns them off, `/omr sound test`
+  the best of them. `/stackin sound` turns them off, `/stackin sound test`
   plays them.
 - Destroy the grey items you loot in Maraudon, one per click, with Destroy next grey in
-  Settings, Loot (or `/omr junk`). Only greys looted there are touched, and never one
+  Settings, Loot (or `/stackin junk`). Only greys looted there are touched, and never one
   worth more at auction than the limit you set. A destroyed grey comes off your gold at
   the value it was counted at.
-- Settings window (the cog on the panel, or `/omr config`) in four small tabs: Look
+- Settings window (the cog on the panel, or `/stackin config`) in four small tabs: Look
   (theme, lock, click-through, animations and drop cards, with the rarer panel options
   under More), Sounds (on or off, and each boss loot sound with what triggers it),
   Loot (auction prices and grey items) and Route (which bosses make a full clear, with

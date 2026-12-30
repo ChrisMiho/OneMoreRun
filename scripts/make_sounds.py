@@ -13,7 +13,7 @@ Needs numpy and lameenc (pip install numpy lameenc). Run from the repo root:
     python scripts/make_sounds.py
 
 The output is the same on every run (fixed seeds). The game only plays .mp3 and
-.ogg. Listen to the result in game with /omr sound test; nothing here can check
+.ogg. Listen to the result in game with /stackin sound test; nothing here can check
 that it sounds right.
 """
 

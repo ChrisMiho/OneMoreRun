@@ -19,7 +19,7 @@ local _, ns = ...
 --     stepping out: the first creature looted from the run before's copy joins
 --     the two again (Run.Copy, Run.Join); another copy, or a boss the run before
 --     killed coming up again, settles it as new. The player can join it by hand
---     too (the panel's "Same run?", /omr same). Walking back into the same dungeon
+--     too (the panel's "Same run?", /stackin same). Walking back into the same dungeon
 --     soon after ending the session outside makes a "maybe" run as well; joined,
 --     the ended session is live again;
 --   * a boss dying that this run has already killed, when the player has walked
@@ -332,7 +332,7 @@ function Run.Enter(db, now, char, ghost, dungeon)
 	-- instance, so the new run is a "maybe" too, settled as below. Ended inside, the
 	-- rest of the instance is meant to be the new session's first run
 	-- (Tracker.NewSession): the run was closed at that moment, after its last exit.
-	-- A run closed by hand (/omr end) leaves the session live, and stays closed.
+	-- A run closed by hand (/stackin end) leaves the session live, and stays closed.
 	local last = not run and not db.session and db.runs[#db.runs]
 	local carry = last and Same(Run.Dungeon(last), dungeon) and last.exitAt ~= nil
 		and last.endAt == last.exitAt and now - (last.lastAt or last.endAt) <= Run.STALE

@@ -14,11 +14,12 @@ exclude_files = {
 
 -- Globals this addon creates
 globals = {
-	"OneMoreRunDB",
-	"SLASH_ONEMORERUN1",
+	"StackinDB",
+	"SLASH_STACKIN1",
+	"SLASH_STACKIN2",
 	"SlashCmdList",
-	"BINDING_HEADER_ONEMORERUN",
-	"BINDING_NAME_ONEMORERUN_KIT",
+	"BINDING_HEADER_STACKIN",
+	"BINDING_NAME_STACKIN_KIT",
 }
 
 -- WoW API this addon reads. Add each new API here as it is used, so a typo in

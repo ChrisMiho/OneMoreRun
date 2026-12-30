@@ -3,7 +3,7 @@
 What to paste into the CurseForge project when it is created. Not shipped in the zip
 (`docs` is in `.pkgmeta` ignore).
 
-- **Name:** OneMoreRun
+- **Name:** Stackin' - Gold Farm & Dungeon Run Tracker
 - **Summary** (the one-liner under the name): Dungeon run tracker and farming analytics
   for WoW: Forever: run times, boss splits, gold per hour and loot by source.
 - **Game:** World of Warcraft, the WoW: Forever flavor (interface 16001)
@@ -14,10 +14,10 @@ What to paste into the CurseForge project when it is created. Not shipped in the
 
 ## Description
 
-OneMoreRun is more than just a gold farming addon: it's a comprehensive dungeon tracking
+Stackin' is more than just a gold farming addon: it's a comprehensive dungeon tracking
 and analytics companion for World of Warcraft: Forever.
 
-Originally built to optimize Maraudon gold farming, OneMoreRun has evolved into a tool
+Originally built to optimize Maraudon gold farming, Stackin' has evolved into a tool
 for tracking dungeon runs, analyzing profitability, measuring farming efficiency, and
 reviewing historical performance across all dungeons.
 
@@ -26,7 +26,7 @@ share their results, compare strategies, discover profitable farms, and learn fr
 another.
 
 Whether you're a casual dungeon runner, a dedicated solo farmer, or someone who simply
-enjoys optimizing their gameplay, OneMoreRun helps you make every run count.
+enjoys optimizing their gameplay, Stackin' helps you make every run count.
 
 Because it's never really the last run.
 
@@ -46,7 +46,7 @@ Because it's never really the last run.
 - **Grey cleanup.** Destroy the grey items you looted in a dungeon one click at a time,
   never anything worth more than your limit.
 
-Type `/omr` to show the panel, and `/omr help` for every command.
+Type `/stackin` to show the panel, and `/stackin help` for every command.
 
 ### Good to know
 
@@ -61,7 +61,7 @@ how to keep your saved runs.
 1. Create the project on CurseForge with the details above. Copy its project ID from
    the project page's About box.
 2. Put that ID in `CURSEFORGE_PROJECT_ID` in `.github/workflows/release.yml`. Also add
-   it as `## X-Curse-Project-ID: <id>` in `OneMoreRun.toc`.
+   it as `## X-Curse-Project-ID: <id>` in `Stackin.toc`.
 3. Make an API token at https://legacy.curseforge.com/account/api-tokens. Add it as the
    `CF_API_KEY` secret of the GitHub repository (Settings > Secrets and variables >
    Actions).

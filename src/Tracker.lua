@@ -10,7 +10,7 @@ local _, ns = ...
 --     counted once. Three real runs showed that inside the instance the client
 --     gives nil for the GUID and name of nameplate and mouseover units, so a
 --     dead mob cannot be recognised by looking at it, and its name cannot be
---     learned: /omr mobs lists creature ids;
+--     learned: /stackin mobs lists creature ids;
 --   * gold is the change in the player's money, sorted by where it happened.
 --   * entries into raids, resets and the game's "too many instances" message feed
 --     src/Lockout.lua (the hourly entry cap); dungeon entries are the runs;
@@ -23,7 +23,7 @@ local _, ns = ...
 --   * creature GUIDs carry the instance copy, which tells a reset instance from a
 --     re-entry into the same one (Run.Copy).
 -- The Maraudon parts are confirmed by real runs; the rest is not yet (written for
--- the any-dungeon change, Dec 18); /omr debug prints each event as it is handled.
+-- the any-dungeon change, Dec 18); /stackin debug prints each event as it is handled.
 
 local Run, Data = ns.Run, ns.Data
 
@@ -695,7 +695,7 @@ end
 --------------------------------------------------------------------------
 
 -- The player says the open run is the same instance as the run before (the panel's
--- "Same run?", /omr same): the two are joined (Run.Join).
+-- "Same run?", /stackin same): the two are joined (Run.Join).
 function Tracker.SameRun()
 	local db = ns.db
 	local maybe = db.open and db.open.maybe

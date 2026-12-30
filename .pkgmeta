@@ -1,4 +1,4 @@
-package-as: OneMoreRun
+package-as: Stackin
 
 # No libraries. If one is needed, add it under "externals:" pinned to a release
 # tag, and never commit Libs/.

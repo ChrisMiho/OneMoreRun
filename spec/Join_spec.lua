@@ -192,7 +192,7 @@ describe("Run.Join", function()
 		Run.Enter(db, T, "Me", false)
 		Run.BossKill(db, T + 60, GIZLOCK, "Tinkerer Gizlock", route)
 		Run.Leave(db, T + 100)
-		Run.Finish(db) -- /omr end: the session stays live
+		Run.Finish(db) -- /stackin end: the session stays live
 		assert.is_nil(Run.Enter(db, T + 200, "Me", false).maybe)
 	end)
 
