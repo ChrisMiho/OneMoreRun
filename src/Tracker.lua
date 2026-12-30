@@ -114,14 +114,15 @@ end
 -- A copy id was seen inside: from a looted creature, or (`source` "cast") from a
 -- spell the player cast. It settles a "maybe" run either way, keeps the run's
 -- first copy, or splits the run when the instance was reset (Run.Copy).
-local function SawCopy(copy, source)
+local function SawCopy(guid, source)
 	local db = ns.db
+	local copy, map = ns.CopyID(guid)
 	if not (copy and db.open and db.open.inside) then
 		return
 	end
 	local maybe = db.open.maybe
 	local had = db.open[source == "cast" and "castCopy" or "copy"]
-	local run, closed, joined = Run.Copy(db, ns.Now(), copy, source)
+	local run, closed, joined = Run.Copy(db, ns.Now(), copy, source, map)
 	if closed then
 		AnnounceSplit(closed, "a new copy")
 	elseif joined then
@@ -366,8 +367,9 @@ local function OnSpellcast(unit, castGUID, spellID)
 	if unit ~= "player" then
 		return
 	end
-	-- Any spell cast inside says which instance copy this is, before any loot.
-	SawCopy(ns.CopyID(ns.Plain(castGUID)), "cast")
+	-- Any spell cast inside says which instance copy this is, before any loot. On
+	-- its own protect, so a slip there never costs the pick or gathering count.
+	ns.Protect(SawCopy, ns.Plain(castGUID), "cast")
 	if type(spellID) ~= "number" then
 		return
 	end
@@ -643,7 +645,7 @@ local function OnLootOpened()
 	local pocket = inside and IsPickpocket(now)
 	-- The first creature says which instance copy this is (src/Run.lua).
 	if inside and corpses[1] then
-		SawCopy(ns.CopyID(corpses[1].guid))
+		SawCopy(corpses[1].guid)
 	end
 	local bosses = Data.Get(Run.Dungeon(db.open), db).bosses
 	ns.Source.Add(pool, now, shown, bosses, pocket and "pick" or nil, window)

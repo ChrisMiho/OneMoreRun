@@ -370,6 +370,15 @@ end
 -- encounters the data has no id for, and the name of an instance with no entry.
 -- Always returns a table, so callers can index it. The table is shared between
 -- calls (the static entry, or a cached merge): callers must never change it.
+-- The game's instance id (a GUID's fourth field) for a dungeon key, or nil.
+function Data.InstanceID(key)
+	local d = Data.byKey[key or Data.DEFAULT]
+	if d then
+		return d.instanceID
+	end
+	return type(key) == "string" and tonumber(key:match("^i(%d+)$")) or nil
+end
+
 function Data.Get(key, db)
 	key = key or Data.DEFAULT
 	local base = Data.byKey[key]

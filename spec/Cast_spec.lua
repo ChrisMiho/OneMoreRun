@@ -157,4 +157,88 @@ describe("Copies from casts", function()
 			assert.is_nil(run.maybe)
 		end)
 	end)
+
+	describe("review fixes", function()
+		local HOUR = 3600
+
+		it("reads the map id with the copy", function()
+			local copy, map = ns.CopyID("Cast-3-4372-349-1234-8936-0A2B3C4D5E")
+			assert.equal("1234", copy)
+			assert.equal(349, map)
+		end)
+
+		it("ignores a cast from another map, as just after zoning out", function()
+			local before = Clear(T, "A", "X")
+			Run.Leave(db, T + 700)
+			Run.Enter(db, T + 900, "Me", true, "maraudon") -- corpse run: resumes
+			local run, closed = Run.Copy(db, T + 950, "OUTSIDE", "cast", 1)
+			assert.equal(before, run)
+			assert.is_nil(closed)
+			assert.equal("X", run.castCopy)
+			-- From Maraudon's own map (349) it still splits.
+			local _, split = Run.Copy(db, T + 960, "Y", "cast", 349)
+			assert.equal(before, split)
+		end)
+
+		it("ends the session it leaves at its last other run, or drops it", function()
+			-- Session 1: run 1, then run 2 goes idle inside and is closed stale.
+			Run.Enter(db, T, "Me", false, "maraudon")
+			Run.Copy(db, T + 5, "A")
+			Run.BossKill(db, T + 200, GIZLOCK, "Tinkerer Gizlock", route)
+			Run.Leave(db, T + 300)
+			Run.Enter(db, T + 400, "Me", false, "maraudon")
+			Run.Copy(db, T + 405, "B") -- settles run 2 as new
+			Run.BossKill(db, T + 600, GIZLOCK, "Tinkerer Gizlock", route)
+			local first, second = db.runs[1], db.open
+			local old = second.session
+			Run.CloseStale(db, T + 600 + 2 * HOUR)
+			Run.Enter(db, T + 600 + 2 * HOUR, "Me", false, "maraudon", true)
+			Run.Copy(db, T + 605 + 2 * HOUR, "B")
+			assert.equal(second, db.open)
+			assert.are_not.equal(old, second.session)
+			assert.equal(first.endAt, db.sessions[old].endAt)
+		end)
+
+		it("drops the session it leaves when that session had no other run", function()
+			Run.Enter(db, T, "Me", false, "maraudon")
+			Run.Copy(db, T + 5, "A")
+			Run.BossKill(db, T + 200, GIZLOCK, "Tinkerer Gizlock", route)
+			local before = db.open
+			local old = before.session
+			Run.CloseStale(db, T + 200 + 2 * HOUR)
+			Run.Enter(db, T + 200 + 2 * HOUR, "Me", false, "maraudon", true)
+			Run.Copy(db, T + 205 + 2 * HOUR, "A")
+			assert.equal(before, db.open)
+			assert.is_nil(db.sessions[old])
+		end)
+
+		it("settles the run as new when the join is refused, and never errors", function()
+			Run.Enter(db, T, "Me", false, "maraudon")
+			Run.Copy(db, T + 5, "A")
+			Run.BossKill(db, T + 200, GIZLOCK, "Tinkerer Gizlock", route)
+			Run.Leave(db, T + 300)
+			local run = Run.Enter(db, T + 400, "Me", false, "maraudon")
+			run.session = 99 -- a session the join cannot restore
+			local same, closed, joined = Run.Copy(db, T + 405, "A")
+			assert.equal(run, same)
+			assert.is_nil(closed)
+			assert.is_nil(joined)
+			assert.is_nil(run.maybe)
+		end)
+
+		it("never offers a stale run again once settled as new", function()
+			local stale = Clear(T, "A", "X")
+			Run.CloseStale(db, T + 600 + HOUR)
+			Run.Enter(db, T + 600 + HOUR, "Me", false, "maraudon", true)
+			Run.Copy(db, T + 602 + HOUR, "Y", "cast")
+			assert.is_nil(stale.stale)
+		end)
+
+		it("never offers a rejoin after more than a day", function()
+			Clear(T, "A", "X")
+			Run.CloseStale(db, T + 600 + HOUR)
+			local run = Run.Enter(db, T + 600 + 26 * HOUR, "Me", false, "maraudon", true)
+			assert.is_nil(run.maybe)
+		end)
+	end)
 end)

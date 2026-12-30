@@ -83,6 +83,7 @@ ns.Run = Run
 
 Run.SESSION_GAP = 30 * 60 -- a longer pause than this starts a new session
 Run.STALE = 30 * 60       -- an open run untouched for this long is closed
+Run.REJOIN = 24 * 60 * 60 -- the longest break after which a stale run can be rejoined
 Run.DUPLICATE = 20        -- two kill reports for one boss inside this are one kill
 Run.KEEP_QUALITY = 3      -- item quality (rare) from which single drops are listed
 Run.KEEP_WORTH = 20000    -- ...and any drop worth this much copper, whatever its colour
@@ -364,7 +365,8 @@ function Run.Enter(db, now, char, ghost, dungeon, login)
 	-- inside it. However long the break, the copy decides (Run.Copy): the same one
 	-- rejoins it, without the break (Run.Join); another one makes this a new run.
 	local idle = not run and db.runs[#db.runs]
-	local back = idle and idle.stale and Same(Run.Dungeon(idle), dungeon) and (idle.copy or idle.castCopy) and idle
+	local back = idle and idle.stale and Same(Run.Dungeon(idle), dungeon) and (idle.copy or idle.castCopy)
+		and now - idle.endAt <= Run.REJOIN and idle
 	if run then
 		local stale = now - (run.lastAt or run.startAt) > Run.STALE
 		local alive = #run.kills > 0 and not ghost
@@ -542,8 +544,26 @@ function Run.Join(db, now, route)
 			before.entryAt = before.entryAt or before.startAt
 			before.startAt = before.startAt + gap
 		end
+		-- The session it leaves now ends with its last other run, or goes if it had
+		-- none, so the time before the break is not counted there as well.
+		local old = before.session
 		before.session = run.session
 		before.stale = nil
+		db.sessions = db.sessions or {}
+		if old ~= run.session and db.sessions[old] then
+			local lastEnd
+			for i = 1, #db.runs - 1 do -- the last saved run is `before` itself
+				local other = db.runs[i]
+				if other.session == old and other.endAt and (not lastEnd or other.endAt > lastEnd) then
+					lastEnd = other.endAt
+				end
+			end
+			if lastEnd then
+				db.sessions[old].endAt = lastEnd
+			else
+				db.sessions[old] = nil
+			end
+		end
 	elseif before.session ~= run.session then
 		db.sessions = db.sessions or {}
 		local ended = db.sessions[before.session]
@@ -632,9 +652,15 @@ end
 -- again means the instance was reset while they were out: the run is split at
 -- that entry, as a repeat boss kill splits it. Returns the open run and the run
 -- closed by a split, if any.
-function Run.Copy(db, now, copy, source)
+function Run.Copy(db, now, copy, source, map)
 	local run = db.open
 	if not run or not run.inside or copy == nil then
+		return run
+	end
+	-- From another map: a cast just after zoning out, before the zone check has
+	-- noticed. Only the run's own dungeon says anything about its copy.
+	local own = ns.Data.InstanceID(Run.Dungeon(run))
+	if map and own and map ~= own then
 		return run
 	end
 	-- Casts and creatures each keep their own copy, compared only with their own
@@ -646,9 +672,13 @@ function Run.Copy(db, now, copy, source)
 	local before = run.maybe and Previous(db, run)
 	if before and not run[field] and before[field] ~= nil then
 		if before[field] == copy then
-			return Run.Join(db, now), nil, true
+			local joined = Run.Join(db, now)
+			if joined then
+				return joined, nil, true
+			end
 		end
 		run.maybe = nil
+		before.stale = nil -- settled: a later entry never offers it again
 	end
 	if not run[field] then
 		run[field] = copy
