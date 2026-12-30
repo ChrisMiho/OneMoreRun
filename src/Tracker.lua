@@ -111,6 +111,34 @@ local function AnnounceSplit(closed, why)
 	end
 end
 
+-- A copy id was seen inside: from a looted creature, or (`source` "cast") from a
+-- spell the player cast. It settles a "maybe" run either way, keeps the run's
+-- first copy, or splits the run when the instance was reset (Run.Copy).
+local function SawCopy(copy, source)
+	local db = ns.db
+	if not (copy and db.open and db.open.inside) then
+		return
+	end
+	local maybe = db.open.maybe
+	local had = db.open[source == "cast" and "castCopy" or "copy"]
+	local run, closed, joined = Run.Copy(db, ns.Now(), copy, source)
+	if closed then
+		AnnounceSplit(closed, "a new copy")
+	elseif joined then
+		ns.Debug("same instance copy (" .. (source or "loot") .. "): joined run", maybe, "to run", run.id)
+		ns.Print("Same instance as before: carrying on with run #" .. run.id .. ".")
+	elseif maybe and not run.maybe then
+		ns.Debug("new instance copy (" .. (source or "loot") .. "): run", run.id, "is a new run")
+		ns.Print("New instance: run #" .. run.id .. " is a new run.")
+	elseif not had then
+		ns.Debug("copy", copy, "from", source or "loot", "for run", run.id)
+		return
+	else
+		return
+	end
+	Changed()
+end
+
 local smWaits = 0 -- times CheckZone has waited for SM's map id (see below)
 local SM_WAITS = 3
 -- Until a zone check has found the player in a dungeon since this login or
@@ -153,8 +181,8 @@ function Tracker.CheckZone()
 			if what == "new" then
 				local line = "Run #" .. run.id .. " started in " .. Data.Name(run.dungeon, db) .. "."
 				if run.maybe then
-					line = line .. " Only stepped out? It joins run #" .. run.maybe
-						.. " on your first loot here, or click \"Same run?\" on the panel."
+					line = line .. " Same instance as run #" .. run.maybe
+						.. "? It joins it on your first spell or loot here, or click \"Same run?\" on the panel."
 				end
 				ns.Print(line)
 				if ns.UI and db.hud.auto then
@@ -333,9 +361,14 @@ local function SpellName(spellID)
 	return name
 end
 
-local function OnSpellcast(unit, _, spellID)
+local function OnSpellcast(unit, castGUID, spellID)
 	unit, spellID = ns.Plain(unit), ns.Plain(spellID)
-	if unit ~= "player" or type(spellID) ~= "number" then
+	if unit ~= "player" then
+		return
+	end
+	-- Any spell cast inside says which instance copy this is, before any loot.
+	SawCopy(ns.CopyID(ns.Plain(castGUID)), "cast")
+	if type(spellID) ~= "number" then
 		return
 	end
 	local name = SpellName(spellID)
@@ -610,17 +643,7 @@ local function OnLootOpened()
 	local pocket = inside and IsPickpocket(now)
 	-- The first creature says which instance copy this is (src/Run.lua).
 	if inside and corpses[1] then
-		local maybe = db.open.maybe
-		local run, closed, joined = Run.Copy(db, now, ns.CopyID(corpses[1].guid))
-		if closed then
-			AnnounceSplit(closed, "a new copy")
-		elseif joined then
-			ns.Debug("same instance copy: joined run", maybe, "to run", run.id)
-			ns.Print("Same instance as before: carrying on with run #" .. run.id .. ".")
-		elseif maybe and not run.maybe then
-			ns.Debug("new instance copy: run", run.id, "is a new run")
-			ns.Print("New instance: run #" .. run.id .. " is a new run.")
-		end
+		SawCopy(ns.CopyID(corpses[1].guid))
 	end
 	local bosses = Data.Get(Run.Dungeon(db.open), db).bosses
 	ns.Source.Add(pool, now, shown, bosses, pocket and "pick" or nil, window)
