@@ -735,7 +735,8 @@ function Tracker.SplitRun()
 	local db = ns.db
 	local run, closed = Run.SplitHere(db, ns.Now())
 	if run then
-		ns.Debug("split run", closed.id, "by hand, run", run.id, "started")
+		-- `closed` is nil when the run before had nothing in it (dropped).
+		ns.Debug("split by hand: run", closed and closed.id, "closed, run", run.id, "started")
 		Announce(closed)
 		ns.Print("Split: run #" .. run.id .. " started when you came in.")
 	elseif closed == "outside" then

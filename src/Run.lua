@@ -54,7 +54,8 @@ local _, ns = ...
 -- startAt, endAt, exitAt, lastEntryAt, lastAt, inside,
 -- entryAt (when the instance was walked into, if before startAt: the run began
 -- mid-instance when a session was ended inside; nil on most runs, read as startAt),
--- entries, kills = { { id, name, at, fight } } (at = seconds after startAt),
+-- loginAt / awayAt (the last login inside, and when the run was last seen before
+-- it; nil when never logged in inside), entries, kills = { { id, name, at, fight } } (at = seconds after startAt),
 -- clearAt (seconds to the last route boss), coin (looted money), itemValue
 -- (vendor price of looted items), vendored / spent (real money at a merchant),
 -- repairs (the part of spent that was repair bills; nil on older runs),
@@ -332,6 +333,8 @@ function Run.Enter(db, now, char, ghost, dungeon, login)
 			run.dungeon = dungeon
 		end
 		if login then
+			run.awayAt = run.lastAt -- last seen before logging out: where a split ends it
+			run.loginAt = now
 			run.lastEntryAt = now
 			run.entries = run.entries + 1
 		end
@@ -410,8 +413,13 @@ end
 
 -- Whether a report of `kill`'s boss at `now` is that same kill again. An
 -- instance cannot reset under the player, so it is unless they have walked in
--- again since.
-local function Repeat(run, kill, now)
+-- again since. After a login inside, only a pull (`start`) says the boss is up
+-- again: a kill report can be the old kill arriving late across a /reload, and
+-- the new copy is told by its first creature anyway (Run.Copy).
+local function Repeat(run, kill, now, start)
+	if not start and run.loginAt and run.loginAt == run.lastEntryAt then
+		return true
+	end
 	return now - (run.startAt + kill.at) <= Run.DUPLICATE or run.lastEntryAt <= run.startAt + kill.at
 end
 
@@ -420,8 +428,18 @@ end
 local function Split(db, now)
 	local old = db.open
 	local startAt = old.lastEntryAt
-	local endAt = (old.exitAt and old.exitAt <= startAt) and old.exitAt or startAt
-	local closed = Run.Finish(db, endAt)
+	-- It ended at its last exit, or when last seen before a login inside (awayAt),
+	-- whichever came last before this entry: never across time logged out.
+	local endAt
+	for _, at in ipairs({ old.exitAt or false, old.awayAt or false }) do
+		if at and at <= startAt and (not endAt or at > endAt) then
+			endAt = at
+		end
+	end
+	local closed = Run.Finish(db, endAt or startAt)
+	if not closed then
+		db.runSeq = old.id - 1 -- dropped (nothing in it): the new run takes its number
+	end
 	local run = Start(db, startAt, old.char, old.dungeon)
 	Touch(db, now)
 	return run, closed
@@ -479,7 +497,7 @@ local NOT_COUNTS = {
 	exitAt = true, lastEntryAt = true, lastAt = true, inside = true, kills = true,
 	clearAt = true, items = true, loot = true, copy = true, seen = true, fights = true,
 	combatSince = true, landed = true, maybe = true, instanceName = true, bossLoot = true,
-	marketValue = true, entries = true,
+	marketValue = true, entries = true, loginAt = true, awayAt = true,
 }
 
 -- Joins the open run to the saved run it was started after (it must be a "maybe"
@@ -565,6 +583,7 @@ function Run.Join(db, now, route)
 	before.entries = (before.entries or 1) + (run.entries or 1)
 	before.endAt = nil
 	before.inside, before.exitAt, before.lastEntryAt = run.inside, run.exitAt, run.lastEntryAt
+	before.loginAt, before.awayAt = run.loginAt, run.awayAt
 	before.lastAt = math.max(before.lastAt or 0, run.lastAt or 0)
 	before.seen, before.fights, before.combatSince = run.seen, run.fights, run.combatSince
 	before.copy = before.copy or run.copy
@@ -619,7 +638,7 @@ function Run.BossStart(db, now, bossID)
 	local closed
 	local kill = Run.Killed(run, bossID)
 	if kill then
-		if Repeat(run, kill, now) then
+		if Repeat(run, kill, now, true) then
 			return run
 		end
 		run, closed = Split(db, now)
