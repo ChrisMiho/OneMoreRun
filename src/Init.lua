@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
--- Saved data and the /omr command. Loaded last.
+-- Saved data and the /stackin command. Loaded last.
 
 local Run, Stats, Data = ns.Run, ns.Stats, ns.Data
 
@@ -57,10 +57,10 @@ ns.db = {}
 ApplyDefaults(ns.db, ns.defaults)
 
 local function LoadSaved()
-	if type(OneMoreRunDB) ~= "table" then
-		OneMoreRunDB = {}
+	if type(StackinDB) ~= "table" then
+		StackinDB = {}
 	end
-	local db = OneMoreRunDB
+	local db = StackinDB
 	-- Earlier builds saved other cut-offs (1g / 3g, then a 30s floor); version 3
 	-- holds the cha-ching amount the player may have typed since. Version 4 drops
 	-- the coin sound and its amount (good). Older saves move to the defaults once.
@@ -258,11 +258,11 @@ local function Route(text)
 	end
 	if #names == 0 then
 		ns.Print(dungeon.name .. ": no route, so a run is timed from entry to exit."
-			.. " Add a boss with /omr route <boss name>.")
+			.. " Add a boss with /stackin route <boss name>.")
 		return
 	end
 	ns.Print(dungeon.name .. ": a run counts as cleared after " .. table.concat(names, ", ")
-		.. ". Change with /omr route <boss name>.")
+		.. ". Change with /stackin route <boss name>.")
 end
 
 --------------------------------------------------------------------------
@@ -271,23 +271,24 @@ end
 
 local function Help()
 	ns.Print("version " .. ns.Version())
-	print("  /omr - show or hide the tracker panel;  /omr full - open the window")
-	print("  /omr reset - reset the instance (from outside the dungeon)")
-	print("  /omr stats - all-time numbers;  /omr session - this session's")
-	print("  /omr runs [n] - the last n runs (10 by default)")
-	print("  /omr bosses,  /omr mobs,  /omr loot - the breakdowns")
-	print("  /omr route [boss] - this dungeon's route: list, or add / remove a boss that makes a clear")
-	print("  /omr history - the window (pick a session at its top);  /omr new - end this session")
-	print("  /omr config - settings (also the cog on the panel)")
-	print("  /omr junk - destroy the next grey item you looted in a dungeon")
-	print("  /omr kit - at the bank, refill your farm kit;  /omr kit preview - what it would do")
-	print("  /omr sound - turn sounds on or off;  /omr sound test - hear each one")
-	print("  /omr end - close the current run now;  /omr pos - put the panel back")
-	print("  /omr same - walked back into the same instance: join this run to the one before")
-	print("  /omr debug - print each tracked event;  /omr wipe confirm - delete all saved runs")
+	print("  /stackin - show or hide the tracker panel;  /stackin full - open the window")
+	print("  /stackin reset - reset the instance (from outside the dungeon)")
+	print("  /stackin stats - all-time numbers;  /stackin session - this session's")
+	print("  /stackin runs [n] - the last n runs (10 by default)")
+	print("  /stackin bosses,  /stackin mobs,  /stackin loot - the breakdowns")
+	print("  /stackin route [boss] - this dungeon's route: list, or add / remove a boss that makes a clear")
+	print("  /stackin history - the window (pick a session at its top);  /stackin new - end this session")
+	print("  /stackin config - settings (also the cog on the panel)")
+	print("  /stackin junk - destroy the next grey item you looted in a dungeon")
+	print("  /stackin kit - at the bank, refill your farm kit;  /stackin kit preview - what it would do")
+	print("  /stackin sound - turn sounds on or off;  /stackin sound test - hear each one")
+	print("  /stackin end - close the current run now;  /stackin pos - put the panel back")
+	print("  /stackin same - walked back into the same instance: join this run to the one before")
+	print("  /stackin debug - print each tracked event;  /stackin wipe confirm - delete all saved runs")
 end
 
-SLASH_ONEMORERUN1 = "/omr"
+SLASH_STACKIN1 = "/stackin"
+SLASH_STACKIN2 = "/stack"
 local function Command(msg)
 	local command, rest = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
 	local db = ns.db
@@ -330,7 +331,7 @@ local function Command(msg)
 			ns.Sound.Test()
 		else
 			db.sounds.on = not db.sounds.on
-			ns.Print("Sounds " .. (db.sounds.on and "on." or "off.") .. " /omr sound test plays them.")
+			ns.Print("Sounds " .. (db.sounds.on and "on." or "off.") .. " /stackin sound test plays them.")
 		end
 	elseif command == "end" then
 		local closed = Run.Finish(db)
@@ -353,7 +354,7 @@ local function Command(msg)
 			ns.Print("All saved runs deleted.")
 			ns.Tracker.CheckZone()
 		else
-			ns.Print("This deletes every saved run. Type /omr wipe confirm to do it.")
+			ns.Print("This deletes every saved run. Type /stackin wipe confirm to do it.")
 		end
 	else
 		Help()
@@ -362,7 +363,7 @@ local function Command(msg)
 end
 
 -- Protected: a command that throws is told once in chat instead of as a game error.
-SlashCmdList["ONEMORERUN"] = function(msg)
+SlashCmdList["STACKIN"] = function(msg)
 	ns.Protect(Command, msg)
 end
 
@@ -384,5 +385,5 @@ ns.On("PLAYER_LOGIN", function()
 		ns.UI.Show()
 	end
 	ns.Debug("loaded on", ns.Call(UnitName, "player"), "version", ns.Version())
-	ns.Print("loaded. /omr shows the tracker, /omr help lists the commands.")
+	ns.Print("loaded. /stackin (or /stack) shows the tracker, /stackin help lists the commands.")
 end)

@@ -6,11 +6,12 @@ name: Release
 # the /release skill (.claude/skills/release/SKILL.md).
 #
 # Every release name carries the addon name: the zip and the CurseForge file
-# are "OneMoreRun-<version>", the GitHub release "OneMoreRun <version>".
+# are "Stackin-<version>", the GitHub release "Stackin' <version>". The folder,
+# zip and .toc use ADDON_NAME; the .toc Title and release title use DISPLAY_NAME.
 #
 # CurseForge: not set up yet. To turn it on, create the project, put its ID in
 # CURSEFORGE_PROJECT_ID below and as "## X-Curse-Project-ID: <id>" in
-# OneMoreRun.toc, and add the CF_API_KEY repository secret. Alphas are never
+# Stackin.toc, and add the CF_API_KEY repository secret. Alphas are never
 # sent to CurseForge: nobody has played them.
 on:
   push:
@@ -21,7 +22,8 @@ permissions:
   contents: write
 
 env:
-  ADDON_NAME: OneMoreRun
+  ADDON_NAME: Stackin
+  DISPLAY_NAME: "Stackin'"
   CURSEFORGE_PROJECT_ID: ""
 
 jobs:
@@ -38,7 +40,7 @@ jobs:
 
       # Stops the release before any upload if the names or the CurseForge
       # project ID in the repo are not this addon's.
-      - name: Check this is OneMoreRun
+      - name: Check this is Stackin
         run: |
           fail() { echo "::error::$1"; exit 1; }
           toc="$ADDON_NAME.toc"
@@ -46,7 +48,7 @@ jobs:
           package_as="$(sed -n 's/^package-as: *//p' .pkgmeta | tr -d '\r')"
           [ "$package_as" = "$ADDON_NAME" ] || fail ".pkgmeta package-as is '$package_as', expected '$ADDON_NAME'"
           title="$(sed -n 's/^## Title: *//p' "$toc" | tr -d '\r')"
-          [ "$title" = "$ADDON_NAME" ] || fail "$toc Title is '$title', expected '$ADDON_NAME'"
+          [ "$title" = "$DISPLAY_NAME" ] || fail "$toc Title is '$title', expected '$DISPLAY_NAME'"
           cf_id="$(sed -n 's/^## X-Curse-Project-ID: *//p' "$toc" | tr -d '\r')"
           [ "$cf_id" = "$CURSEFORGE_PROJECT_ID" ] || fail "$toc X-Curse-Project-ID is '$cf_id', expected '$CURSEFORGE_PROJECT_ID'"
           echo "OK: $ADDON_NAME, CurseForge project '${cf_id:-none yet}'"
@@ -86,4 +88,4 @@ jobs:
       - name: Put the addon name in the GitHub release title
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$ADDON_NAME $GITHUB_REF_NAME"
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$DISPLAY_NAME $GITHUB_REF_NAME"

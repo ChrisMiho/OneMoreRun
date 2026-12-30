@@ -1,4 +1,4 @@
-# OneMoreRun
+# Stackin'
 
 World of Warcraft: Forever addon (Lua 5.1, Interface 16001) that tracks a gold farm in
 any 5-man dungeon (it began as Maraudon only): run times, boss splits, gold per hour,
@@ -6,7 +6,7 @@ loot by source (bosses, mobs, pickpocket, boxes, gathering), and the extra mobs 
 along. The design for the move to any dungeon is
 `docs/superpowers/specs/2026-12-18-any-dungeon-design.md`.
 The vision (README `## Vision`): any dungeon, every farming style, and results players
-can share and compare; weigh features against it. Saved account-wide in `OneMoreRunDB`. The comment block at the top of each `src/` file
+can share and compare; weigh features against it. Saved account-wide in `StackinDB`. The comment block at the top of each `src/` file
 holds the "why" for that module.
 
 This file follows https://code.claude.com/docs/en/best-practices: it lists only what
@@ -32,7 +32,7 @@ runs both. When reporting work as done, show the command you ran and its result.
 Agents cannot run the game. Lint and tests cover `src/Run.lua`, `src/Stats.lua`,
 `src/Data.lua`, `src/Source.lua` and the parsing in `src/Util.lua`; everything in `src/Tracker.lua` and `src/UI.lua` is only proven
 by a real run. After installing, tell the user what to do in game and what they should
-see (`/omr debug` prints each tracked event), and say plainly when a change is installed
+see (`/stackin debug` prints each tracked event), and say plainly when a change is installed
 but not yet played.
 
 ## Conventions
@@ -42,8 +42,8 @@ but not yet played.
 - Run and stats logic takes `db` and `now` as arguments and makes no game calls, so it
   stays testable. Game calls live in `src/Tracker.lua`, `src/UI.lua` and `src/Init.lua`.
 - Declare every WoW API used in `.luacheckrc` `read_globals`, every global created in
-  `globals`. New `src/` files go in `OneMoreRun.toc` above `src\Init.lua`.
-- A change to the shape of `OneMoreRunDB` must still load runs an older version saved
+  `globals`. New `src/` files go in `Stackin.toc` above `src\Init.lua`.
+- A change to the shape of `StackinDB` must still load runs an older version saved
   (`src/Run.lua` describes the shape).
 - Player messages go through `ns.Print`; tracking notes through `ns.Debug`.
 - Tabs for Lua indentation (`.editorconfig`).
@@ -81,14 +81,17 @@ but not yet played.
   slot even across a session ended inside (`run.entryAt`).
 - A run's time is entry to the last route boss (`Run.Time`). Do not fold herbing,
   looting or the trip out into it; that time belongs to the session clock.
-- The addon was MaraFarmer until v0.2 (repo, folder, `MaraFarmerDB`, `/mf`). The game
-  names the saved file after the addon folder, so old data does not load by itself;
-  players move it by hand (README, "Coming from MaraFarmer"). The display name lives
-  only in `ns.TITLE`; media paths use the folder name (`ns.name`).
+- The addon was MaraFarmer until v0.2 (`MaraFarmerDB`, `/mf`), then OneMoreRun until
+  Dec 30 2026 (`OneMoreRunDB`, `/omr`); the GitHub repo is still named OneMoreRun. The
+  game names the saved file after the addon folder, so old data does not load by itself;
+  players move it by hand (README, "Coming from OneMoreRun or MaraFarmer"). The display
+  name `Stackin'` (with the apostrophe) lives only in `ns.TITLE`, the `.toc` Title and
+  `DISPLAY_NAME` in `release.yml`; folder, files and code use `Stackin`. Media paths use
+  the folder name (`ns.name`).
 - `scripts/install.ps1` can run with the game open: Forever re-reads the AddOns folder
   on `/reload`, new files and bindings included, so no restart is needed.
-- Every `ns.Debug` note is kept in `OneMoreRunDB.log` whether or not `/omr debug` is on.
-  After the user reloads, read it from the SavedVariables file (`OneMoreRun.lua` under
+- Every `ns.Debug` note is kept in `StackinDB.log` whether or not `/stackin debug` is on.
+  After the user reloads, read it from the SavedVariables file (`Stackin.lua` under
   the game's `WTF/Account/<account>/SavedVariables`) before asking what they saw.
 - The user runs Leatrix Plus fast loot, which empties the loot window on `LOOT_READY`.
   Anything that reads the loot window must listen to `LOOT_READY` and `LOOT_OPENED`.
@@ -127,7 +130,7 @@ but not yet played.
 - Do not tag or push tags unless asked. Steps and conditions are in the `/release`
   skill. Nothing is called a beta or a release that the user has not played.
 - Every published file is named with the addon and the version, e.g.
-  `OneMoreRun-v0.1.0`, on GitHub and as the CurseForge display name, never the bare
+  `Stackin-v0.1.0`, on GitHub and as the CurseForge display name, never the bare
   version. That is the packager's `-n "<zip name>:<CurseForge name>"` argument in
   `.github/workflows/release.yml`; keep both halves when editing it.
 - CurseForge is not set up yet; the header of `release.yml` lists what turning it on

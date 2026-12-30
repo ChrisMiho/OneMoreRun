@@ -1,4 +1,4 @@
-# OneMoreRun
+# Stackin'
 
 *Because it's never really the last run.*
 
@@ -13,10 +13,10 @@ works out your gold per hour across the whole session, vendor trips and resets i
 
 ## Vision
 
-OneMoreRun is more than just a gold farming addon — it's a comprehensive dungeon tracking
+Stackin' is more than just a gold farming addon — it's a comprehensive dungeon tracking
 and analytics companion for World of Warcraft: Forever.
 
-Originally built to optimize Maraudon gold farming, OneMoreRun has evolved into a tool for
+Originally built to optimize Maraudon gold farming, Stackin' has evolved into a tool for
 tracking dungeon runs, analyzing profitability, measuring farming efficiency, and reviewing
 historical performance across all dungeons.
 
@@ -25,7 +25,7 @@ share their results, compare strategies, discover profitable farms, and learn fr
 another.
 
 Whether you're a casual dungeon runner, a dedicated solo farmer, or someone who simply
-enjoys optimizing their gameplay, OneMoreRun helps you make every run count.
+enjoys optimizing their gameplay, Stackin' helps you make every run count.
 
 Because it's never really the last run.
 
@@ -47,25 +47,27 @@ number yet.
 
 ## Commands
 
+`/stack` works anywhere `/stackin` does.
+
 | Command | |
 |---|---|
-| `/omr` | Show or hide the tracker panel (drag it to move it) |
-| `/omr full`, `/omr history` | Open the window: five tabs for a session or all time, Career for everything farmed (also the panel's window button) |
-| `/omr reset` | Reset the instance, from outside the dungeon (also the panel's reset button) |
-| `/omr new` | End this session; the next run starts a fresh one (the panel's flag, clicked twice, or the window's End session button) |
-| `/omr stats`, `/omr session` | All-time numbers, or this session's |
-| `/omr runs [n]` | The last n runs |
-| `/omr bosses`, `/omr mobs`, `/omr loot` | The breakdowns |
-| `/omr route [boss]` | The route of the dungeon you're in: list it, or add / remove a boss that makes a clear |
-| `/omr config` | Settings: theme and the panel, sounds and their amounts, prices and grey items, which bosses make a clear (the panel's cog) |
-| `/omr junk` | Destroy the next grey item you looted in a dungeon |
-| `/omr sound`, `/omr sound test` | Turn sounds on or off; hear each one |
-| `/omr end` | Close the current run now |
-| `/omr pos` | Put the panel back where it started |
-| `/omr debug` | Print each tracked event as it happens |
-| `/omr wipe confirm` | Delete all saved runs |
+| `/stackin` | Show or hide the tracker panel (drag it to move it) |
+| `/stackin full`, `/stackin history` | Open the window: five tabs for a session or all time, Career for everything farmed (also the panel's window button) |
+| `/stackin reset` | Reset the instance, from outside the dungeon (also the panel's reset button) |
+| `/stackin new` | End this session; the next run starts a fresh one (the panel's flag, clicked twice, or the window's End session button) |
+| `/stackin stats`, `/stackin session` | All-time numbers, or this session's |
+| `/stackin runs [n]` | The last n runs |
+| `/stackin bosses`, `/stackin mobs`, `/stackin loot` | The breakdowns |
+| `/stackin route [boss]` | The route of the dungeon you're in: list it, or add / remove a boss that makes a clear |
+| `/stackin config` | Settings: theme and the panel, sounds and their amounts, prices and grey items, which bosses make a clear (the panel's cog) |
+| `/stackin junk` | Destroy the next grey item you looted in a dungeon |
+| `/stackin sound`, `/stackin sound test` | Turn sounds on or off; hear each one |
+| `/stackin end` | Close the current run now |
+| `/stackin pos` | Put the panel back where it started |
+| `/stackin debug` | Print each tracked event as it happens |
+| `/stackin wipe confirm` | Delete all saved runs |
 
-With click-through on, the panel ignores the mouse except its cog, which still opens settings; `/omr config` opens them too.
+With click-through on, the panel ignores the mouse except its cog, which still opens settings; `/stackin config` opens them too.
 
 ## Good to know
 
@@ -76,19 +78,21 @@ With click-through on, the panel ignores the mouse except its cog, which still o
   come from Auctionator's last scan, so a figure they raised is marked "est": nothing
   is sold until it sells. Tooltips give the vendor-only figure.
 - Greys are only destroyed when you click (Destroy next grey in the settings, or
-  `/omr junk`), one per click: the game allows no more. It only touches grey items the
+  `/stackin junk`), one per click: the game allows no more. It only touches grey items the
   addon saw you loot in a dungeon, and never a stack Auctionator prices at your limit
   (1g unless you change it) or more. Destroyed items cannot be restored.
 - A new run starts when you walk back in alive after killing a boss. Walking in as a
   ghost continues the run you died in.
 
-## Coming from MaraFarmer
+## Coming from OneMoreRun or MaraFarmer
 
-The addon was called MaraFarmer. The game keeps saved data under the addon's name, so
-to keep your runs: close the game, delete `Interface/AddOns/MaraFarmer`, and in
-`WTF/Account/<account>/SavedVariables` copy `MaraFarmer.lua` to `OneMoreRun.lua`, then
-change the first word inside it from `MaraFarmerDB` to `OneMoreRunDB`.
-`scripts/install.ps1` does this for you. The command is now `/omr`.
+The addon was called MaraFarmer, then OneMoreRun. The game keeps saved data under the
+addon's name, so to keep your runs: close the game, delete the old folder in
+`Interface/AddOns` (`OneMoreRun` or `MaraFarmer`), and in
+`WTF/Account/<account>/SavedVariables` copy the old file (`OneMoreRun.lua` or
+`MaraFarmer.lua`) to `Stackin.lua`, then change the first word inside it
+(`OneMoreRunDB` or `MaraFarmerDB`) to `StackinDB`. The command is now `/stackin`,
+or `/stack` for short.
 
 ## Development
 
