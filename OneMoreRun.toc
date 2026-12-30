@@ -23,6 +23,7 @@ src\Landing.lua
 src\Theme.lua
 src\View.lua
 src\Sound.lua
+src\Lead.lua
 src\Tracker.lua
 src\Junk.lua
 src\Farmkit.lua
