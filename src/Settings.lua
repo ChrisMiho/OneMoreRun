@@ -1194,6 +1194,13 @@ function Contents.look(pane)
 			ns.LeadBar.Hide()
 		end
 	end)
+	y = SliderRow(pane, y, "Lead ring size", 75, 300, 5, function()
+		return math.floor(ns.LeadBar.Scale() * 100 + 0.5)
+	end, function(value)
+		ns.LeadBar.SetScale(value / 100)
+	end, function(value)
+		return value .. "%"
+	end)
 	y = SwitchRow(pane, y, "Farm log: all time", "between sessions, all time next to today and this week",
 		function()
 		return db.hud.ledgerAll ~= false

@@ -44,9 +44,22 @@ local function Colours()
 	return ns.Theme.Get(ns.Theme.Key(ns.db, ns.Call(UnitFactionGroup, "player")))
 end
 
+-- The ring's size, Settings > Lead ring size (db.hud.leadScale): the player wanted it
+-- bigger on stream.
+LeadBar.MIN_SCALE, LeadBar.MAX_SCALE = 0.75, 3
+
+function LeadBar.Scale()
+	local scale = tonumber(ns.db.hud.leadScale) or 1
+	return math.min(LeadBar.MAX_SCALE, math.max(LeadBar.MIN_SCALE, scale))
+end
+
+-- leadX / leadY are kept in UIParent's units, so a new size keeps the ring's centre;
+-- a point's offsets are in the ring's own (scaled) units.
 local function Place()
+	local scale = LeadBar.Scale()
+	ring:SetScale(scale)
 	ring:ClearAllPoints()
-	ring:SetPoint("CENTER", UIParent, "CENTER", ns.db.hud.leadX or 0, ns.db.hud.leadY or 180)
+	ring:SetPoint("CENTER", UIParent, "CENTER", (ns.db.hud.leadX or 0) / scale, (ns.db.hud.leadY or 180) / scale)
 end
 
 local function Tint(tex, c, alpha)
@@ -71,9 +84,9 @@ local function Tick(self, elapsed)
 		local t = (GetTime() - popAt) / POP
 		if t >= 1 then
 			popAt = nil
-			self:SetScale(1)
+			self:SetScale(LeadBar.Scale())
 		else
-			self:SetScale(1 + 0.18 * math.sin(math.pi * t))
+			self:SetScale(LeadBar.Scale() * (1 + 0.18 * math.sin(math.pi * t)))
 		end
 	end
 	self.wait = (self.wait or 0) - elapsed
@@ -135,8 +148,9 @@ local function Build()
 		local x, y = self:GetCenter()
 		local px, py = UIParent:GetCenter()
 		if x and px then
-			ns.db.hud.leadX = math.floor(x - px + 0.5)
-			ns.db.hud.leadY = math.floor(y - py + 0.5)
+			local scale = self:GetScale()
+			ns.db.hud.leadX = math.floor(x * scale - px + 0.5)
+			ns.db.hud.leadY = math.floor(y * scale - py + 0.5)
 		end
 		Place()
 	end)
@@ -183,7 +197,7 @@ local function Show()
 		local left = Lead.Left(start, ns.Now())
 		ns.Debug("lead", "countdown from", left, "s left")
 		Paint(false)
-		ring:SetScale(1)
+		ring:SetScale(LeadBar.Scale())
 		if ring.cd then
 			-- The Cooldown frame runs on GetTime; start is in server seconds.
 			Try(ring.cd, "SetCooldown", GetTime() - (Lead.WAIT - left), Lead.WAIT)
@@ -193,6 +207,33 @@ local function Show()
 	ring.wait = 0
 	ring:SetScript("OnUpdate", Tick)
 	ring:Show()
+end
+
+local previewing = 0
+
+-- The size changed in settings: resize now, and when no countdown is up, show the
+-- ring for a few seconds so the size can be judged.
+function LeadBar.SetScale(scale)
+	ns.db.hud.leadScale = scale
+	if not ring then
+		Build()
+	end
+	Place()
+	if start then
+		return
+	end
+	previewing = previewing + 1
+	local mine = previewing
+	Paint(false)
+	ring.full:Show()
+	ring.time:SetText(Lead.Clock(Lead.WAIT))
+	ring:SetScript("OnUpdate", nil)
+	ring:Show()
+	ns.After(3, function()
+		if mine == previewing and not start and ring then
+			ring:Hide()
+		end
+	end)
 end
 
 function LeadBar.Hide()
