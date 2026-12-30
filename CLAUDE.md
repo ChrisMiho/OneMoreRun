@@ -77,9 +77,10 @@ but not yet played.
   as an entry (`Run.Enter`'s `login`): a party member can reset the instance while the
   player is logged out in it, and the game then logs them into the new copy with no
   exit and no reset message (Dec 30: three clears folded into run 83).
-- The copy id is read from looted creatures (`run.copy`) and from the player's own
-  spell casts (`run.castCopy`, the cast GUID's fifth field, as Nova reads it). The two are
-  only compared with their own kind. A run closed idle while inside is `stale`, and the
+- The copy id is read from looted creatures (`run.copy`). A cast GUID's fifth field looked
+  like a copy too (Nova reads it), but two casts in one instance gave different values on
+  Dec 30, so casts are only logged (`NoteCast`); `Run.Copy`'s "cast" source stays unused
+  until the log shows which casts are stable. A run closed idle while inside is `stale`, and the
   same copy rejoins it after any break, with the break taken out (`Run.Join`).
 - A Pick Pocket loot window is a living creature: it must never count a corpse or a
   boss kill. A loot window from an `Item-` GUID is a box opened from the bags, and is

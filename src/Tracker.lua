@@ -140,6 +140,19 @@ local function SawCopy(guid, source)
 	Changed()
 end
 
+-- The copy-like field of a cast inside the run's dungeon, logged when it changes
+-- (with the spell and the run's own copy) to learn whether casts can be trusted.
+local lastCast
+local function NoteCast(guid, spellID)
+	local run = ns.db.open
+	local copy, map = ns.CopyID(guid)
+	if not (copy and run and run.inside) or copy == lastCast then
+		return
+	end
+	lastCast = copy
+	ns.Debug("cast copy", copy, "map", map, "spell", spellID, "run", run.id, "copy", run.copy)
+end
+
 local smWaits = 0 -- times CheckZone has waited for SM's map id (see below)
 local SM_WAITS = 3
 -- Until a zone check has found the player in a dungeon since this login or
@@ -183,7 +196,7 @@ function Tracker.CheckZone()
 				local line = "Run #" .. run.id .. " started in " .. Data.Name(run.dungeon, db) .. "."
 				if run.maybe then
 					line = line .. " Same instance as run #" .. run.maybe
-						.. "? It joins it on your first spell or loot here, or click \"Same run?\" on the panel."
+						.. "? It joins it on your first loot here, or click \"Same run?\" on the panel."
 				end
 				ns.Print(line)
 				if ns.UI and db.hud.auto then
@@ -367,9 +380,12 @@ local function OnSpellcast(unit, castGUID, spellID)
 	if unit ~= "player" then
 		return
 	end
-	-- Any spell cast inside says which instance copy this is, before any loot. On
-	-- its own protect, so a slip there never costs the pick or gathering count.
-	ns.Protect(SawCopy, ns.Plain(castGUID), "cast")
+	-- A cast GUID has a copy-like field, but on Dec 30 two casts in one instance
+	-- gave different values (7042060 right after logging in, then 2611538), so casts
+	-- only note what they show and never split or join a run. Loot and boss pulls
+	-- decide. Run.Copy keeps its "cast" support for when the log shows which casts
+	-- can be trusted.
+	ns.Protect(NoteCast, ns.Plain(castGUID), spellID)
 	if type(spellID) ~= "number" then
 		return
 	end
