@@ -947,21 +947,21 @@ describe("View", function()
 			assert.is_true(p.lockout.capped)
 			assert.equal(5, #p.lockout.pips)
 			assert.equal("drain", p.lockout.pips[1].state)
-			assert.is_near(200 / 3600, p.lockout.pips[1].fill, 1e-9)
+			assert.is_near(290 / 3600, p.lockout.pips[1].fill, 1e-9) -- out at L + 90, frees an hour later
 			for i = 2, 5 do
 				assert.equal("used", p.lockout.pips[i].state)
 			end
 			assert.equal("Instances this hour: 5 of 5", p.lockout.tip.title)
 			assert.equal(5, #p.lockout.tip.lines)
 			local first, second = p.lockout.tip.lines[1], p.lockout.tip.lines[2]
-			assert.equal("Maraudon  " .. os.date("%H:%M", L), first.left)
-			assert.equal("frees in 3:20", first.wait)
-			assert.equal(os.date("%H:%M", L + 3600), first.clock)
+			assert.equal("Maraudon  " .. os.date("%H:%M", L) .. "-" .. os.date("%H:%M", L + 90), first.left)
+			assert.equal("frees in 4:50", first.wait)
+			assert.equal(os.date("%H:%M", L + 3690), first.clock)
 			assert.is_true(first.next)
-			assert.equal("in 19 min", second.wait) -- 1107 s, rounded up
-			assert.equal(os.date("%H:%M", L + 4507), second.clock)
+			assert.equal("in 20 min", second.wait) -- 1197 s, rounded up
+			assert.equal(os.date("%H:%M", L + 4597), second.clock)
 			assert.is_nil(second.next)
-			assert.equal("Full \194\183 next run in 3:20 (at " .. os.date("%H:%M", L + 3600) .. ")",
+			assert.equal("Full \194\183 next run in 4:50 (at " .. os.date("%H:%M", L + 3690) .. ")",
 				p.lockout.tip.summary)
 			assert.equal("full", p.lockout.tip.tone)
 			assert.is_nil(p.lockout.tip.foot)
@@ -971,15 +971,22 @@ describe("View", function()
 		it("panel lockout says how many are free and when the next frees", function()
 			quick(L)
 			local tip = View.Panel(db, L + 200).lockout.tip
-			assert.equal("4 free now \194\183 another frees in 57 min", tip.summary)
+			assert.equal("4 free now \194\183 another frees in 59 min", tip.summary)
 			assert.equal("free", tip.tone)
 		end)
 
 		it("lockout is rebuilt on its own for the live tooltip", function()
 			quick(L)
 			local lockout = View.Lockout(db, L + 3000, "Me")
-			assert.equal("frees in 10 min", lockout.tip.lines[1].wait)
+			assert.equal("frees in 12 min", lockout.tip.lines[1].wait)
 			assert.equal("Me", lockout.char)
+		end)
+
+		it("lockout row of the instance the player is in runs to now", function()
+			Run.Enter(db, L, "Me", false)
+			local line = View.Lockout(db, L + 300, "Me").tip.lines[1]
+			assert.equal("Maraudon  " .. os.date("%H:%M", L) .. "-now", line.left)
+			assert.equal("frees in 1h 00m", line.wait)
 		end)
 
 		it("waits read as hours, minutes, then minutes and seconds", function()

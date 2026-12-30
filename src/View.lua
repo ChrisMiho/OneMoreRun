@@ -268,8 +268,10 @@ end
 -- The instance cap for the panel: used / capped / nextAt, five pips (the oldest
 -- used slot drains, so it carries how full it still is) and the tooltip text. The
 -- tooltip leads with how long until a slot frees, not the clock: the player asked
--- to see that at a glance (design doc 2026-12-29). Rows are oldest first; the first
--- is the next to free (`next`), and each carries its wait and its clock apart.
+-- to see that at a glance (design doc 2026-12-29). A slot frees an hour after its
+-- instance was left (src/Lockout.lua), so each row shows in-out ("22:41-22:52", or
+-- "-now" while inside). Rows go next-to-free first (`next`), each with its wait and
+-- its clock apart.
 local function PanelLockout(db, now, char)
 	local state = Lockout.State(db, now, char)
 	local pips = {}
@@ -286,7 +288,8 @@ local function PanelLockout(db, now, char)
 	for i, slot in ipairs(state.slots) do
 		local wait = View.Wait(slot.freesAt - now)
 		lines[i] = {
-			left = slot.name .. "  " .. Date("%H:%M", slot.at),
+			left = slot.name .. "  " .. Date("%H:%M", slot.at) .. "-"
+				.. (slot.inside and "now" or Date("%H:%M", slot.leftAt)),
 			wait = (i == 1 and "frees in " or "in ") .. wait,
 			clock = Date("%H:%M", slot.freesAt),
 			next = i == 1 or nil,

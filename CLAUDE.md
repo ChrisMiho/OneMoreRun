@@ -76,6 +76,9 @@ but not yet played.
 - A Pick Pocket loot window is a living creature: it must never count a corpse or a
   boss kill. A loot window from an `Item-` GUID is a box opened from the bags, and is
   the only loot credited while outside.
+- An instance holds an hourly slot until an hour after it was last left, not after
+  entry (`src/Lockout.lua`; Nova Instance Tracker counts the same). One instance is one
+  slot even across a session ended inside (`run.entryAt`).
 - A run's time is entry to the last route boss (`Run.Time`). Do not fold herbing,
   looting or the trip out into it; that time belongs to the session clock.
 - The addon was MaraFarmer until v0.2 (repo, folder, `MaraFarmerDB`, `/mf`). The game
