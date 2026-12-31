@@ -96,6 +96,13 @@ describe("Stand-in text", function()
 		end)
 	end)
 
+	it("draws an item link as its name only", function()
+		local link = "|cffffffff|Hitem:6948::::::::|h[Hearthstone]|h|r"
+		assert.are.same({ { text = "[Hearthstone]", color = { 1, 1, 1 } } }, Text.Parse(link))
+		assert.are.equal(Text.Width("[Hearthstone]", 12), Text.Width(link, 12))
+		assert.are.same({ link }, Text.Lines(link, 12, 999, true))
+	end)
+
 	it("names a font file that exists", function()
 		local file = io.open(Text.FONT_FILE, "rb")
 		assert.is_not_nil(file)

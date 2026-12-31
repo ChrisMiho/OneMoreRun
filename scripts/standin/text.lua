@@ -1,5 +1,5 @@
 -- WoW's text for the stand-in game: the escape codes the client draws (colour,
--- texture, newline, literal bar) and how wide a string comes out. The addon lays
+-- texture, link, newline, literal bar) and how wide a string comes out. The addon lays
 -- its screens out from GetStringWidth, so these widths decide where everything
 -- in a rendered image lands. Friz Quadrata is Blizzard's, so the font is a
 -- stand-in (font/README.md) and its widths come from font/widths.lua.
@@ -51,7 +51,12 @@ local function Tokens(s)
 		if two == "|T" then
 			texture, stop = s:match("^(.-)|t()", i + 2)
 		end
-		if hex then
+		local link = two == "|H" and s:match("^.-|h()", i + 2)
+		if link then
+			Add({ kind = "link" }, link - i)
+		elseif two == "|h" then
+			Add({ kind = "link" }, 2)
+		elseif hex then
 			local color = {}
 			for channel = 1, 3 do
 				color[channel] = tonumber(hex:sub(channel * 2 - 1, channel * 2), 16) / 255
@@ -100,7 +105,7 @@ function Text.Parse(s)
 		elseif token.kind == "texture" then
 			runs[#runs + 1] = { text = "", color = color, texture = token.path, size = token.size }
 			open = nil
-		else
+		elseif token.kind ~= "link" then
 			if not open then
 				open = { text = "", color = color }
 				runs[#runs + 1] = open
