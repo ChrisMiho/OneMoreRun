@@ -568,8 +568,17 @@ local function ByValue(a, b)
 	return a.name < b.name
 end
 
+-- A trash mob's name: the dungeon tables, then any name saved in db.npcNames,
+-- then a boss of another dungeon, else its id. Only Maraudon's trash is listed in
+-- Data, and the client hides names in the instance, so the id is the last resort.
+local function MobName(npc, db)
+	local stored = db and type(db.npcNames) == "table" and db.npcNames[npc]
+	return Data.mobs[npc] or (type(stored) == "string" and stored) or Data.bosses[npc]
+		or ("Mob #" .. tostring(npc))
+end
+
 -- What a source row opens to: bosses, mobs or one profession's materials.
-local function Expand(s, key, order)
+local function Expand(s, key, order, db)
 	local list = {}
 	if key == "boss" then
 		local seen = {}
@@ -592,7 +601,7 @@ local function Expand(s, key, order)
 	elseif key == "mob" then
 		for npc, count in pairs(s.trash) do
 			list[#list + 1] = {
-				name = Data.mobs[npc] or ("Mob #" .. tostring(npc)), count = tostring(count), value = count,
+				name = MobName(npc, db), count = tostring(count), value = count,
 			}
 		end
 		table.sort(list, ByValue)
@@ -614,7 +623,7 @@ end
 -- { key, label, colourKey, share, pct, gold, vendor, perRun, perHour, count, each,
 -- eachLabel, expand }. `known` is the professions the character has used
 -- (db.profs[char]); others show only when they hold something.
-local function SourceRows(s, known, order)
+local function SourceRows(s, known, order, db)
 	local rows = {}
 	for _, row in ipairs(Stats.Rows(s.buckets, s.market, known)) do
 		local gathering = Data.Gathering(row.key)
@@ -625,7 +634,7 @@ local function SourceRows(s, known, order)
 			perRun = Money(s.runs > 0 and row.market / s.runs or nil), perHour = Money(Rate(row.market, s.elapsed)),
 			count = tostring(row.count), each = Money(row.each),
 			eachLabel = gathering and ("per " .. gathering.unit) or EACH[row.key],
-			expand = Expand(s, row.key, order),
+			expand = Expand(s, row.key, order, db),
 		}
 	end
 	local total = {
@@ -673,7 +682,7 @@ function View.Overview(db, now, sessionID, known)
 		},
 		topItems = TopItems(s, 3),
 	}
-	v.sources, v.total = SourceRows(s, known, Data.Get(Run.Focus(db), db).order)
+	v.sources, v.total = SourceRows(s, known, Data.Get(Run.Focus(db), db).order, db)
 	if s.runs >= 2 then
 		local pace = Lockout.Pace(db, Scope(sessionID), now)
 		v.pace = {

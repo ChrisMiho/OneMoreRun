@@ -432,4 +432,18 @@ describe("Graph", function()
 			assert.equal(oldYAt(curve, 12), (Graph.YAtFrom(curve, 12, -3)))
 		end)
 	end)
+
+	describe("Fit", function()
+		it("moves a label off the y axis labels and back inside the right edge", function()
+			-- A 40 px label centred on the first point (x = 30) would reach x = 10,
+			-- over the axis's top gold label, which ends at x = 25.
+			assert.equal(52, Graph.Fit(30, 40, 32, 300))
+			assert.equal(100, Graph.Fit(100, 40, 32, 300))
+			assert.equal(280, Graph.Fit(295, 40, 32, 300))
+		end)
+
+		it("keeps the left edge when the label is wider than the room", function()
+			assert.equal(82, Graph.Fit(60, 100, 32, 100))
+		end)
+	end)
 end)

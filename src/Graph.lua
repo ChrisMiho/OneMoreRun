@@ -271,6 +271,22 @@ function Graph.Smooth(pts, steps)
 	return curve
 end
 
+-- Where to centre a label `width` px wide that wants to sit centred on x, so it
+-- stays between `left` and `right`. The full chart's y-axis gold is right-aligned
+-- just left of the plot, at the height of the top of the data, so a best first run's
+-- gold, centred on the first point, would print over it. When the label is wider
+-- than the room, its left edge wins.
+function Graph.Fit(x, width, left, right)
+	local half = width / 2
+	if x + half > right then
+		x = right - half
+	end
+	if x - half < left then
+		x = left + half
+	end
+	return x
+end
+
 -- The y of `curve` at screen x: linear between the samples either side of x, clamped
 -- to the first and last y. nil for an empty curve.
 function Graph.YAt(curve, x)
