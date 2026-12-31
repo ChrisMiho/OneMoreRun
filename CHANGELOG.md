@@ -5,6 +5,20 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
+The first full release of Stackin', a gold farming companion for WoW: Forever.
+
+- Tracks a farm in any 5-man dungeon: each run timed from entry to the last boss on your route, with a split for each boss and a route of your own per dungeon.
+- Gold per hour over the whole session, with every item valued at the better of vendor and auction (Auctionator), and where the gold came from: bosses, mobs, pickpocket, boxes, skinning and herbs.
+- A four-line panel while you farm, with a loot bar that reads five ways and a count of your instances this hour that agrees with the game's limit.
+- A crown that counts down party lead when you reset with an alt, then resets the instance in one click.
+- A window with Overview, Loot, Runs, Records and Career tabs, for one session or all time.
+- Farm kit at the bank, grey cleanup, sounds, themes and ribbons for a record run.
+- Coming from OneMoreRun or MaraFarmer? It's the same addon under a new name; the README explains how to keep your saved runs.
+
+### Every change since the first alpha
+
 - The kickoff and record ribbons are a solid band now: the gold-per-hour line under them no longer shows faintly through.
 - The addon's website link now points at the renamed GitHub repo, https://github.com/ChrisMiho/Stackin (the old OneMoreRun address still redirects there).
 - The Overview's gold-per-run chart no longer prints a point's gold over the y-axis gold when the first run is the best: the label moves right, clear of the axis.
