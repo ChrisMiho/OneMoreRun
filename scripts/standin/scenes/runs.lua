@@ -1,4 +1,4 @@
--- Slide 6: the window's Runs tab, every boss timed. The crop is the window's top
+-- Slide 4: the window's Runs tab, every boss timed. The crop is the window's top
 -- down to the last run of the session, without the empty space and footer below.
 local Window = dofile("scripts/standin/scenes/window.lua")
 

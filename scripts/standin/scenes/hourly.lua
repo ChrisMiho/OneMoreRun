@@ -1,4 +1,4 @@
--- Slide 9: the instances-this-hour tooltip, capped. The demo leaves Coinsworth in the
+-- Slide 5: the instances-this-hour tooltip, capped. The demo leaves Coinsworth in the
 -- evening's third run, just after Rotgrip; the scene plays on as the game reports
 -- it: Gizlock and the Princess fought (encounter events) and their corpses looted
 -- (loot window, loot and coin messages), the walk out and the reset, a fourth run

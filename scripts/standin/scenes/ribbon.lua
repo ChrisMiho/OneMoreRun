@@ -1,4 +1,4 @@
--- Slide 10's tile: the session kickoff. A new session started from inside, as a
+-- Not on a slide now: the session kickoff. A new session started from inside, as a
 -- player would: the panel's gold flag clicked twice (end the session; the rest of
 -- this instance is the new one's first run), then the ribbon given time to open.
 local Panel = dofile("scripts/standin/scenes/panel.lua")

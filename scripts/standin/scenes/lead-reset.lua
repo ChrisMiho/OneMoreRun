@@ -1,4 +1,4 @@
--- Slide 9: the same ring once lead has landed: full, gold, saying RESET. Shot after
+-- Slide 5: the same ring once lead has landed: full, gold, saying RESET. Shot after
 -- its pop and the screen-edge glow are over.
 local Lead = dofile("scripts/standin/scenes/lead.lua")
 
@@ -11,6 +11,6 @@ return {
 		Lead.Pass(world)
 		world:Advance(SETTLE)
 		world:ClearChat()
-		return { crop = Lead.Crop(ring), backdrop = true }
+		return { crop = Lead.Crop(ring) }
 	end,
 }

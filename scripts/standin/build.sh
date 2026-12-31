@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds every marketing image from the stand-in game, which runs src/ unchanged:
-# the scene shots into docs/marketing/src/, then the ten slides from them.
+# the scene shots into docs/marketing/src/, then the six slides from them.
 # Needs LuaJIT (or Lua 5.1), Python with Pillow and Chrome. Git Bash, from the repo root:
 #   sh scripts/standin/build.sh
 # LUA, PYTHON and CHROME override the programs (only LuaJIT is looked for: with
