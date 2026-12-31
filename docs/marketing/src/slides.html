@@ -2,9 +2,10 @@
 <html><head><meta charset="utf-8">
 <!--
  The CurseForge images, one <div class="slide" id="sN"> per image; render.sh saves each
- as a 1920x1080 PNG. Every picture of the addon is a real in-game screenshot in this
- folder: never redraw the addon's UI here. An <img> whose file is missing turns into a
- labelled "Screenshot needed" box (see need() below); the shot list is in ../README.md.
+ as a 1920x1080 PNG. Every picture of the addon in this folder is drawn by the stand-in
+ game (scripts/standin/) from src/: build them with `sh scripts/standin/build.sh`, and
+ never redraw the addon's UI here. An <img> whose file is missing turns into a labelled
+ "Picture missing" box (see need() below); the scene list is in ../README.md.
 -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -66,7 +67,7 @@ p.sub{margin-top:26px;font-size:36px;line-height:1.35;color:#D8C6B8}
 .tile b{margin-top:14px}
 .tile span{display:block;font-size:21px;color:#D8C6B8;margin-top:2px}
 
-/* a screenshot not taken yet: never ships as if it were the addon */
+/* a picture not built yet: never ships as if it were the addon */
 .ph{position:absolute;border:3px dashed rgba(217,164,65,.75);background:repeating-linear-gradient(135deg,rgba(217,164,65,.07) 0 22px,rgba(0,0,0,.25) 22px 44px);
   display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;color:#F5ECE4}
 .ph i{font-style:normal;font-family:"Palatino Linotype",Georgia,serif;font-size:22px;letter-spacing:3px;text-transform:uppercase;color:#F0C96A}
@@ -76,7 +77,7 @@ p.sub{margin-top:26px;font-size:36px;line-height:1.35;color:#D8C6B8}
 .tile .box .ph{position:absolute;inset:0;border:0}
 </style>
 <script>
-// A missing screenshot becomes a labelled placeholder the same size (data-h gives the
+// A missing picture becomes a labelled placeholder the same size (data-h gives the
 // height, as a missing image has none).
 function need(img){
 	const ph=document.createElement('div');
@@ -84,7 +85,7 @@ function need(img){
 	ph.style.cssText=img.style.cssText;
 	if(img.dataset.h)ph.style.height=img.dataset.h+'px';
 	const name=img.getAttribute('src');
-	ph.innerHTML='<i>Screenshot needed</i><code>'+name+'</code><small>'+(img.dataset.need||'')+'</small>';
+	ph.innerHTML='<i>Picture missing</i><code>'+name+'</code><small>'+(img.dataset.need||'')+'</small>';
 	img.replaceWith(ph);
 }
 </script>
@@ -100,7 +101,7 @@ function need(img){
   <div class="chips" style="width:760px"><span>Any 5-man dungeon</span><span>Gold per hour</span><span>Boss splits</span><span>Loot by source</span><span>Records &amp; career</span></div>
  </div>
  <img class="shot" src="overview.png" style="left:960px;top:104px;width:850px">
- <img class="shot" src="idle.png" style="left:500px;top:790px;width:480px">
+ <img class="shot" src="idle.png" style="left:490px;top:722px;width:440px">
 </div>
 
 <!-- 2 glance -->
@@ -126,7 +127,7 @@ function need(img){
  <div class="brand"><b>Stack</b>in'</div>
  <div class="copy" style="width:620px"><div class="rule"></div><h1>Five ways to read your loot</h1>
  <p class="sub">Click the panel's loot bar for the next view. Every one adds up to the run's gold.</p></div>
- <div class="stack" style="left:800px;top:96px;width:1020px">
+ <div class="stack" style="left:800px;top:190px;width:1020px">
   <div class="row"><b>By source</b><img class="shot" src="bar-source.png" style="width:1020px" data-h="120" data-need="Loot bar and legend, by source." onerror="need(this)"></div>
   <div class="row"><b>By rarity</b><img class="shot" src="bar-rarity.png" style="width:1020px" data-h="120" data-need="Loot bar and legend, by rarity." onerror="need(this)"></div>
   <div class="row"><b>By type</b><img class="shot" src="bar-type.png" style="width:1020px" data-h="120" data-need="Loot bar and legend, by type." onerror="need(this)"></div>

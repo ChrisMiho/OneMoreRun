@@ -23,6 +23,7 @@ Run from the repo root.
 | Unit tests | `busted` |
 | One test file | `busted spec/Run_spec.lua` |
 | Lint, test and install into the game | `powershell -File scripts/install.ps1` |
+| Marketing images | `sh scripts/standin/build.sh` |
 
 Lint and tests must pass before work is done; the Stop hook (`.claude/hooks/check.sh`)
 runs both. When reporting work as done, show the command you ran and its result.
@@ -133,6 +134,9 @@ but not yet played.
   is approved as is; a regenerated `chaching.mp3` must come out byte-identical.
 - `@project-version@` in the `.toc` is filled in by the packager; the git tag is the
   version. Never hand-edit a version number, and keep the token out of `src/`.
+- Marketing images come from the stand-in game (`scripts/standin/`), which loads `src/`
+  unchanged. Never redraw the addon's UI by hand; fix the stand-in instead. Its font and
+  Blizzard textures are stand-ins; no Blizzard asset goes in the repo.
 
 ## Git and releases
 
