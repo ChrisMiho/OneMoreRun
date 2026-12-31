@@ -6,9 +6,9 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 ## The form
 
 - **Project name:** Stackin' - Gold Farm & Dungeon Run Tracker
-- **Summary** (the one line under the name, 98 characters):
-  Gold farm tracker for any dungeon: gold per hour, every drop priced, boss splits and
-  your records.
+- **Summary** (the one line under the name, 90 characters):
+  Gold farm tracker for any dungeon: gold per hour, a loot breakdown and a log of every
+  run.
 - **Game:** World of Warcraft, the WoW: Forever flavor (interface 16001)
 - **Main category:** Dungeons & Raids
 - **Other category:** Auction & Economy
@@ -19,7 +19,7 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **Issues:** https://github.com/ChrisMiho/Stackin/issues
 - **Description:** everything under "Description" below, from its first line to the
   end of "Good to know". CurseForge's editor takes Markdown.
-  It embeds the six slides from the GitHub repo's `main` branch, so paste it only once
+  It embeds the five slides from the GitHub repo's `main` branch, so paste it only once
   they are merged there.
 
 ## Description
@@ -40,21 +40,21 @@ picking pockets.
 
 ![Gold per hour and where it came from](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/02-gold-per-hour.png)
 
-### Every drop, priced
+### Loot breakdown
 
+- Every drop is listed with its count and what it's worth.
 - Each item counts at the better of vendor and auction (Auctionator's last scan, after
   the 5% cut).
 - Soulbound and quest items count at vendor.
 
-![Every drop, priced](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-loot.png)
+![Loot breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-loot.png)
 
-### Boss splits
+### Every run, logged
 
-- Each run is timed from the door to the last boss, with a split for every boss
-  against your best.
+- Each run is listed with its time, its boss kills and its gold.
 - You pick which bosses make a clear. Each dungeon keeps its own route.
 
-![Every boss timed, every run](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-runs.png)
+![Every run, logged](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-runs.png)
 
 ### Resets
 
@@ -64,15 +64,9 @@ picking pockets.
 
 ![Reset on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-reset.png)
 
-### Records
-
-- Best session, richest run, fastest clear and best drop.
-- The Career tab keeps everything you've ever farmed, dungeon by dungeon.
-
-![Chase your records](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/06-records.png)
-
 ### Also in there
 
+- Records, and a Career tab with everything you've farmed, dungeon by dungeon.
 - A farm kit button at the bank that tops up your consumables.
 - A trash can for the grey items you looted, one click each.
 - A cha-ching for a good drop. Sounds are optional.
@@ -97,10 +91,9 @@ CurseForge asks for a title and a description for each.
 |---|---|---|
 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon. |
 | `02-gold-per-hour.png` | Know your gold per hour | And exactly where it came from. |
-| `03-loot.png` | Every drop, priced | Vendor or auction, whichever pays more. |
-| `04-runs.png` | Beat your best clear | Every boss timed, every run. |
+| `03-loot.png` | Loot breakdown | Every drop and what it's worth. |
+| `04-runs.png` | Every run, logged | Time, bosses and gold, run by run. |
 | `05-reset.png` | Reset on time | Counts down to party lead, and to your next free instance. |
-| `06-records.png` | Chase your records | Best session, richest run, best drop. |
 
 ## Turning on uploads
 

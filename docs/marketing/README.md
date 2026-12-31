@@ -24,7 +24,7 @@ stand-ins. A missing picture stops the build.
   that size. Never a whole window. Check a change at half size before keeping it.
 - The headline font is Bahnschrift (condensed, bold), which comes with Windows. The
   slides are rendered on Windows.
-- Six slides. A feature gets a slide only if a farmer would pick the addon for it; the
+- Five slides. A feature gets a slide only if a farmer would pick the addon for it; the
   rest get a line in the description (`docs/curseforge.md`).
 
 ## Slide plan
@@ -33,12 +33,12 @@ stand-ins. A missing picture stops the build.
 |---|------|----------|---------------|-------|
 | 1 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon | The icon and the panel mid-run |
 | 2 | `02-gold-per-hour.png` | Know your gold per hour | And exactly where it came from. | Overview: gold per hour and its sources |
-| 3 | `03-loot.png` | Every drop, priced | Vendor or auction, whichever pays more. | Loot: the item list |
-| 4 | `04-runs.png` | Beat your best clear | Every boss timed, every run. | Runs: kill times and the session's runs |
+| 3 | `03-loot.png` | Loot breakdown | Every drop and what it's worth. | Loot: the item list |
+| 4 | `04-runs.png` | Every run, logged | Time, bosses and gold, run by run. | Runs: the session's runs |
 | 5 | `05-reset.png` | Reset on time | Counts down to party lead, and to your next free instance. | The lead ring, RESET, the hourly tooltip |
-| 6 | `06-records.png` | Chase your records | Best session, richest run, best drop. | Records: the six tiles |
 
-Left off the slides on purpose: the loot bar's five views, Career, the session picker,
+Left off the slides on purpose: the loot bar's five views, Records, the Runs tab's
+kill-time bars (the addon is for gold, not speed), Career, the session picker,
 between-session totals, the kickoff ribbon, the farm kit, grey cleanup and the lead
 flash. Their scenes are still built, so a shot is there if one is wanted later.
 
@@ -59,7 +59,7 @@ window's smallest width, so a part of one fills a slide with large text.
 | `overview` | The window's Overview tab | 2 | `overview.png` |
 | `loot` | The Loot tab | 3 | `loot.png` |
 | `runs` | The Runs tab, down to its last run | 4 | `runs.png` |
-| `records` | The Records tab | 6 | `records.png` |
+| `records` | The Records tab | - | `records.png` |
 | `career` | The Career tab | - | `career.png` |
 | `lead-ring` | The crown ring half drained, nothing behind it | 5 | `lead-ring.png` |
 | `lead-reset` | The ring full, saying RESET | 5 | `lead-reset.png` |
