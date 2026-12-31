@@ -24,7 +24,7 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 
 ## Description
 
-![Stackin' - gold farm tracker for any dungeon](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/01-hero.png)
+![Stackin gold farm tracker](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/01-hero.png?v=2)
 
 **Stackin'** tracks your gold farm in World of Warcraft: Forever. Walk into any 5-man
 dungeon and it starts counting: how long the run took, what dropped, what it's worth
