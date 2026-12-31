@@ -11,9 +11,10 @@
 -- week of the last one (Mon Dec 28, Tue Dec 29, Wed Dec 30). Coinsworth (a rogue
 -- herbalist: pickpocket, boxes, herbs) farms Maraudon's route; the alt Tillwell
 -- skins there one evening; the alt Pennyroyal mines through a few Blackrock Spire
--- and Dire Maul runs. The last evening is still going at World.NOW: Coinsworth is
--- inside the third run of it, just after Rotgrip died. Clear times improve from
--- about 12:20 to 10:30, with one record at 9:11; one Blade of Eternal Darkness.
+-- and Dire Maul runs, in two sessions (a Spire one, then a "2 dungeons" one). The
+-- last evening is still going at World.NOW: Coinsworth is inside the third run of
+-- it, just after Rotgrip died. Clear times improve from about 12:20 to 10:30,
+-- with one record at 9:11; one Blade of Eternal Darkness.
 --
 -- The same every time: one seeded generator (Park-Miller, seed 1337, never
 -- math.random), and nothing walks a table with pairs.
@@ -230,11 +231,15 @@ function Demo.Fill(world)
 	local function Loot(ctx, id, count, source, kind)
 		local item = Note(id)
 		local bind = item[7] or 0
-		Run.Loot(db, ctx.t, {
+		local run = Run.Loot(db, ctx.t, {
 			id = id, name = item[1], quality = item[2], count = count or 1, value = item[6],
 			ah = bind ~= 1 and bind ~= 4 and item[8] or nil, bind = bind, kind = kind, source = source,
 			class = item[3], subclass = item[4], slot = item[5] or "",
 		})
+		-- As the tracker does: a grey looted inside is one the trash can may take.
+		if item[2] == 0 and run and run.inside then
+			ns.Junk.Note(id)
+		end
 	end
 
 	local function Coin(ctx, copper, source)
@@ -523,9 +528,14 @@ function Demo.Fill(world)
 		local first = #db.runs + 1
 		local spire = { 9583, 9692, 9693, 9716, 9717 }
 		local dire = { 11451, 11454, 11458, 11459, 13022 }
-		for _ = 1, 3 do
+		for i = 1, 3 do
 			Spire(ctx, "brs", ctx.t, g.Int(1380, 1620), BRS, spire)
 			ctx.t = ctx.t + g.Int(80, 140)
+			if i == 2 then
+				-- The panel's flag, pressed between runs: the evening is two
+				-- sessions, so the picker has a Spire one and a "2 dungeons" one.
+				Run.EndSession(db, ctx.t)
+			end
 		end
 		for _ = 1, 3 do
 			Spire(ctx, "dire", ctx.t, g.Int(1080, 1300), DIRE, dire)

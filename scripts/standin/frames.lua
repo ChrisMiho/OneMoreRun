@@ -969,6 +969,12 @@ function Frames.New(world)
 	Keeps(Cooldown, "SetReverse", "_reverse")
 	Keeps(Cooldown, "SetCooldown", "_cooldown")
 
+	-- The sweep stops and draws nothing until the next SetCooldown.
+	function Cooldown:Clear()
+		self._cooldown = nil
+		Changed()
+	end
+
 	----------------------------------------------------------------------
 	-- Creating
 	----------------------------------------------------------------------

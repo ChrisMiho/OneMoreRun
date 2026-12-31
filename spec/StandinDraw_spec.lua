@@ -171,6 +171,23 @@ describe("stand-in drawer", function()
 		assert.is_falsy(html:find("|n", 1, true))
 	end)
 
+	it("writes a tinted image's mask into the page, as Chrome refuses a file:// mask", function()
+		local f = Box(nil, 12, 12)
+		local t = f:CreateTexture()
+		t:SetAllPoints()
+		t:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+		t:SetVertexColor(1, 0, 0, 1)
+		local html = Draw.Page(world, { crop = f, root = "R/" })
+		local file = assert(io.open("scripts/standin/art/ui-optionsbutton.png", "rb"))
+		local head = file:read(3)
+		file:close()
+		assert.are.equal("\137PN", head)
+		-- The PNG signature's first three bytes, base64.
+		assert.is_truthy(html:find("mask-image:url('data:image/png;base64,iVBO", 1, true))
+		-- The picture itself still comes from its file.
+		assert.is_truthy(html:find("url('R/scripts/standin/art/ui-optionsbutton.png')", 1, true))
+	end)
+
 	it("quotes file URLs so any root works", function()
 		local f = Box(nil, 10, 10)
 		local t = f:CreateTexture()

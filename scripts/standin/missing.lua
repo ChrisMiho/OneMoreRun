@@ -7,4 +7,8 @@ return {
 	-- The saved table, read once by LoadSaved before it exists: a first login,
 	-- or a new install, has no StackinDB either. The demo fills it after.
 	StackinDB = true,
+	-- Bag addons the farm kit's button sits on when installed (src/FarmkitBank.lua):
+	-- a player without them has neither global, and the button goes on the bank.
+	Bagnon = true,
+	BagBrother = true,
 }

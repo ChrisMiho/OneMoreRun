@@ -36,7 +36,8 @@
 -- object's own (runtime.lua); animation scale and offset move a frame and all under
 -- it. A colour texture's colour times its vertex colour (or gradient) is the box's
 -- colour; an image is tinted by multiplying, desaturated by luminosity, both kept to
--- the image's own alpha with a CSS mask. Text is one <div class="l"> a line, cut
+-- the image's own alpha with a CSS mask (mask images are written into the page as
+-- data: URLs: Chrome refuses a file:// one). Text is one <div class="l"> a line, cut
 -- by Text.Lines exactly as layout measured it, in the stand-in font with kerning and
 -- ligatures off so widths match font/widths.lua. A line too wide for an unwrapped
 -- string's box, or for a box one line tall, ends in "..." (Text.Truncate); a single
@@ -124,6 +125,36 @@ local function Url(path)
 	return Escape(CssUrl(path))
 end
 
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+local function Base64(data)
+	local out = {}
+	for i = 1, #data, 3 do
+		local a, b, c = data:byte(i, i + 2)
+		local n = a * 65536 + (b or 0) * 256 + (c or 0)
+		local d1, d2 = math.floor(n / 262144), math.floor(n / 4096) % 64
+		local d3, d4 = math.floor(n / 64) % 64, n % 64
+		out[#out + 1] = B64:sub(d1 + 1, d1 + 1) .. B64:sub(d2 + 1, d2 + 1)
+			.. (b and B64:sub(d3 + 1, d3 + 1) or "=") .. (c and B64:sub(d4 + 1, d4 + 1) or "=")
+	end
+	return table.concat(out)
+end
+
+-- A mask image as a data: URL. Chrome loads mask images in CORS mode, so one from a
+-- file:// URL is refused and the masked box draws nothing; the image itself is
+-- written into the page instead. A file not there (no build yet) keeps its URL.
+local inline = {}
+local function MaskUrl(url, file)
+	if file and inline[file] == nil then
+		local handle = io.open(file, "rb")
+		inline[file] = handle and ("data:image/png;base64," .. Base64(handle:read("*a"))) or false
+		if handle then
+			handle:close()
+		end
+	end
+	return Url(file and inline[file] or url)
+end
+
 ----------------------------------------------------------------------
 -- What an object looks like after its ancestors
 ----------------------------------------------------------------------
@@ -170,7 +201,8 @@ end
 -- Texture sources
 ----------------------------------------------------------------------
 
--- What a texture path draws: "solid", "disc", "item", or "image" and its URL.
+-- What a texture path draws: "solid", "disc", "item", or "image", its URL and
+-- its file (from the repo root).
 local function Source(root, path)
 	if type(path) == "number" then
 		return "item"
@@ -181,20 +213,22 @@ local function Source(root, path)
 	elseif lower == "interface\\characterframe\\tempportraitalphamask" then
 		return "disc"
 	end
+	local file
 	local media = lower:match("^interface\\addons\\[^\\]+\\media\\(.+)$")
-	if media then
-		return "image", root .. MEDIA .. media:gsub("%.%a+$", "") .. ".png"
-	end
 	local icon = lower:match("^interface\\icons\\(.+)$")
-	if icon then
-		if ICON_GLYPHS[icon] then
-			return "image", root .. ART .. icon .. ".png"
-		end
-		return "item"
-	end
 	local name = lower:match("^interface\\.-([^\\]+)$")
-	if name then
-		return "image", root .. ART .. name:gsub("%.%a+$", "") .. ".png"
+	if media then
+		file = MEDIA .. media:gsub("%.%a+$", "") .. ".png"
+	elseif icon then
+		if not ICON_GLYPHS[icon] then
+			return "item"
+		end
+		file = ART .. icon .. ".png"
+	elseif name then
+		file = ART .. name:gsub("%.%a+$", "") .. ".png"
+	end
+	if file then
+		return "image", root .. file, file
 	end
 	error("standin: no stand-in for texture " .. tostring(path), 0)
 end
@@ -259,12 +293,12 @@ local function MaskLayers(ctx, tex, l, b, h, layers)
 	for _, mask in ipairs(tex._masks or {}) do
 		local ml, mb, mw, mh = mask:Rect()
 		if ml and mask._texture then
-			local kind, url = Source(ctx.root, mask._texture)
+			local kind, url, file = Source(ctx.root, mask._texture)
 			local image
 			if kind == "disc" then
 				image = "radial-gradient(closest-side,#000 97%,transparent 100%)"
 			elseif kind == "image" then
-				image = Url(url)
+				image = MaskUrl(url, file)
 			end
 			if image then
 				layers[#layers + 1] = {
@@ -310,11 +344,11 @@ local function TextureHtml(ctx, tex, ox, oy)
 	if not l or w <= 0 or h <= 0 then
 		return nil
 	end
-	local kind, url
+	local kind, url, file
 	if tex._color then
 		kind = "solid"
 	elseif tex._texture then
-		kind, url = Source(ctx.root, tex._texture)
+		kind, url, file = Source(ctx.root, tex._texture)
 	else
 		return nil -- no texture set: the client draws nothing
 	end
@@ -376,7 +410,7 @@ local function TextureHtml(ctx, tex, ox, oy)
 			style = "background-image:" .. table.concat(images, ",") .. ";background-size:"
 				.. table.concat(sizes, ",") .. ";background-position:" .. table.concat(positions, ",")
 				.. ";background-repeat:no-repeat;background-blend-mode:" .. table.concat(blends, ",") .. ";"
-			masks[1] = { image = Url(url), size = size, pos = pos }
+			masks[1] = { image = MaskUrl(url, file), size = size, pos = pos }
 		else
 			style = "background:" .. Url(url) .. " " .. pos .. "/" .. size .. " no-repeat;"
 		end
@@ -564,9 +598,9 @@ local function SwipeHtml(ctx, cd, ox, oy)
 		or ("conic-gradient(transparent " .. degrees .. ",#000 " .. degrees .. ")")
 	local masks = { { image = sweep, size = "100% 100%", pos = "0 0" } }
 	if cd._swipeTexture then
-		local kind, url = Source(ctx.root, cd._swipeTexture)
+		local kind, url, file = Source(ctx.root, cd._swipeTexture)
 		if kind == "image" then
-			masks[2] = { image = Url(url), size = "100% 100%", pos = "0 0" }
+			masks[2] = { image = MaskUrl(url, file), size = "100% 100%", pos = "0 0" }
 		end
 	end
 	local colour = type(cd._swipeColor) == "table" and cd._swipeColor or SWIPE

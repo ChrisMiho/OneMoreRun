@@ -22,7 +22,8 @@ local Scenes = {}
 -- The shot list's order (docs/marketing/README.md).
 local ORDER = {
 	"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
-	"overview", "loot", "runs", "records", "career", "idle", "ribbon",
+	"overview", "loot", "runs", "records", "career", "lead-ring", "lead-reset", "hourly",
+	"idle", "picker", "ribbon", "kit", "junk", "flash",
 }
 
 function Scenes.List()

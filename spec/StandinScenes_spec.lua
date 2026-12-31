@@ -33,7 +33,8 @@ describe("stand-in scenes", function()
 	it("lists the scenes in the shot list's order", function()
 		assert.are.same({
 			"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
-			"overview", "loot", "runs", "records", "career", "idle", "ribbon",
+			"overview", "loot", "runs", "records", "career", "lead-ring", "lead-reset", "hourly",
+			"idle", "picker", "ribbon", "kit", "junk", "flash",
 		}, Scenes.List())
 	end)
 
@@ -115,6 +116,95 @@ describe("stand-in scenes", function()
 			assert.is_true(height > 7 and height < 40, "crop height: " .. height)
 		end)
 	end
+
+	-- The lead countdown ring: the button that holds the crown.
+	local function Ring(world)
+		local crown = world:Find(function(obj)
+			return obj._kind == "Texture" and tostring(obj._texture):find("media\\crown$") ~= nil
+		end)
+		return crown and crown:GetParent():GetParent()
+	end
+
+	it("lead-ring", function()
+		local world, shot = Render("lead-ring")
+		local ring = Ring(world)
+		assert.is_not_nil(ring, "the countdown shows")
+		assert.is_true(shot.backdrop)
+		assert.is_true(Inside(ring, shot.crop))
+		assert.is_not_nil(world:FindText("^1:00$", ring), "a minute of the two left")
+		local cd = world:Find(function(obj)
+			return obj._kind == "Cooldown"
+		end, ring)
+		local done = (world.env.GetTime() - cd._cooldown[1]) / cd._cooldown[2]
+		assert.is_true(done > 0.45 and done < 0.55, "half drained: " .. done)
+		local _, _, width, height = Scenes.Rect(shot.crop)
+		assert.are.equal(width, height)
+	end)
+
+	it("lead-reset", function()
+		local world, shot = Render("lead-reset")
+		local ring = Ring(world)
+		assert.is_true(world.env.UnitIsGroupLeader("player"))
+		assert.is_not_nil(world:FindText("^RESET$", ring))
+		assert.is_true(shot.backdrop)
+		assert.is_true(Inside(ring, shot.crop))
+		assert.are.equal(1, ring:GetScale(), "the pop is over")
+	end)
+
+	it("hourly", function()
+		local world, shot = Render("hourly")
+		local tip = world.env.GameTooltip
+		assert.is_true(tip:IsVisible())
+		assert.is_not_nil(world:FindText("^Instances this hour: 5 of 5$", tip))
+		assert.is_not_nil(world:FindText("^Full .+next run in", tip), "the amber capped line")
+		assert.is_true(Inside(tip, shot.crop))
+	end)
+
+	it("picker", function()
+		local world, shot = Render("picker")
+		local menu = world.menu
+		assert.is_true(menu:IsShown())
+		assert.is_true(Inside(menu, shot.crop))
+		for _, pattern in ipairs({ ", Maraudon, ", ", Blackrock Spire, ", ", 2 dungeons, ", "^All time$" }) do
+			assert.is_not_nil(world:FindText(pattern, menu), "listed: " .. pattern)
+		end
+	end)
+
+	it("kit", function()
+		local world, shot = Render("kit")
+		assert.is_true(world.env.BankFrame:IsShown())
+		local button = world:FindText("^Refill kit$"):GetParent()
+		assert.is_true(Inside(button, shot.crop))
+		assert.is_true(shot.backdrop)
+		local tip = world.env.GameTooltip
+		assert.is_true(tip:IsVisible() and Inside(tip, shot.crop))
+		assert.is_not_nil(world:FindText("^Take: Superior Healing Potion ×6, ", tip))
+		assert.is_not_nil(world:FindText("^Bank: Mageweave Cloth", tip))
+		-- The preview's lines are in chat too.
+		local said = table.concat(world.prints, "\n")
+		assert.is_truthy(said:find("Take: Superior Healing Potion", 1, true))
+	end)
+
+	it("junk", function()
+		local world, shot = Render("junk")
+		local tip = world.env.GameTooltip
+		assert.is_true(tip:IsVisible() and Inside(tip, shot.crop))
+		assert.is_not_nil(world:FindText("^5 can go, 1 kept by the limit%.$", tip))
+		assert.is_true(Inside(world.env.StackinHUD, shot.crop))
+	end)
+
+	it("flash", function()
+		local world, shot = Render("flash")
+		assert.are.same({ 0, 0, 1366, 768 }, shot.crop)
+		assert.is_true(shot.backdrop)
+		assert.is_true(world.env.StackinHUD:IsVisible())
+		local glow = world:Find(function(obj)
+			return obj._kind == "Frame" and obj:GetFrameStrata() == "FULLSCREEN_DIALOG"
+		end)
+		assert.is_not_nil(glow, "the edge glow shows")
+		assert.is_true(glow:GetAlpha() > 0.5, "at its peak: " .. glow:GetAlpha())
+		assert.is_not_nil(world:FindText("^RESET$", Ring(world)))
+	end)
 
 	it("ribbon", function()
 		local world = Render("ribbon")
