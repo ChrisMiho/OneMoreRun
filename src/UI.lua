@@ -1162,7 +1162,7 @@ local function BuildRibbon()
 	band:SetPoint("TOP", w.body, "TOP", 0, -12)
 	band.bg = Solid(band, "BACKGROUND")
 	band.bg:SetAllPoints()
-	band.bg:SetColorTexture(0, 0, 0, 0.9)
+	band.bg:SetColorTexture(0, 0, 0, 1) -- opaque: the lines it covers must not read through
 	band.top, band.bottom = Solid(band, "BORDER"), Solid(band, "BORDER")
 	band.top:SetPoint("TOPLEFT")
 	band.top:SetPoint("TOPRIGHT")

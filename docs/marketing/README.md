@@ -4,7 +4,7 @@ The images for the CurseForge listing (and the GitHub README if wanted): 1920x10
 in this folder, made from `src/slides.html`.
 
 **To rebuild them:** from the repo root, in Git Bash, run `sh scripts/standin/build.sh`.
-It needs LuaJIT (or Lua 5.1), Python and Chrome. Only LuaJIT is found by itself; with
+It needs LuaJIT (or Lua 5.1), Python with Pillow (`pip install pillow`) and Chrome. Only LuaJIT is found by itself; with
 Lua 5.1, set `LUA` to it (`LUA=lua5.1 sh scripts/standin/build.sh`). It shoots every scene into `src/`, then
 renders the slides. To rebuild only the slides after changing words or layout, run
 `sh render.sh` in `src/`. Each `<div class="slide" id="sN">` in `slides.html` is one

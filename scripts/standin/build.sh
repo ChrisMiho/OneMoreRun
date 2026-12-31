@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds every marketing image from the stand-in game, which runs src/ unchanged:
 # the scene shots into docs/marketing/src/, then the ten slides from them.
-# Needs LuaJIT (or Lua 5.1), Python and Chrome. Git Bash, from the repo root:
+# Needs LuaJIT (or Lua 5.1), Python with Pillow and Chrome. Git Bash, from the repo root:
 #   sh scripts/standin/build.sh
 # LUA, PYTHON and CHROME override the programs (only LuaJIT is looked for: with
 # Lua 5.1, set LUA=lua5.1 or its path); SKIP_SHOTS=1 takes no scene shots
@@ -38,22 +38,22 @@ shoot() { # name width height scale file
 	[ -s "$5" ]
 }
 
-# Headless Chrome now and then saves a partly painted page: a shot counts only
-# when two in a row come out byte for byte the same.
+# Headless Chrome now and then saves a partly painted page, sometimes several takes
+# in a row: TAKES are shot and the fullest kept (scripts/standin/fullest.py), and
+# only when at least two takes are byte for byte that one.
+TAKES=6
 steady() { # name width height scale
-	last=$SHOTS/$1.last.png
-	next=$SHOTS/$1.png
-	shoot "$1" "$2" "$3" "$4" "$last" || rm -f "$last"
-	for try in 1 2 3 4; do
-		if shoot "$1" "$2" "$3" "$4" "$next" && cmp -s "$last" "$next"; then
-			[ "$try" = 1 ] || echo "  $1: retaken until two shots matched ($((try + 1)) taken)"
-			rm -f "$last"
-			return 0
-		fi
-		[ ! -s "$next" ] || cp "$next" "$last"
+	rm -f "$SHOTS/$1".take*.png
+	for try in $(seq 1 $TAKES); do
+		shoot "$1" "$2" "$3" "$4" "$SHOTS/$1.take$try.png" || rm -f "$SHOTS/$1.take$try.png"
 	done
-	echo "shot $1 failed: no two shots in a row matched" >&2
-	return 1
+	set -- "$1" $("$PYTHON" scripts/standin/fullest.py "$SHOTS/$1".take*.png)
+	if [ "${2:-0}" -lt 2 ]; then
+		echo "shot $1 failed: no two takes of the fullest picture matched" >&2
+		return 1
+	fi
+	cp "$3" "$SHOTS/$1.png"
+	rm -f "$SHOTS/$1".take*.png
 }
 
 if [ -z "$SKIP_SHOTS" ]; then

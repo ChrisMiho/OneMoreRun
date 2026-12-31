@@ -19,8 +19,11 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **Issues:** https://github.com/ChrisMiho/Stackin/issues
 - **Description:** everything under "Description" below, from its first line to the
   end of "Good to know". CurseForge's editor takes Markdown.
+  It embeds all ten slides from the GitHub repo's `main` branch.
 
 ## Description
+
+![Stackin' - Gold Farm & Dungeon Run Tracker](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/01-hero.png)
 
 **Stackin'** is a gold farming companion for World of Warcraft: Forever. Put on some
 music, run the same dungeon again and again, and let it keep the books: how long each run
@@ -40,6 +43,8 @@ pockets.
   clear for each dungeon.
 - Pick which bosses make a "clear" for your farm. Each dungeon keeps its own route.
 
+![Every run and every boss split](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/06-runs.png)
+
 ### Gold per hour that tells the truth
 
 - Counted over the whole session: vendor trips, resets and breaks included, not just
@@ -47,6 +52,10 @@ pockets.
 - Every item is valued at the better of vendor and auction (Auctionator's last scan,
   after the 5% cut). Soulbound and quest items count at vendor.
 - See where it came from: bosses, mobs, pickpocket, boxes, skinning and herbs.
+
+![Gold per hour and where it came from](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-overview.png)
+
+![Every drop, priced](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-loot.png)
 
 ### The panel
 
@@ -60,6 +69,10 @@ pockets.
 - Between sessions the panel shows gold made today, this week and all time across your
   characters.
 
+![The glance panel mid-run](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/02-glance-panel.png)
+
+![Five ways to read your loot](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-loot-bar.png)
+
 ### Resetting with an alt
 
 - When you swap to your alt to reset, a crown in a ring counts down the two minutes
@@ -67,12 +80,18 @@ pockets.
   Make it as big as you like for stream.
 - A ping and a glow round the screen's edge when lead lands, so you can look away.
 
+![Reset right on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/09-reset.png)
+
 ### The window
 
 - Overview, Loot, Runs, Records and Career tabs, for one session or all time.
 - Records: your best session, richest run, fastest clear and best drop.
 - Career: everything you've ever farmed, and every boss you've killed, dungeon by dungeon.
 - Share a session's numbers to chat in one click.
+
+![Records](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/07-records.png)
+
+![Career](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/08-career.png)
 
 ### Quality of life
 
@@ -84,6 +103,8 @@ pockets.
   test button.
 - Themes, ribbons for a record run, a fresh kickoff for each session, and settings for
   just about everything.
+
+![And there's more](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/10-more.png)
 
 Type `/stackin` (or `/stack`) to show the panel, and `/stackin help` for every command.
 
@@ -113,8 +134,7 @@ a description for each.
 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. |
 | `10-more.png` | And there's more | Farm kit, grey cleanup, session totals, ribbons and more. |
 
-Slides 2, 3, 9 and 10 still need their screenshots (`docs/marketing/README.md`, Shot
-list). Upload them once they're re-rendered, or leave them out of the first post.
+All ten slides are ready.
 
 ## Turning on uploads
 
