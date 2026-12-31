@@ -92,7 +92,7 @@ but not yet played.
 - A run's time is entry to the last route boss (`Run.Time`). Do not fold herbing,
   looting or the trip out into it; that time belongs to the session clock.
 - The addon was MaraFarmer until v0.2 (`MaraFarmerDB`, `/mf`), then OneMoreRun until
-  Dec 30 2026 (`OneMoreRunDB`, `/omr`); the GitHub repo is still named OneMoreRun. The
+  Dec 30 2026 (`OneMoreRunDB`, `/omr`); the GitHub repo was renamed to Stackin on Dec 31. The
   game names the saved file after the addon folder, so old data does not load by itself;
   players move it by hand (README, "Coming from OneMoreRun or MaraFarmer"). The display
   name `Stackin'` (with the apostrophe) lives only in `ns.TITLE`, the `.toc` Title and

@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The addon's website link now points at the renamed GitHub repo, https://github.com/ChrisMiho/Stackin (the old OneMoreRun address still redirects there).
 - The Overview's gold-per-run chart no longer prints a point's gold over the y-axis gold when the first run is the best: the label moves right, clear of the axis.
 - The Overview's mob list names a mob from any names Stackin' has saved, before falling back to "Mob #<id>". Only Maraudon's trash has names built in, so Blackrock Spire and Dire Maul mobs still show their id until one is saved.
 - Coming back to the same instance after a long break (logged out mid-run, pinged at work) carries the run on instead of starting a new one: the first loot from the same instance rejoins it, and the break counts in neither the run's time nor the session's.
