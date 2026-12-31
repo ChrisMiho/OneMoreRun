@@ -1,0 +1,15 @@
+-- Slide 7: the Records tab. The demo's open run is in Maraudon, so the records
+-- follow it and Fastest clear has a time. The slide is wide and low (1200 px
+-- wide, from 500 px down), so the window is dragged wider and the crop is its top
+-- down to the last record, without the empty space and footer below.
+local Window = dofile("scripts/standin/scenes/window.lua")
+
+local WIDTH = 760
+local MARGIN = 10 -- under the last record
+
+return {
+	name = "records",
+	setup = function(world)
+		return Window.Trim(world, Window(world, "records", WIDTH), MARGIN)
+	end,
+}

@@ -10,7 +10,8 @@
 /media/examples/
 /media/drafts/
 
-# Build and test leftovers
+# Build and test leftovers (build/: the stand-in's converted media and pages)
+/build/
 *.zip
 luacov.*.out
 
