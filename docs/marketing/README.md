@@ -27,8 +27,8 @@ stand-ins. A missing picture stops the build.
 | 6 | `06-runs.png` | Beat your best clear | Every boss timed, every run, in any dungeon. | Finished |
 | 7 | `07-records.png` | Chase your records | Your best session, richest run and best drop. | Finished |
 | 8 | `08-career.png` | It all adds up | Every boss you've killed, in every dungeon, since day one. | Finished |
-| 9 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. Know when your next instance frees. | Finished |
-| 10 | `10-more.png` | And there's more | Between-sessions totals, session picker, session kickoff, farm kit, grey trash can, lead flash. | Finished |
+| 9 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. Know when your next instance frees. | Needs a fix: the hourly tooltip shows the panel through it |
+| 10 | `10-more.png` | And there's more | Between-sessions totals, session picker, session kickoff, farm kit, grey trash can, lead flash. | Needs a fix: the kickoff tile shows old text under the banner, right edge cut |
 
 Where each new feature from `CHANGELOG.md` (Unreleased) is shown:
 
