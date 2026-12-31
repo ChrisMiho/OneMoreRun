@@ -217,6 +217,30 @@ describe("stand-in drawer", function()
 		assert.is_truthy(html:find("left:-10px;top:79px;width:50px;height:2px;transform:rotate(-53.13deg)", 1, true))
 	end)
 
+	it("ends a string too wide for one line in three dots, as the client does", function()
+		local f = Box(nil, 200, 100)
+		local long = "a session label far too long for its box"
+		local fs = f:CreateFontString()
+		fs:SetPoint("TOPLEFT")
+		fs:SetWidth(90)
+		fs:SetWordWrap(false)
+		fs:SetText(long)
+		local html = Draw.Page(world, { crop = f })
+		local shown = Text.Truncate(long, 10, 90)
+		assert.are.equal("...", shown:sub(-3))
+		assert.is_truthy(html:find(">" .. shown .. "<", 1, true))
+		assert.is_nil(html:find(long, 1, true))
+		assert.are.equal(90, fs:GetStringWidth())
+		-- Wrapping, but only one line tall: the same.
+		fs:SetWordWrap(true)
+		fs:SetHeight(12)
+		html = Draw.Page(world, { crop = f })
+		assert.is_truthy(html:find(">" .. shown .. "<", 1, true))
+		-- With room to wrap, every word is there.
+		fs:SetHeight(100)
+		assert.is_nil(Draw.Page(world, { crop = f }):find("...", 1, true))
+	end)
+
 	it("writes the same page every time", function()
 		local f = Box(nil, 50, 50)
 		for i = 1, 5 do

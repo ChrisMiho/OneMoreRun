@@ -7,7 +7,8 @@
 -- player, their money, the instance they stand in, and items / auction for every
 -- item looted, so links, tooltips and auction prices resolve.
 --
--- What it holds: six evenings between Dec 14 and Dec 28 2026. Coinsworth (a rogue
+-- What it holds: six evenings between Dec 16 and Dec 30 2026, three of them in the
+-- week of the last one (Mon Dec 28, Tue Dec 29, Wed Dec 30). Coinsworth (a rogue
 -- herbalist: pickpocket, boxes, herbs) farms Maraudon's route; the alt Tillwell
 -- skins there one evening; the alt Pennyroyal mines through a few Blackrock Spire
 -- and Dire Maul runs. The last evening is still going at World.NOW: Coinsworth is
@@ -34,8 +35,8 @@ Demo.MONEY = 12043715 -- 1204g 37s 15c
 
 local DAY = 86400
 local GREY_PRICE = 700 -- copper: about what a common Maraudon grey sells for (155 to 903)
-local NOW = 1798493400 -- Dec 28 2026 21:30 UTC
-local MIDNIGHT_28 = NOW - (21 * 3600 + 30 * 60)
+local NOW = 1798666200 -- Wednesday Dec 30 2026 21:30 UTC
+local MIDNIGHT = NOW - (21 * 3600 + 30 * 60) -- as that day began
 
 -- A multiplicative LCG (Park and Miller's minimal standard): every product stays
 -- under 2^53, so it is exact in Lua's doubles.
@@ -425,13 +426,30 @@ function Demo.Fill(world)
 		Out(ctx, t0 + length)
 	end
 
-	-- After the last run: the vendor, the repair bill, and the session's end.
+	-- A stop at a vendor, as the tracker reports one: the sale, the repair bill
+	-- (which also arrives as money spent), and water and powders bought.
+	local function Vendor(t, sold)
+		Run.Money(db, t, sold, true)
+		local repair = g.Int(14000, 32000)
+		Run.Repair(db, t, repair)
+		Run.Money(db, t, -repair, true)
+		Run.Money(db, t, -g.Int(1200, 4800), true)
+	end
+
+	-- The panel's trash can, a click a stack: cheap greys the open run looted.
+	local function Destroy(t)
+		for _, id in ipairs({ 4555, 5569, 770 }) do
+			local entry = db.open.loot and db.open.loot[id]
+			if entry then
+				Run.Destroyed(db, t, entry.n, ITEMS[id][6], ITEMS[id][6], id)
+			end
+		end
+	end
+
+	-- After the last run: the vendor and the session's end.
 	local function Wrap(ctx, sold)
 		ctx.t = ctx.t + g.Int(150, 260)
-		Run.Money(db, ctx.t, sold, true)
-		local repair = g.Int(14000, 32000)
-		Run.Repair(db, ctx.t, repair)
-		Run.Money(db, ctx.t, -repair, true)
+		Vendor(ctx.t, sold)
 		ctx.t = ctx.t + g.Int(60, 120)
 		Run.EndSession(db, ctx.t)
 	end
@@ -490,12 +508,14 @@ function Demo.Fill(world)
 
 	local herb, skin, mine = { herb = true }, { skin = true }, { mine = true }
 
-	Evening(Demo.PLAYER, MIDNIGHT_28 - 14 * DAY + 19 * 3600 + 5 * 60, 10, 740, herb, { [4] = { death = 3 } })
-	Evening("Tillwell", MIDNIGHT_28 - 12 * DAY + 20 * 3600 + 20 * 60, 7, 710, skin, {})
-	Evening(Demo.PLAYER, MIDNIGHT_28 - 9 * DAY + 18 * 3600 + 40 * 60, 10, 670, herb, { [7] = { epic = true } })
+	Evening(Demo.PLAYER, MIDNIGHT - 14 * DAY + 19 * 3600 + 5 * 60, 10, 740, herb, { [4] = { death = 3 } })
+	Evening("Tillwell", MIDNIGHT - 11 * DAY + 20 * 3600 + 20 * 60, 7, 710, skin, {})
+	Evening(Demo.PLAYER, MIDNIGHT - 8 * DAY + 18 * 3600 + 40 * 60, 10, 670, herb, { [7] = { epic = true } })
+
+	Evening(Demo.PLAYER, MIDNIGHT - 2 * DAY + 17 * 3600 + 30 * 60, 12, 640, herb, { [6] = { clear = 551 } })
 
 	do -- Pennyroyal's evening: Lower Blackrock Spire, then Dire Maul East
-		local ctx = Session("Pennyroyal", MIDNIGHT_28 - 7 * DAY + 19 * 3600 + 15 * 60, mine)
+		local ctx = Session("Pennyroyal", MIDNIGHT - 1 * DAY + 19 * 3600 + 15 * 60, mine)
 		local first = #db.runs + 1
 		local spire = { 9583, 9692, 9693, 9716, 9717 }
 		local dire = { 11451, 11454, 11458, 11459, 13022 }
@@ -510,8 +530,6 @@ function Demo.Fill(world)
 		Wrap(ctx, Sellable(first))
 	end
 
-	Evening(Demo.PLAYER, MIDNIGHT_28 - 4 * DAY + 17 * 3600 + 30 * 60, 12, 640, herb, { [6] = { clear = 551 } })
-
 	do -- Tonight: two runs done, the third under way at NOW
 		-- Each run ends at most 110 s after its clear, so the third starts by
 		-- NOW - 600 and Rotgrip (77% into a 12:00 run) dies before NOW.
@@ -520,8 +538,14 @@ function Demo.Fill(world)
 		local start = NOW - 600 - (clears[1] + 110 + gaps[1]) - (clears[2] + 110 + gaps[2])
 		local ctx = Session(Demo.PLAYER, start, herb)
 		local t = start
+		local first = #db.runs + 1
 		for i = 1, 2 do
 			Maraudon(ctx, t, clears[i])
+			if i == 1 then
+				-- Between runs: greys thrown out, then the bags sold.
+				Destroy(ctx.t + 20)
+				Vendor(ctx.t + 45, Sellable(first))
+			end
 			t = ctx.t + gaps[i]
 		end
 		Maraudon(ctx, t, 720, { open = true })

@@ -7,8 +7,10 @@
 -- for all. Writes <outdir>/<scene>.html and <outdir>/sizes.txt (a line a scene
 -- rendered: name width height, in CSS px). Exits 1 if any scene failed.
 --
--- Loaded with dofile it runs nothing and returns Scenes: List(), Build(name) ->
--- world, shot (raises what went wrong), Rect(crop) -> left, bottom, width, height.
+-- Loaded with dofile it runs nothing and returns Scenes: List(), Build(scene) ->
+-- world, shot (raises what went wrong; scene is a name or a scene table),
+-- Render(scene, outdir, root) -> width, height (writes the page; a scene that
+-- fails leaves none), Rect(crop) -> left, bottom, width, height.
 
 local World = dofile("scripts/standin/world.lua")
 local Draw = dofile("scripts/standin/draw.lua")
@@ -48,8 +50,10 @@ local function Unnamed(world, shot)
 	end)
 end
 
-function Scenes.Build(name)
-	local scene = dofile(DIR .. name .. ".lua")
+function Scenes.Build(scene)
+	if type(scene) == "string" then
+		scene = dofile(DIR .. scene .. ".lua")
+	end
 	local world = World.New({ now = scene.now or World.NOW })
 	world:Load()
 	local shot = scene.setup(world)
@@ -61,6 +65,23 @@ function Scenes.Build(name)
 		error("the crop shows \"Mob #\": keep the scene on Maraudon", 0)
 	end
 	return world, shot
+end
+
+local function Write(path, text)
+	local file = assert(io.open(path, "wb"))
+	file:write(text)
+	file:close()
+end
+
+function Scenes.Render(scene, outdir, root)
+	local name = type(scene) == "string" and scene or scene.name
+	local path = outdir .. "/" .. name .. ".html"
+	os.remove(path) -- a page from an earlier build must not pass for this one
+	local world, shot = Scenes.Build(scene)
+	shot.root = root
+	local html, width, height = Draw.Page(world, shot)
+	Write(path, html)
+	return width, height
 end
 
 ----------------------------------------------------------------------
@@ -86,12 +107,6 @@ local function MakeDir(path)
 	end
 end
 
-local function Write(path, text)
-	local file = assert(io.open(path, "wb"))
-	file:write(text)
-	file:close()
-end
-
 local function Main(args)
 	local outdir = args[1]
 	if not outdir then
@@ -108,16 +123,12 @@ local function Main(args)
 	MakeDir(outdir)
 	local root, sizes, failed = Root(), {}, false
 	for _, name in ipairs(names) do
-		local ok, err = pcall(function()
-			local world, shot = Scenes.Build(name)
-			shot.root = root
-			local html, width, height = Draw.Page(world, shot)
-			Write(outdir .. "/" .. name .. ".html", html)
+		local ok, width, height = pcall(Scenes.Render, name, outdir, root)
+		if ok then
 			sizes[#sizes + 1] = name .. " " .. width .. " " .. height .. "\n"
-		end)
-		if not ok then
+		else
 			failed = true
-			io.stderr:write("scene " .. name .. " failed: " .. tostring(err) .. "\n")
+			io.stderr:write("scene " .. name .. " failed: " .. tostring(width) .. "\n")
 		end
 	end
 	Write(outdir .. "/sizes.txt", table.concat(sizes))

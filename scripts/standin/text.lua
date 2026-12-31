@@ -8,7 +8,7 @@ local font = dofile("scripts/standin/font/widths.lua")
 
 local Text = {
 	FONT_FILE = "scripts/standin/font/Marcellus-Regular.ttf",
-	LINE = 1.15, -- line height over font size
+	LINE = 1, -- line height over font size: the client's string is as tall as its font
 }
 
 -- The bytes of the UTF-8 character at i, and its codepoint. A stray byte is one
@@ -124,6 +124,24 @@ function Text.Width(s, size)
 		widest = math.max(widest, width)
 	end
 	return widest
+end
+
+-- A string too wide for one line, cut as the client cuts it: what fits of it,
+-- codes kept, then "..." within width. A string that fits comes back as it is.
+function Text.Truncate(s, size, width)
+	if Text.Width(s, size) <= width + 0.5 then
+		return s
+	end
+	local room = width - Text.Width("...", size)
+	local out, used = {}, 0
+	for _, token in ipairs(Tokens(s)) do
+		used = used + Advance(token, size)
+		if token.kind == "newline" or used > room + 1e-6 then
+			break
+		end
+		out[#out + 1] = token.raw
+	end
+	return table.concat(out) .. "..."
 end
 
 -- The string as the lines the client would draw, each still carrying its escape

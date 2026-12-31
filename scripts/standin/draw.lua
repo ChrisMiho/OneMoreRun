@@ -39,7 +39,8 @@
 -- the image's own alpha with a CSS mask. Text is one <div class="l"> a line, cut
 -- by Text.Lines exactly as layout measured it, in the stand-in font with kerning and
 -- ligatures off so widths match font/widths.lua. A line too wide for an unwrapped
--- string's box is clipped at the box's sides.
+-- string's box, or for a box one line tall, ends in "..." (Text.Truncate); a single
+-- word too long for a wrapping box is clipped at the box's sides.
 
 local Text = dofile("scripts/standin/text.lua")
 
@@ -479,6 +480,16 @@ local function TextHtml(ctx, fs, l, b, w, h, ox, oy, opts)
 	local box = opts.box
 	local lines = Text.Lines(text, fs._fontSize, box or 0, box ~= nil and opts.wrap)
 	local lineHeight = size.font * Text.LINE
+	if box then
+		if not opts.wrap then
+			for i, line in ipairs(lines) do
+				lines[i] = Text.Truncate(line, fs._fontSize, box)
+			end
+		elseif #lines > 1 and fs._height and fs._height < 2 * fs._fontSize * Text.LINE then
+			-- Wrapping, in a box with room for one line only.
+			lines = { Text.Truncate(text, fs._fontSize, box) }
+		end
+	end
 	local block = #lines * lineHeight
 	local justifyV = opts.justifyV or fs._justifyV
 	local y0 = justifyV == "TOP" and 0 or justifyV == "BOTTOM" and (h - block) or (h - block) / 2

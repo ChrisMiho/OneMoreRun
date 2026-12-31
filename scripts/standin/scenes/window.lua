@@ -9,6 +9,8 @@ local WIDTH = 640
 local FADE_IN = 2 -- seconds: the tab's fade and the chart's draw-in are done
 
 return function(world, tab, width)
+	-- Only winW: a player's drag would save winH too and so turn the window's
+	-- auto-grow off; the picture is the same.
 	world.ns.db.hud.winW = width or WIDTH
 	world.ns.UI.Hide() -- the panel would show behind the window and past its edge
 	world:Slash("full")

@@ -16,7 +16,7 @@ return {
 			return obj._kind == "ScrollFrame"
 		end, window)
 		local left, bottom, width, height = window:Rect()
-		local _, under = scroll._scrollChild:Rect()
+		local _, under = scroll:GetScrollChild():Rect()
 		under = math.max(bottom, under - MARGIN)
 		shot.crop = { left, under, width, bottom + height - under }
 		return shot

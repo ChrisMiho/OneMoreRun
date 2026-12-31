@@ -29,7 +29,7 @@ World.__index = World
 
 World.ADDON = "Stackin"
 World.TOC = "Stackin.toc"
-World.NOW = 1798493400 -- Dec 28 2026 21:30 UTC: the demo's evening
+World.NOW = 1798666200 -- Wednesday Dec 30 2026 21:30 UTC: the demo's evening
 
 -- The text the client would draw, with its escape codes taken out.
 function World.Plain(s)

@@ -945,6 +945,10 @@ function Frames.New(world)
 		Changed()
 	end
 
+	function ScrollFrame:GetScrollChild()
+		return self._scrollChild
+	end
+
 	function ScrollFrame:SetVerticalScroll(offset)
 		if offset ~= self._scroll then
 			self._scroll = offset

@@ -371,6 +371,7 @@ describe("stand-in frames", function()
 		local content = api.CreateFrame("Frame", nil, scroll)
 		content:SetSize(100, 200)
 		scroll:SetScrollChild(content)
+		assert.are.equal(content, scroll:GetScrollChild())
 		assertRect(content, 0, 568, 100, 200)
 		local heard
 		world.rt = {

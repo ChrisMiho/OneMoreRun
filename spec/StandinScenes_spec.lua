@@ -76,6 +76,76 @@ describe("stand-in scenes", function()
 		end
 	end)
 
+	it("fails a scene whose addon code errs inside ns.Protect", function()
+		local broken = { name = "broken", setup = function(world)
+			world.ns.Protect(function()
+				error("boom")
+			end)
+			return { crop = world.env.StackinHUD }
+		end }
+		assert.has_error(function()
+			Scenes.Build(broken)
+		end)
+		local ok, err = pcall(Scenes.Build, broken)
+		assert.is_false(ok)
+		assert.is_truthy(err:find("boom"), err)
+	end)
+
+	it("fails a scene that shows an unnamed mob in its crop", function()
+		local function Scene(x)
+			return { name = "unnamed", setup = function(world)
+				local frame = world.env.CreateFrame("Frame", nil, world.env.UIParent)
+				frame:SetSize(100, 100)
+				frame:SetPoint("BOTTOMLEFT", world.env.UIParent, "BOTTOMLEFT", x, 0)
+				local text = frame:CreateFontString()
+				text:SetPoint("CENTER")
+				text:SetText("Mob #12207")
+				return { crop = { 0, 0, 200, 200 } }
+			end }
+		end
+		local ok, err = pcall(Scenes.Build, Scene(0))
+		assert.is_false(ok)
+		assert.is_truthy(err:find("Mob #"), err)
+		-- Outside the crop it is nobody's business.
+		assert.has_no.errors(function()
+			Scenes.Build(Scene(600))
+		end)
+	end)
+
+	it("leaves no page behind when a scene fails", function()
+		local path = "failing-scene-test.html"
+		local file = assert(io.open(path, "wb"))
+		file:write("stale")
+		file:close()
+		local ok = pcall(Scenes.Render, { name = "failing-scene-test", setup = function()
+			error("no")
+		end }, ".", "")
+		local left = io.open(path, "rb")
+		if left then
+			left:close()
+			os.remove(path)
+		end
+		assert.is_false(ok)
+		assert.is_nil(left)
+	end)
+
+	it("counts this week apart from today on the idle panel", function()
+		local world = Render("idle")
+		local idle = world.ns.View.Idle(world.ns.db, world.ns.Now())
+		assert.is_true(idle.weekValue > idle.todayValue)
+		assert.is_true(idle.allValue > idle.weekValue)
+	end)
+
+	it("has cash in hand to show on the Loot tab", function()
+		local world = Render("loot")
+		local ns = world.ns
+		local s = ns.Stats.Compute(ns.db, ns.Now(), ns.db.session.id)
+		assert.is_true(s.vendored > 0, "sold")
+		assert.is_true(s.repairs > 0, "repairs")
+		assert.is_true(s.spent > s.repairs, "purchases")
+		assert.is_true(s.destroyed > 0, "junk destroyed")
+	end)
+
 	it("lights what is hovered", function()
 		local world = Scenes.Build("overview")
 		local window = world.env.StackinWindow
