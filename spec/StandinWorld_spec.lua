@@ -41,12 +41,63 @@ describe("stand-in world", function()
 		assert.are.equal("Coinsworth", db.open.char)
 	end)
 
-	it("keeps the demo gold per hour believable", function()
+	it("makes about what the real farm makes a Maraudon clear", function()
 		local world = Loaded()
-		local s = world.ns.Stats.Compute(world.ns.db, NOW)
-		local perHour = s.marketPerHour / 10000
-		assert.is_true(perHour >= 18 and perHour <= 26, "market per hour: " .. perHour)
+		local ns = world.ns
+		local gold, clears = 0, 0
+		for _, run in ipairs(ns.db.runs) do
+			if run.dungeon == "maraudon" and run.clearAt then
+				gold, clears = gold + ns.Run.Gold(run), clears + 1
+			end
+		end
+		local each = gold / clears / 10000
+		assert.is_true(clears >= 40 and clears <= 50, "clears: " .. clears)
+		assert.is_true(each >= 9 and each <= 12, "vendor gold a clear: " .. each)
+		local s = ns.Stats.Compute(ns.db, NOW)
 		assert.is_true(s.bestClear >= 540 and s.bestClear <= 560, "best clear: " .. s.bestClear)
+	end)
+
+	it("counts tonight in today and this week", function()
+		local world = Loaded()
+		local idle = world.ns.View.Idle(world.ns.db, NOW)
+		assert.is_true(idle.todayValue > 0, "today")
+		assert.is_true(idle.weekValue >= idle.todayValue, "week")
+		assert.is_true(idle.weekValue < idle.allValue, "the week leaves out the earlier weeks")
+	end)
+
+	it("names the trash of every dungeon", function()
+		local world = Loaded()
+		local ns = world.ns
+		for _, run in ipairs(ns.db.runs) do
+			for npc in pairs(run.trash) do
+				assert.is_not_nil(ns.db.npcNames[npc] or ns.Data.mobs[npc], "no name for " .. npc)
+			end
+		end
+	end)
+
+	it("applies the theme picked", function()
+		local world = World.New({ now = NOW, theme = "alliance" })
+		world:Load()
+		assert.are.equal("alliance", world.ns.db.hud.theme)
+		assert.are.equal("alliance", world.ns.Theme.Key(world.ns.db, "Horde"))
+		NoErrors(world)
+	end)
+
+	it("catches what a script or a timer throws", function()
+		local world = Loaded()
+		local frame = world.env.CreateFrame("Frame", nil, world.env.UIParent)
+		frame:SetScript("OnUpdate", function()
+			error("script boom")
+		end)
+		world:Advance(0.1)
+		assert.is_truthy(table.concat(world:Errors(), "\n"):find("script boom"))
+		frame:SetScript("OnUpdate", nil)
+		world.errors = {}
+		world.env.C_Timer.After(0.5, function()
+			error("timer boom")
+		end)
+		world:Advance(1)
+		assert.is_truthy(table.concat(world:Errors(), "\n"):find("timer boom"))
 	end)
 
 	it("builds the same save every time", function()

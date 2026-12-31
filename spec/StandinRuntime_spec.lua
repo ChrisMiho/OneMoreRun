@@ -26,6 +26,48 @@ describe("stand-in runtime", function()
 	end
 
 	describe("clock", function()
+		it("turns a date table into a UTC epoch, carrying over as os.time does", function()
+			rt:SetTime(1798700000)
+			assert.are.equal(1798700000, env.time())
+			-- Dec 28 2026 00:00 UTC
+			assert.are.equal(1798416000, env.time({ year = 2026, month = 12, day = 28, hour = 0 }))
+			assert.are.equal(1798416000 + 12 * 3600, env.time({ year = 2026, month = 12, day = 28 }))
+			-- month 13 is January of the next year; day 32 is the 1st of the next month
+			assert.are.equal(env.time({ year = 2027, month = 1, day = 5, hour = 0 }),
+				env.time({ year = 2026, month = 13, day = 5, hour = 0 }))
+			assert.are.equal(env.time({ year = 2027, month = 1, day = 1, hour = 0 }),
+				env.time({ year = 2026, month = 12, day = 32, hour = 0 }))
+			-- day 0 is the last day of the month before (Feb 2028 has 29 days)
+			assert.are.equal(env.time({ year = 2028, month = 2, day = 29, hour = 0 }),
+				env.time({ year = 2028, month = 3, day = 0, hour = 0 }))
+			assert.are.equal(env.time({ year = 2026, month = 11, day = 30, hour = 0 }),
+				env.time({ year = 2026, month = 12, day = 0, hour = 0 }))
+			-- hours, minutes and seconds carry into the next day
+			assert.are.equal(env.time({ year = 2026, month = 12, day = 29, hour = 1, min = 0, sec = 1 }),
+				env.time({ year = 2026, month = 12, day = 28, hour = 24, min = 60, sec = 1 }))
+			-- and back through date()
+			assert.are.equal("2026-02-28", env.date("%Y-%m-%d", env.time({ year = 2026, month = 3, day = 0 })))
+			assert.are.equal("2024-02-29", env.date("%Y-%m-%d", env.time({ year = 2024, month = 3, day = 0 })))
+		end)
+
+		it("gives the addon a seeded math.random", function()
+			local other = { env = {} }
+			Frames.New(other)
+			Runtime.New(other)
+			local a, b = {}, {}
+			for i = 1, 20 do
+				a[i], b[i] = env.math.random(5, 7), other.env.math.random(5, 7)
+				assert.is_true(a[i] >= 5 and a[i] <= 7)
+			end
+			assert.are.same(a, b)
+			local f = env.math.random()
+			assert.is_true(f >= 0 and f < 1)
+			local n = env.math.random(3)
+			assert.is_true(n >= 1 and n <= 3)
+			assert.are_not.equal(math, env.math)
+			assert.are.equal(math.floor, env.math.floor)
+		end)
+
 		it("gives the set time and dates it in UTC", function()
 			rt:SetTime(1798700000)
 			assert.are.equal(1798700000, env.time())

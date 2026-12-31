@@ -20,9 +20,10 @@
 -- Item ids and names are the game's (boss drops as AtlasLoot lists them). Vendor
 -- prices of the Maraudon items are the ones the tracker recorded in real runs; the
 -- rest (Spire, Dire Maul, herbs, ore, the Blade) and every auction price are
--- plausible guesses. Clear times and drop chances are tuned so the farm makes
--- about 22g an hour at the vendor, 25g with auction prices. Names of people are
--- made up.
+-- plausible guesses. Drops follow the real runs: Princess Theradras gives one or
+-- two blues, Gizlock and Rotgrip one each nearly always, so a clear is worth about
+-- 10g at the vendor, as in the real save; gold an hour falls where that and the
+-- clear times put it. Names of people are made up.
 
 local Demo = {}
 
@@ -32,6 +33,7 @@ Demo.REALM = "Forever"
 Demo.MONEY = 12043715 -- 1204g 37s 15c
 
 local DAY = 86400
+local GREY_PRICE = 700 -- copper: about what a common Maraudon grey sells for (155 to 903)
 local NOW = 1798493400 -- Dec 28 2026 21:30 UTC
 local MIDNIGHT_28 = NOW - (21 * 3600 + 30 * 60)
 
@@ -179,6 +181,14 @@ local GIZLOCK = { { 1, 17718 }, { 1, 17717 }, { 1, 17719 } }
 local ROTGRIP = { { 1, 17732 }, { 1, 17730 }, { 1, 17728 } }
 
 local ROTGRIP_ID, GIZLOCK_ID, PRINCESS_ID = 13596, 13601, 12201
+
+-- The Spire's and Dire Maul's trash in these runs: { creature id, name }.
+local TRASH_NAMES = {
+	{ 9583, "Bloodaxe Veteran" }, { 9692, "Bloodaxe Raider" }, { 9693, "Bloodaxe Evoker" },
+	{ 9716, "Bloodaxe Warmonger" }, { 9717, "Bloodaxe Summoner" },
+	{ 11451, "Wildspawn Satyr" }, { 11454, "Wildspawn Betrayer" }, { 11458, "Petrified Treant" },
+	{ 11459, "Ironbark Protector" }, { 13022, "Whip Lasher" },
+}
 
 -- Blackrock Spire and Dire Maul: the bosses killed, in order, with what each drops.
 local BRS = {
@@ -363,7 +373,7 @@ function Demo.Fill(world)
 		ctx.t = math.max(ctx.t + 20, t0 + math.floor(clear * 0.77))
 		if extra.open then
 			Boss(ctx, ROTGRIP_ID, g.Int(38, 55), route)
-			BossLoot(ctx, ROTGRIP_ID, nil, ROTGRIP, 0.2)
+			BossLoot(ctx, ROTGRIP_ID, nil, ROTGRIP, 0.95)
 			return
 		end
 		Run.BossStart(db, ctx.t - 50, ROTGRIP_ID)
@@ -373,14 +383,18 @@ function Demo.Fill(world)
 		Run.BossKill(db, ctx.t + 12, GIZLOCK_ID, "Tinkerer Gizlock", route)
 		Run.CombatEnd(db, ctx.t + 12)
 		ctx.t = ctx.t + 12
-		BossLoot(ctx, ROTGRIP_ID, nil, ROTGRIP, 0.15)
-		BossLoot(ctx, GIZLOCK_ID, { 1500, 2800 }, GIZLOCK, 0.2)
+		BossLoot(ctx, ROTGRIP_ID, nil, ROTGRIP, 0.95)
+		BossLoot(ctx, GIZLOCK_ID, { 1500, 2800 }, GIZLOCK, 0.95)
 		if g.Chance(0.6) then
 			Loot(ctx, 274964, g.Int(1, 6), "boss")
 		end
 		ctx.t = math.max(ctx.t + 90, t0 + clear)
 		Boss(ctx, PRINCESS_ID, g.Int(70, 95), route)
-		BossLoot(ctx, PRINCESS_ID, { 2500, 5000 }, extra.epic and { { 1, 17780 } } or PRINCESS, extra.epic and 1 or 0.5)
+		BossLoot(ctx, PRINCESS_ID, { 2500, 5000 }, extra.epic and { { 1, 17780 } } or PRINCESS, 1)
+		-- A second blue from her table, about every other run.
+		if g.Chance(0.55) then
+			Loot(ctx, g.Weighted(PRINCESS), 1, "boss")
+		end
 		if ctx.profs.herb and g.Chance(0.5) then
 			Gather(ctx, "herb", HERBS, 1, 2)
 		end
@@ -422,14 +436,22 @@ function Demo.Fill(world)
 		Run.EndSession(db, ctx.t)
 	end
 
-	-- The vendor value of the greys and route-boss drops runs from `first` on.
+	-- What an evening sells at the vendor: the kept drops (run.items: rare or
+	-- valuable ones) that have no auction price, and every grey at GREY_PRICE
+	-- (greys are only counted, not kept one by one), over the runs from `first`
+	-- on and the open run.
 	local function Sellable(first)
-		local total = 0
+		local runs = {}
 		for i = first, #db.runs do
-			for _, entry in ipairs(db.runs[i].items or {}) do
+			runs[#runs + 1] = db.runs[i]
+		end
+		runs[#runs + 1] = db.open
+		local total = 0
+		for _, run in ipairs(runs) do
+			for _, entry in ipairs(run.items or {}) do
 				total = total + (entry.ah and 0 or entry.value * entry.count)
 			end
-			total = total + ((db.runs[i].quality or {})[0] or 0) * 700
+			total = total + ((run.quality or {})[0] or 0) * GREY_PRICE
 		end
 		return total
 	end
@@ -445,6 +467,13 @@ function Demo.Fill(world)
 	db.profs[Demo.PLAYER] = { herb = true }
 	db.profs.Tillwell = { skin = true }
 	db.profs.Pennyroyal = { mine = true }
+
+	-- Names for the Spire and Dire Maul trash, which Data has none for. The game's
+	-- names (as ForeverDungeonJournal lists them); db.npcNames is where a save
+	-- keeps them (/stackin mobs reads it).
+	for _, npc in ipairs(TRASH_NAMES) do
+		db.npcNames[npc[1]] = npc[2]
+	end
 
 	-- One evening on Maraudon: `count` runs from `start`, each cleared near `mean`.
 	local function Evening(char, start, count, mean, profs, extra)
@@ -469,7 +498,7 @@ function Demo.Fill(world)
 		local ctx = Session("Pennyroyal", MIDNIGHT_28 - 7 * DAY + 19 * 3600 + 15 * 60, mine)
 		local first = #db.runs + 1
 		local spire = { 9583, 9692, 9693, 9716, 9717 }
-		local dire = { 11444, 11450, 11458, 11459, 13022 }
+		local dire = { 11451, 11454, 11458, 11459, 13022 }
 		for _ = 1, 3 do
 			Spire(ctx, "brs", ctx.t, g.Int(1380, 1620), BRS, spire)
 			ctx.t = ctx.t + g.Int(80, 140)

@@ -3,7 +3,8 @@
 -- always renders the same image.
 --
 -- rt = Runtime.New(world), after Frames.New(world). It sets world.rt and puts
--- GetTime, time, GetServerTime, date and C_Timer in world.env.
+-- GetTime, time, GetServerTime, date and C_Timer in world.env, all in UTC (time of a
+-- date table too), and a math whose random is seeded, so renders repeat exactly.
 --   rt:SetTime(epoch), rt:Now()   the wall clock; GetTime only moves with Advance
 --   rt:Advance(seconds, step)     step by step (1/30 s): due timers, then OnUpdate on
 --                                 visible frames, then animations
@@ -22,6 +23,7 @@
 
 local Runtime = {}
 
+Runtime.SEED = 1337
 local STEP = 1 / 30
 local EPS = 1e-9
 
@@ -38,6 +40,27 @@ end
 
 local function Between(from, to, p)
 	return from + (to - from) * p
+end
+
+-- Days from 1970-01-01 to year-month-01 (proleptic Gregorian, any month number).
+local function DaysToMonth(year, month)
+	year = year + math.floor((month - 1) / 12)
+	month = (month - 1) % 12 + 1
+	if month <= 2 then
+		year = year - 1
+	end
+	local era = math.floor(year / 400)
+	local yoe = year - era * 400
+	local mp = (month + 9) % 12 -- March is 0
+	local doy = math.floor((153 * mp + 2) / 5)
+	local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+	return era * 146097 + doe - 719468
+end
+
+-- A calendar table as a UTC epoch, carrying over out-of-range fields.
+function Runtime.Epoch(t)
+	local days = DaysToMonth(t.year, t.month) + (t.day or 1) - 1
+	return days * 86400 + (t.hour or 12) * 3600 + (t.min or 0) * 60 + (t.sec or 0)
 end
 
 function Runtime.New(world)
@@ -104,7 +127,43 @@ function Runtime.New(world)
 		return math.floor(base + elapsed + EPS)
 	end
 
-	env.time, env.GetServerTime = Time, Time
+	env.GetServerTime = Time
+
+	-- The addon's own math, whose random is seeded (Park-Miller, Runtime.SEED or
+	-- world.seed), so sparks and the like land the same in every render.
+	local seed = world.seed or Runtime.SEED
+	local math_ = {}
+	for name, fn in pairs(math) do
+		math_[name] = fn
+	end
+	local function Next()
+		seed = seed * 16807 % 2147483647
+		return seed
+	end
+	function math_.random(m, n)
+		local f = (Next() - 1) / 2147483646
+		if m == nil then
+			return f
+		end
+		if n == nil then
+			m, n = 1, m
+		end
+		return m + math.floor(f * (n - m + 1))
+	end
+	function math_.randomseed(s)
+		seed = math.floor(s or 0) % 2147483646 + 1
+	end
+	env.math = math_
+
+	-- time() is now; time({ year, month, day, hour, min, sec }) is that date as
+	-- UTC, to match date(). Fields out of range carry over as os.time's do (day 0
+	-- is the last of the month before); hour defaults to 12, as in os.time.
+	function env.time(t)
+		if type(t) ~= "table" then
+			return Time()
+		end
+		return Runtime.Epoch(t)
+	end
 
 	function env.GetTime()
 		return elapsed
