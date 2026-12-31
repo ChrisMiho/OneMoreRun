@@ -166,7 +166,8 @@ function World:Click(obj, button)
 	end
 end
 
--- Press on obj, move the pointer dx, dy UIParent units, let go: a player's drag.
+-- Press on obj, move the pointer dx, dy UIParent units, let go. For grips that
+-- move on press (OnMouseDown / OnMouseUp): it runs no OnDragStart or OnDragStop.
 function World:Drag(obj, dx, dy)
 	self.state.cursorX, self.state.cursorY = 0, 0
 	Run(self, obj, "OnMouseDown", "LeftButton")

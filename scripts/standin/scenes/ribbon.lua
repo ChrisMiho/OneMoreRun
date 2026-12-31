@@ -3,7 +3,8 @@
 -- this instance is the new one's first run), then the ribbon given time to open.
 local Panel = dofile("scripts/standin/scenes/panel.lua")
 
-local OPEN = 1.5 -- seconds: opened and its glint gone, well inside its hold
+-- Also where the waiting light (1.8 s a sweep) sits under "Run · waiting".
+local OPEN = 2.65 -- seconds: opened and its glint gone, still inside its hold
 
 return {
 	name = "ribbon",

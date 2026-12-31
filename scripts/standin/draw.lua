@@ -597,15 +597,16 @@ local function Collect(world)
 		local key = {
 			STRATA[frame:GetFrameStrata()] or STRATA.MEDIUM, raised, frame:GetFrameLevel(), order,
 		}
-		local function Add(obj, layer, sublevel)
-			items[#items + 1] = {
-				obj = obj, clips = clips,
-				key = { key[1], key[2], key[3], key[4], layer, sublevel, obj._id },
-			}
-		end
+		-- A clipping frame clips its own regions too, not only its children's.
 		local inner = clips
 		if frame._clips then
 			inner = { frame = frame, outer = clips }
+		end
+		local function Add(obj, layer, sublevel)
+			items[#items + 1] = {
+				obj = obj, clips = inner,
+				key = { key[1], key[2], key[3], key[4], layer, sublevel, obj._id },
+			}
 		end
 		for _, region in ipairs(frame._regions) do
 			if region._shown and region._kind ~= "MaskTexture"

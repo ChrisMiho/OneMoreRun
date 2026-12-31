@@ -399,6 +399,10 @@ function Demo.Fill(world)
 		if ctx.profs.herb and g.Chance(0.5) then
 			Gather(ctx, "herb", HERBS, 1, 2)
 		end
+		-- Drops placed by hand: they take nothing from the generator.
+		for _, id in ipairs(extra.finds or {}) do
+			Loot(ctx, id, 1, "mob")
+		end
 		Out(ctx, t0 + clear + g.Int(55, 110))
 	end
 
@@ -540,7 +544,8 @@ function Demo.Fill(world)
 		local t = start
 		local first = #db.runs + 1
 		for i = 1, 2 do
-			Maraudon(ctx, t, clears[i])
+			-- Three greens in the second run put tonight about a tenth over all time.
+			Maraudon(ctx, t, clears[i], i == 2 and { finds = { 15981, 14661, 14794 } } or nil)
 			if i == 1 then
 				-- Between runs: greys thrown out, then the bags sold.
 				Destroy(ctx.t + 20)

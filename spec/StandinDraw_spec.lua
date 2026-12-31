@@ -191,6 +191,19 @@ describe("stand-in drawer", function()
 		assert.is_truthy(Draw.Page(world, { crop = b }):find("ui-chatim-sizegrabber-highlight.png", 1, true))
 	end)
 
+	it("clips a clipping frame's own regions", function()
+		local f = Box(nil, 40, 20, 10, 10)
+		f:SetClipsChildren(true)
+		local t = f:CreateTexture()
+		t:SetColorTexture(1, 0, 0, 1)
+		t:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 30, 0)
+		t:SetSize(50, 20)
+		local html = Draw.Page(world, { crop = { 0, 0, 200, 40 } })
+		-- The frame's box, hiding what overhangs, with the texture placed inside it.
+		assert.is_truthy(html:find("left:10px;top:10px;width:40px;height:20px;overflow:hidden\">"
+			.. "<div style=\"left:30px;top:0px;width:50px", 1, true), html)
+	end)
+
 	it("clips what a clipping frame holds and throws on a texture it has no stand-in for", function()
 		local f = Box(nil, 50, 50)
 		f:SetClipsChildren(true)

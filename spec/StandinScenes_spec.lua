@@ -2,6 +2,7 @@
 -- the addon and returns the shot the drawer renders.
 local Scenes = dofile("scripts/standin/run.lua")
 local Draw = dofile("scripts/standin/draw.lua")
+local World = dofile("scripts/standin/world.lua")
 
 local function Render(name)
 	local world, shot = Scenes.Build(name)
@@ -18,6 +19,14 @@ end
 -- Text on screen, in the crop or not.
 local function Shows(world, pattern)
 	return world:FindText(pattern) ~= nil
+end
+
+-- Whether obj lies wholly in the crop rect (with a hair of rounding).
+local function Inside(obj, crop)
+	local left, bottom, width, height = Scenes.Rect(crop)
+	local l, b, w, h = obj:Rect()
+	return l ~= nil and l >= left - 0.01 and b >= bottom - 0.01
+		and l + w <= left + width + 0.01 and b + h <= bottom + height + 0.01
 end
 
 describe("stand-in scenes", function()
@@ -72,6 +81,11 @@ describe("stand-in scenes", function()
 		assert.are.equal("source", world.ns.Flavor.Valid(world.ns.db.hud.flavor))
 		assert.is_true(world.ns.db.hud.graph, "the graph strip is unfolded")
 		assert.is_true(world.env.StackinHUD:GetHeight() > 150, "with the strip in the panel")
+		local ns = world.ns
+		local delta = ns.View.Panel(ns.db, ns.Now(), "Coinsworth").delta
+		assert.is_true(delta.up, "tonight beats all time")
+		local pct = tonumber(delta.pct:match("%d+"))
+		assert.is_true(pct >= 5 and pct <= 15, "by a believable margin: " .. delta.pct)
 	end)
 
 	for _, flavor in ipairs({ "source", "rarity", "type", "sells", "hitters" }) do
@@ -90,7 +104,11 @@ describe("stand-in scenes", function()
 				elseif seg.key == "rest" then
 					label = "The rest"
 				end
-				assert.is_true(Shows(world, "^" .. label:sub(1, 8):gsub("%p", "%%%0")), "legend: " .. label)
+				local pattern = "^" .. label:sub(1, 8):gsub("%p", "%%%0")
+				assert.is_not_nil(world:Find(function(obj)
+					return obj._kind == "FontString" and World.Plain(obj._text):find(pattern) ~= nil
+						and Inside(obj, shot.crop)
+				end), "legend in the crop: " .. label)
 			end
 			-- The bar and one line of legend: wide and low.
 			assert.is_true(width >= 250, "crop width: " .. width)
@@ -101,7 +119,18 @@ describe("stand-in scenes", function()
 	it("ribbon", function()
 		local world = Render("ribbon")
 		assert.is_true(world.ns.db.session.kicked)
-		assert.is_true(Shows(world, "^SESSION %d+ .+ MARAUDON$"), "the kickoff ribbon")
+		local text = world:FindText("^SESSION %d+ .+ MARAUDON$")
+		assert.is_not_nil(text, "the kickoff ribbon")
+		-- Fully open, not mid-animation: opaque up the chain and at its full height.
+		local band = text:GetParent()
+		assert.are.equal(30, band:GetHeight())
+		local obj = band
+		while obj do
+			local anim = obj._anim or {}
+			assert.are.equal(1, anim.alpha or obj._alpha or 1)
+			assert.are.equal(1, anim.scaleY or 1)
+			obj = obj._parent
+		end
 	end)
 
 	it("renders the same page twice", function()

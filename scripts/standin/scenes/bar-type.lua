@@ -1,4 +1,4 @@
 -- Slide 3: the loot bar, by type.
 local Panel = dofile("scripts/standin/scenes/panel.lua")
 
-return Panel.BarScene("bar-type", 2)
+return Panel.BarScene("bar-type", "type")

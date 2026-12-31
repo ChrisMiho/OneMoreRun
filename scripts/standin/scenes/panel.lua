@@ -47,17 +47,27 @@ local function Widen(world, width)
 	world:Drag(grip, (width - hud:GetWidth()) * hud:GetEffectiveScale())
 end
 
--- A bar scene: the bar clicked until it shows the flavor `clicks` on from "by
--- source", then its shine left to pass.
-function Panel.BarScene(name, clicks)
+-- A bar scene: the bar clicked until it shows `flavor` (src/Flavor.lua's key),
+-- then its shine left to pass.
+function Panel.BarScene(name, flavor)
 	return {
 		name = name,
 		setup = function(world)
 			Panel.Stage(world)
 			Widen(world, WIDE)
 			local bar = Bar(world)
-			for _ = 1, clicks do
+			local Flavor = world.ns.Flavor
+			local function Shown()
+				return Flavor.Valid(world.ns.db.hud.flavor)
+			end
+			for _ = 1, #Flavor.ORDER do
+				if Shown() == flavor then
+					break
+				end
 				world:Click(bar)
+			end
+			if Shown() ~= flavor then
+				error("clicking the bar never showed the flavor " .. flavor, 0)
 			end
 			world:Advance(SETTLE)
 			world:ClearChat()
