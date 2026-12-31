@@ -105,3 +105,10 @@ files["spec/"] = {
 files["spec/helper.lua"] = {
 	globals = { "LoadAddonFile", "LoadModel" },
 }
+
+-- The stand-in game (scripts/standin/): plain Lua that fakes the client. Its fake
+-- game globals live in an env table of its own, so it creates none in _G.
+files["scripts/standin/"] = {
+	std = "lua51",
+	globals = {},
+}
