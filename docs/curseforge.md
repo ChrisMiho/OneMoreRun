@@ -35,8 +35,8 @@ picking pockets.
 
 ### At a glance
 
-- A small panel stays on screen: gold per hour, the run timer, loot by source, gold
-  per run and your resets this hour.
+- A small panel stays on screen: gold per hour, the run timer, loot by source and
+  your resets this hour.
 
 ![At a glance](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/02-glance.png)
 
