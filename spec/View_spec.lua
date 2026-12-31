@@ -379,6 +379,22 @@ describe("View", function()
 		assert.equal(list[1].id, View.DefaultSession(db, T + 270 + Run.SESSION_GAP + 400))
 	end)
 
+	it("names a mob outside Maraudon from the stored names before its id", function()
+		db.npcNames = { [9583] = "Bloodaxe Veteran" }
+		Run.Enter(db, T, "Me", false)
+		Run.Corpses(db, T + 10, { { guid = "a", npc = 9583 }, { guid = "b", npc = 999998 } }, {})
+		Run.Money(db, T + 10, 100, false)
+		local v = View.Overview(db, T + 100, View.DefaultSession(db, T + 100), {})
+		local names = {}
+		for _, row in ipairs(v.sources) do
+			if row.key == "mob" then
+				for _, m in ipairs(row.expand) do names[m.name] = m.count end
+			end
+		end
+		assert.equal("1", names["Bloodaxe Veteran"])
+		assert.equal("1", names["Mob #999998"])
+	end)
+
 	it("lists the sources with a total that adds up", function()
 		Run.Enter(db, T, "Me", false)
 		Run.BossKill(db, T + 50, GIZLOCK, "Tinkerer Gizlock", route)

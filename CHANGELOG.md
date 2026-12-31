@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- The Overview's gold-per-run chart no longer prints a point's gold over the y-axis gold when the first run is the best: the label moves right, clear of the axis.
+- The Overview's mob list names a mob from any names Stackin' has saved, before falling back to "Mob #<id>". Only Maraudon's trash has names built in, so Blackrock Spire and Dire Maul mobs still show their id until one is saved.
 - Coming back to the same instance after a long break (logged out mid-run, pinged at work) carries the run on instead of starting a new one: the first loot from the same instance rejoins it, and the break counts in neither the run's time nor the session's.
 - `/stackin split`: when the addon missed a reset, this makes the instance you're in a new run, starting from when you came in (or logged in). Use it straight away: loot from before you typed it stays with the old run.
 - A friend resetting the instance while you're logged out inside it no longer folds your next clears into the old run. The game puts you straight into the new copy when you log in, and the first creature you loot there (or a boss you already killed coming up again) now starts a new run from your login. Chat says so: "New instance (a new copy): run #84 started.", or "Same instance as before" when it is.

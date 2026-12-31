@@ -397,11 +397,20 @@ function Chart:Point(p, x, y, theme, n, last, money, axis)
 			my = (y > self.s.T + 14 or p.above) and y - 11 or y + 11
 			label = self:Label(p.money, x, my, 9, tone)
 		end
+		local lx = x
 		if label then
+			-- Kept right of the y-axis gold (s.L - 5, right-aligned) and inside the frame;
+			-- the "over" arrow takes 12 px left of the label.
+			local w = label:GetStringWidth()
+			lx = Graph.Fit(x, w, self.s.L + 2 + (p.over and 12 or 0), self.width - 2)
+			if lx ~= x then
+				label:ClearAllPoints()
+				label:SetPoint("CENTER", self.frame, "TOPLEFT", lx, -my)
+			end
 			self:Reveal(x, label)
 		end
 		if p.over then -- drawn at the top edge: an arrow left of its gold says so
-			self:Reveal(x, self:Icon(Kit().ARROW_UP, x - label:GetStringWidth() / 2 - 7, my, 10, marker))
+			self:Reveal(x, self:Icon(Kit().ARROW_UP, lx - label:GetStringWidth() / 2 - 7, my, 10, marker))
 		end
 		if axis then
 			self:Label(p.axis or p.label, x, self.height - 6, 9, theme.muted)
