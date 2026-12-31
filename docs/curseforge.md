@@ -41,19 +41,13 @@ picking pockets.
 
 ![At a glance](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/02-glance.png)
 
-### Pick your colors
-
-- Three themes for the panel and the window: Horde, Alliance and Maraudon Crystal.
-
-![Pick your colors](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-themes.png)
-
 ### Gold breakdown
 
 - Open the window for the whole session: gold per hour, vendor trips and resets
   included.
 - Split by where it came from: bosses, mobs, pickpocket, boxes, skinning and herbs.
 
-![Gold breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-gold-breakdown.png)
+![Gold breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-gold-breakdown.png)
 
 ### Loot breakdown
 
@@ -61,7 +55,7 @@ picking pockets.
 - Each item counts at the better of vendor and auction (Auctionator's last scan, after
   the 5% cut). Soulbound and quest items count at vendor.
 
-![Loot breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-loot-breakdown.png)
+![Loot breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-loot-breakdown.png)
 
 ### Resets
 
@@ -72,7 +66,13 @@ picking pockets.
 - Five pips on the panel show your instances this hour. Hover them to see when the
   next slot frees.
 
-![Reset on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/06-reset.png)
+![Reset on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-reset.png)
+
+### Pick your colors
+
+- Three themes for the panel and the window: Horde, Alliance and Maraudon Crystal.
+
+![Pick your colors](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/06-themes.png)
 
 ### Also in there
 
@@ -102,10 +102,10 @@ CurseForge asks for a title and a description for each.
 |---|---|---|
 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon. |
 | `02-glance.png` | At a glance | The panel, with each part named. |
-| `03-themes.png` | Pick your colors | Three themes for the panel and the window. |
-| `04-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. |
-| `05-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. |
-| `06-reset.png` | Reset on time | For the alt you swap to for resets. |
+| `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. |
+| `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. |
+| `05-reset.png` | Reset on time | For the alt you swap to for resets. |
+| `06-themes.png` | Pick your colors | Three themes for the panel and the window. |
 
 ## Turning on uploads
 

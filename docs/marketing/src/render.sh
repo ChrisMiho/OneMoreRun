@@ -39,7 +39,7 @@ steady() { # slide-number out
 }
 
 i=0
-for n in hero glance themes gold-breakdown loot-breakdown reset; do
+for n in hero glance gold-breakdown loot-breakdown reset themes; do
 	i=$((i + 1))
 	out=$(printf '../%02d-%s.png' "$i" "$n")
 	steady "$i" "$out"

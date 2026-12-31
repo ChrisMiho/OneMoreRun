@@ -1,4 +1,4 @@
--- Slide 6: the same ring once lead has landed: full, gold, saying RESET. Shot after
+-- Slide 5: the same ring once lead has landed: full, gold, saying RESET. Shot after
 -- its pop and the screen-edge glow are over.
 local Lead = dofile("scripts/standin/scenes/lead.lua")
 

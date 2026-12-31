@@ -1,4 +1,4 @@
--- Slide 3: the glance panel mid-run in the Maraudon Crystal theme (`glance` is Horde).
+-- Slide 6: the glance panel mid-run in the Maraudon Crystal theme (`glance` is Horde).
 local Panel = dofile("scripts/standin/scenes/panel.lua")
 
 return {
