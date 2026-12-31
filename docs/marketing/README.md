@@ -24,17 +24,22 @@ stand-ins. A missing picture stops the build.
   that size. Never a whole window. Check a change at half size before keeping it.
 - The headline font is Bahnschrift (condensed, bold), which comes with Windows. The
   slides are rendered on Windows.
-- Five slides, high level: the panel, the window's two breakdowns, then the reset. Everything else gets a line in the description (`docs/curseforge.md`).
+- Six slides, high level: the panel with its parts named, its three themes, the
+  window's two breakdowns, then the reset. Everything else gets a line in the description (`docs/curseforge.md`).
 
 ## Slide plan
 
 | # | File | Headline | Line under it | Shows |
 |---|------|----------|---------------|-------|
 | 1 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon | The icon and the panel mid-run |
-| 2 | `02-glance.png` | At a glance | A small panel that stays up while you farm. | The panel, with a list of what is on it |
-| 3 | `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. | Overview: gold per hour and its sources |
-| 4 | `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. | Loot: the item list |
-| 5 | `05-reset.png` | Reset on time | For the alt you swap to for resets. | The lead ring, RESET, and a list of its cues |
+| 2 | `02-glance.png` | At a glance | (none) | The panel, each part named by a label and a line |
+| 3 | `03-themes.png` | Pick your colors | Three themes for the panel and the window. | The panel in Horde, Alliance and Maraudon Crystal |
+| 4 | `04-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. | Overview: gold per hour and its sources |
+| 5 | `05-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. | Loot: the item list |
+| 6 | `06-reset.png` | Reset on time | For the alt you swap to for resets. | The lead ring, RESET, and a list of its cues |
+
+Slide 2's labels are placed by hand over the shot (the `.tag` paragraphs and the
+`.lines` SVG in `slides.html`): if the panel's layout changes, move them.
 
 Left off the slides on purpose: the loot bar's five views, the Runs tab (the addon is
 for gold, not speed), Records, Career, the session picker, between-session totals, the
@@ -50,19 +55,21 @@ window's smallest width, so a part of one fills a slide with large text.
 
 | Scene | What it stages | Slide | File |
 |-------|----------------|-------|------|
-| `glance` | The panel mid-run: header, gold per hour, run line, loot bar, graph | 1, 2 | `glance.png` |
+| `glance` | The panel mid-run: header, gold per hour, run line, loot bar, graph | 1, 2, 3 | `glance.png` |
+| `glance-alliance` | The same panel in the Alliance theme | 3 | `glance-alliance.png` |
+| `glance-neutral` | The same panel in the Maraudon Crystal theme | 3 | `glance-neutral.png` |
 | `bar-source` | The loot bar and legend by source | - | `bar-source.png` |
 | `bar-rarity` | The loot bar by rarity | - | `bar-rarity.png` |
 | `bar-type` | The loot bar by item type | - | `bar-type.png` |
 | `bar-sells` | The loot bar by auction or vendor | - | `bar-sells.png` |
 | `bar-big` | The loot bar's big hitters | - | `bar-big.png` |
-| `overview` | The window's Overview tab | 3 | `overview.png` |
-| `loot` | The Loot tab | 4 | `loot.png` |
+| `overview` | The window's Overview tab | 4 | `overview.png` |
+| `loot` | The Loot tab | 5 | `loot.png` |
 | `runs` | The Runs tab, down to its last run | - | `runs.png` |
 | `records` | The Records tab | - | `records.png` |
 | `career` | The Career tab | - | `career.png` |
-| `lead-ring` | The crown ring half drained, nothing behind it | 5 | `lead-ring.png` |
-| `lead-reset` | The ring full, saying RESET | 5 | `lead-reset.png` |
+| `lead-ring` | The crown ring half drained, nothing behind it | 6 | `lead-ring.png` |
+| `lead-reset` | The ring full, saying RESET | 6 | `lead-reset.png` |
 | `hourly` | The instances-this-hour tooltip, capped | - | `hourly.png` |
 | `idle` | The panel between sessions, its ledger hovered | - | `idle.png` |
 | `picker` | The session picker open | - | `picker.png` |

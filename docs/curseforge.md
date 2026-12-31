@@ -19,7 +19,7 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **Issues:** https://github.com/ChrisMiho/Stackin/issues
 - **Description:** everything under "Description" below, from its first line to the
   end of "Good to know". CurseForge's editor takes Markdown.
-  It embeds the five slides from the GitHub repo's `main` branch, so paste it only once
+  It embeds the six slides from the GitHub repo's `main` branch, so paste it only once
   they are merged there.
 
 ## Description
@@ -35,10 +35,17 @@ picking pockets.
 
 ### At a glance
 
-- A small panel stays on screen: gold per hour, the run timer, loot by source and
+- A small panel stays on screen: gold per hour against your all-time rate, the run
+  timer, this run's gold, boss kill times, loot by source, a run-by-run graph and
   your resets this hour.
 
 ![At a glance](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/02-glance.png)
+
+### Pick your colors
+
+- Three themes for the panel and the window: Horde, Alliance and Maraudon Crystal.
+
+![Pick your colors](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-themes.png)
 
 ### Gold breakdown
 
@@ -46,7 +53,7 @@ picking pockets.
   included.
 - Split by where it came from: bosses, mobs, pickpocket, boxes, skinning and herbs.
 
-![Gold breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-gold-breakdown.png)
+![Gold breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-gold-breakdown.png)
 
 ### Loot breakdown
 
@@ -54,7 +61,7 @@ picking pockets.
 - Each item counts at the better of vendor and auction (Auctionator's last scan, after
   the 5% cut). Soulbound and quest items count at vendor.
 
-![Loot breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-loot-breakdown.png)
+![Loot breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-loot-breakdown.png)
 
 ### Resets
 
@@ -65,7 +72,7 @@ picking pockets.
 - Five pips on the panel show your instances this hour. Hover them to see when the
   next slot frees.
 
-![Reset on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-reset.png)
+![Reset on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/06-reset.png)
 
 ### Also in there
 
@@ -94,10 +101,11 @@ CurseForge asks for a title and a description for each.
 | File | Title | Description |
 |---|---|---|
 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon. |
-| `02-glance.png` | At a glance | A small panel that stays up while you farm. |
-| `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. |
-| `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. |
-| `05-reset.png` | Reset on time | For the alt you swap to for resets. |
+| `02-glance.png` | At a glance | The panel, with each part named. |
+| `03-themes.png` | Pick your colors | Three themes for the panel and the window. |
+| `04-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. |
+| `05-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. |
+| `06-reset.png` | Reset on time | For the alt you swap to for resets. |
 
 ## Turning on uploads
 

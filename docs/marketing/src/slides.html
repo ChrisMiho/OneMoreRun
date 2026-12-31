@@ -44,6 +44,13 @@ p.sub{font-size:50px;font-weight:600;line-height:1.2;color:#D9BF9C;margin-top:22
   text-transform:uppercase;font-size:84px;line-height:1;color:#F2B431}
 .cap span{display:block;font:600 40px/1.2 "Segoe UI",sans-serif;text-transform:none;color:#D9BF9C;margin-top:14px}
 
+/* a label for a part of a shot, and the lines from the labels */
+.tag{position:absolute;font-family:Bahnschrift,"Arial Narrow",sans-serif;font-stretch:75%;font-weight:700;
+  text-transform:uppercase;font-size:50px;line-height:52px;color:#F7E9CF;white-space:nowrap}
+.lines{position:absolute;inset:0;width:1920px;height:1080px}
+.lines path{stroke:#F2B431;stroke-width:5;fill:none}
+.lines circle{fill:#F2B431}
+
 /* hero */
 .hero .icon{position:absolute;left:120px;top:160px;width:250px;height:250px}
 .hero h1{position:absolute;left:114px;top:450px;font-size:212px}
@@ -63,20 +70,38 @@ p.sub{font-size:50px;font-weight:600;line-height:1.2;color:#D9BF9C;margin-top:22
  </div>
 </div>
 
-<!-- 2 the glance panel, with what is on it -->
+<!-- 2 the glance panel with each part named: lines from the labels to the shot -->
 <div class="slide" id="s2">
- <div class="head"><h1>At a <em>glance</em></h1>
- <p class="sub">A small panel that stays up while you farm.</p></div>
- <div class="crop" style="left:120px;top:372px;width:1012px;height:646px">
-  <img src="glance.png" style="width:1000px">
+ <div class="head"><h1>At a <em>glance</em></h1></div>
+ <div class="crop" style="left:514px;top:420px;width:892px;height:570px">
+  <img src="glance.png" style="width:880px">
  </div>
- <ul class="list" style="left:1230px;top:480px">
-  <li>Gold per hour</li><li>Run timer</li><li>Loot by source</li><li>Resets this hour</li>
- </ul>
+ <svg class="lines" viewBox="0 0 1920 1080"><path d="M470 577 L547 577"/><circle cx="547" cy="577" r="9"/><path d="M470 665 L547 665"/><circle cx="547" cy="665" r="9"/><path d="M470 760 L547 760"/><circle cx="547" cy="760" r="9"/><path d="M470 878 L547 878"/><circle cx="547" cy="878" r="9"/><path d="M1448 579 L1371 579"/><circle cx="1371" cy="579" r="9"/><path d="M1448 665 L1371 665"/><circle cx="1371" cy="665" r="9"/><path d="M906 388 L906 452"/><circle cx="906" cy="452" r="9"/><path d="M1024 388 L1024 452"/><circle cx="1024" cy="452" r="9"/><path d="M1285 388 L1285 452"/><circle cx="1285" cy="452" r="9"/></svg>
+ <p class="tag" style="right:1468px;top:551px">Gold per hour</p>
+ <p class="tag" style="right:1468px;top:639px">This run's gold</p>
+ <p class="tag" style="right:1468px;top:734px">Loot by source</p>
+ <p class="tag" style="right:1468px;top:852px">Run-by-run graph</p>
+ <p class="tag" style="left:1466px;top:553px">vs your all-time</p>
+ <p class="tag" style="left:1466px;top:639px">Boss kill times</p>
+ <p class="tag" style="right:984px;top:328px">Resets this hour</p>
+ <p class="tag" style="left:984px;top:328px">Run timer</p>
+ <p class="tag" style="left:1250px;top:328px">Quick buttons</p>
 </div>
 
-<!-- 3 the window: gold per hour and its sources, the Overview tab's top -->
+<!-- 3 the three themes: the same panel in each -->
 <div class="slide" id="s3">
+ <div class="head"><h1>Pick your <em>colors</em></h1>
+ <p class="sub">Three themes for the panel and the window.</p></div>
+ <div class="crop" style="left:120px;top:470px;width:540px;height:346px"><img src="glance.png" style="width:528px"></div>
+ <div class="crop" style="left:690px;top:470px;width:540px;height:346px"><img src="glance-alliance.png" style="width:528px"></div>
+ <div class="crop" style="left:1260px;top:470px;width:540px;height:346px"><img src="glance-neutral.png" style="width:528px"></div>
+ <p class="cap" style="left:120px;top:860px;font-size:64px">Horde</p>
+ <p class="cap" style="left:690px;top:860px;font-size:64px">Alliance</p>
+ <p class="cap" style="left:1260px;top:860px;font-size:64px">Maraudon Crystal</p>
+</div>
+
+<!-- 4 the window: gold per hour and its sources, the Overview tab's top -->
+<div class="slide" id="s4">
  <div class="head"><h1>Gold <em>breakdown</em></h1>
  <p class="sub">Open the window to see where it came from.</p></div>
  <div class="crop" style="left:120px;top:376px;width:1680px;height:626px">
@@ -84,8 +109,8 @@ p.sub{font-size:50px;font-weight:600;line-height:1.2;color:#D9BF9C;margin-top:22
  </div>
 </div>
 
-<!-- 4 the window: the Loot tab's list -->
-<div class="slide" id="s4">
+<!-- 5 the window: the Loot tab's list -->
+<div class="slide" id="s5">
  <div class="head"><h1>Loot <em>breakdown</em></h1>
  <p class="sub">Every drop and what it's worth.</p></div>
  <div class="crop" style="left:120px;top:384px;width:1680px;height:608px">
@@ -93,8 +118,8 @@ p.sub{font-size:50px;font-weight:600;line-height:1.2;color:#D9BF9C;margin-top:22
  </div>
 </div>
 
-<!-- 5 the reset, on the alt that does it: the lead countdown, RESET, and its cues -->
-<div class="slide" id="s5">
+<!-- 6 the reset, on the alt that does it: the lead countdown, RESET, and its cues -->
+<div class="slide" id="s6">
  <div class="head"><h1>Reset <em>on time</em></h1>
  <p class="sub">For the alt you swap to for resets.</p></div>
  <img class="bare" src="lead-ring.png" style="left:30px;top:430px;width:540px">

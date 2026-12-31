@@ -1,4 +1,4 @@
--- Slide 3: the window's Overview tab, gold an hour and its sources.
+-- Slide 4: the window's Overview tab, gold an hour and its sources.
 local Window = dofile("scripts/standin/scenes/window.lua")
 
 return {

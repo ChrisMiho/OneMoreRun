@@ -1,4 +1,4 @@
--- Slide 5: the lead countdown about half drained, a minute after the bank alt that
+-- Slide 6: the lead countdown about half drained, a minute after the bank alt that
 -- led the group logged off.
 local Lead = dofile("scripts/standin/scenes/lead.lua")
 

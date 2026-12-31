@@ -1,5 +1,6 @@
 -- The stand-in game's scene runner. A scene (scripts/standin/scenes/<name>.lua)
--- returns { name, now = epoch or nil, setup = function(world) return shot end }:
+-- returns { name, now = epoch or nil, theme = a src/Theme.lua key or nil (Horde),
+-- setup = function(world) return shot end }:
 -- setup stages the loaded addon in a world of its own and says what to photograph
 -- (shot: see draw.lua's Draw.Page).
 --
@@ -21,7 +22,7 @@ local Scenes = {}
 
 -- The scene list's order (docs/marketing/README.md).
 local ORDER = {
-	"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
+	"glance", "glance-alliance", "glance-neutral", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
 	"overview", "loot", "runs", "records", "career", "lead-ring", "lead-reset", "hourly",
 	"idle", "picker", "ribbon", "kit", "junk", "flash",
 }
@@ -58,7 +59,7 @@ function Scenes.Build(scene)
 	if type(scene) == "string" then
 		scene = dofile(DIR .. scene .. ".lua")
 	end
-	local world = World.New({ now = scene.now or World.NOW })
+	local world = World.New({ now = scene.now or World.NOW, theme = scene.theme })
 	world:Load()
 	local shot = scene.setup(world)
 	local errors = world:Errors()

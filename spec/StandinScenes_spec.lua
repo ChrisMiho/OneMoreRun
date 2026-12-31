@@ -41,7 +41,7 @@ end
 describe("stand-in scenes", function()
 	it("lists the scenes in the shot list's order", function()
 		assert.are.same({
-			"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
+			"glance", "glance-alliance", "glance-neutral", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
 			"overview", "loot", "runs", "records", "career", "lead-ring", "lead-reset", "hourly",
 			"idle", "picker", "ribbon", "kit", "junk", "flash",
 		}, Scenes.List())
@@ -86,6 +86,12 @@ describe("stand-in scenes", function()
 		assert.is_true(Shows(world, "FARM LOG"))
 		assert.is_true(world.env.GameTooltip:IsVisible())
 		assert.is_true(Shows(world, "Farming gold by character"))
+	end)
+
+	it("glance in the other themes", function()
+		assert.are.equal("alliance", Render("glance-alliance").ns.db.hud.theme)
+		assert.are.equal("neutral", Render("glance-neutral").ns.db.hud.theme)
+		assert.are.equal("horde", Render("glance").ns.db.hud.theme)
 	end)
 
 	it("glance", function()
