@@ -41,7 +41,7 @@ end
 describe("stand-in scenes", function()
 	it("lists the scenes in the shot list's order", function()
 		assert.are.same({
-			"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
+			"glance", "glance-alliance", "glance-neutral", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
 			"overview", "loot", "runs", "records", "career", "lead-ring", "lead-reset", "hourly",
 			"idle", "picker", "ribbon", "kit", "junk", "flash",
 		}, Scenes.List())
@@ -86,6 +86,12 @@ describe("stand-in scenes", function()
 		assert.is_true(Shows(world, "FARM LOG"))
 		assert.is_true(world.env.GameTooltip:IsVisible())
 		assert.is_true(Shows(world, "Farming gold by character"))
+	end)
+
+	it("glance in the other themes", function()
+		assert.are.equal("alliance", Render("glance-alliance").ns.db.hud.theme)
+		assert.are.equal("neutral", Render("glance-neutral").ns.db.hud.theme)
+		assert.are.equal("horde", Render("glance").ns.db.hud.theme)
 	end)
 
 	it("glance", function()
@@ -160,7 +166,7 @@ describe("stand-in scenes", function()
 		local world, shot = Render("lead-ring")
 		local ring = Ring(world)
 		assert.is_not_nil(ring, "the countdown shows")
-		assert.is_true(shot.backdrop)
+		assert.is_nil(shot.backdrop, "the slide shows the ring on its own")
 		assert.is_true(Inside(ring, shot.crop))
 		assert.is_not_nil(world:FindText("^1:00$", ring), "a minute of the two left")
 		local cd = world:Find(function(obj)
@@ -177,7 +183,7 @@ describe("stand-in scenes", function()
 		local ring = Ring(world)
 		assert.is_true(world.env.UnitIsGroupLeader("player"))
 		assert.is_not_nil(world:FindText("^RESET$", ring))
-		assert.is_true(shot.backdrop)
+		assert.is_nil(shot.backdrop, "the slide shows the ring on its own")
 		assert.is_true(Inside(ring, shot.crop))
 		assert.are.equal(1, ring:GetScale(), "the pop is over")
 	end)

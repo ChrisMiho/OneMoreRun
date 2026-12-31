@@ -1,4 +1,4 @@
--- What the lead scenes share (slide 9's ring, slide 10's flash): the wait for party
+-- What the lead scenes share (slide 5's ring, the flash): the wait for party
 -- lead after a run, staged as the game would. Coinsworth is grouped with a bank alt
 -- who leads; Coinsworth walks out of the instance, the alt logs off (the game marks
 -- party1 offline), and the addon's lead countdown starts (src/LeadBar.lua). Not a

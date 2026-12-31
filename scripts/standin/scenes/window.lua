@@ -6,10 +6,10 @@
 local Moment = dofile("scripts/standin/scenes/moment.lua")
 
 -- The height is left to the window: its default, which grows to fit a tab, so
--- nothing is cut off or half scrolled. The width is dragged out from the minimum
--- so that the whole window still fits its slide (docs/marketing/src/slides.html:
--- 982 px wide, under 990 px tall).
-local WIDTH = 640
+-- nothing is cut off or half scrolled. The width is the window's minimum: the
+-- slides (docs/marketing/src/slides.html) show a part of the window blown up, and
+-- the narrower the window, the larger its text comes out.
+local WIDTH = 560
 local FADE_IN = 2 -- seconds: the tab's fade and the chart's draw-in are done
 
 local Window = {}

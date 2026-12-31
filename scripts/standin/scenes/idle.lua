@@ -1,4 +1,4 @@
--- Slide 10 (and the hero): the panel between sessions, its ledger hovered. The
+-- Not on a slide now: the panel between sessions, its ledger hovered. The
 -- player walks out of the instance and ends the session with the panel's flag,
 -- clicked twice as a player does (Tracker.NewSession closes the run at the exit).
 local Crop = dofile("scripts/standin/scenes/crop.lua")

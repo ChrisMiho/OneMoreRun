@@ -1,4 +1,4 @@
--- Slide 5: the window's Loot tab, every drop priced.
+-- Slide 4: the window's Loot tab, the loot breakdown.
 local Window = dofile("scripts/standin/scenes/window.lua")
 
 return {

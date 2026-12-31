@@ -15,67 +15,65 @@ image, and `render.sh` saves slide N as `NN-<name>.png`.
 The addon's UI is never redrawn by hand. The font and the Blizzard textures are
 stand-ins. A missing picture stops the build.
 
+## The look
+
+- It follows the icon: flat warm brown, gold, dark outlines and hard shadows. No
+  gradient type, glows, frames or sparkles.
+- The listing shows a slide at well under half its size. So a slide is one headline,
+  one line under it, and one part of the addon blown up until its text can be read at
+  that size. Never a whole window. Check a change at half size before keeping it.
+- The headline font is Bahnschrift (condensed, bold), which comes with Windows. The
+  slides are rendered on Windows.
+- Six slides, high level: the panel with its parts named, the window's two
+  breakdowns, the reset, then the three themes. Everything else gets a line in the description (`docs/curseforge.md`).
+
 ## Slide plan
 
-| # | File | Headline | Pitch | State |
-|---|------|----------|-------|-------|
-| 1 | `01-hero.png` | Stackin' | Gold Farm & Dungeon Run Tracker. *Because it's never really the last run.* | Finished |
-| 2 | `02-glance-panel.png` | Your run at a glance | The numbers that matter, while you farm. | Finished |
-| 3 | `03-loot-bar.png` | Five ways to read your loot | Click the bar: source, rarity, type, auction or vendor, big hitters. | Finished |
-| 4 | `04-overview.png` | Know your gold per hour | See where the gold really comes from. | Finished |
-| 5 | `05-loot.png` | Every drop, priced | Vendor or auction, whichever pays more. | Finished |
-| 6 | `06-runs.png` | Beat your best clear | Every boss timed, every run, in any dungeon. | Finished |
-| 7 | `07-records.png` | Chase your records | Your best session, richest run and best drop. | Finished |
-| 8 | `08-career.png` | It all adds up | Every boss you've killed, in every dungeon, since day one. | Finished |
-| 9 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. Know when your next instance frees. | Finished |
-| 10 | `10-more.png` | And there's more | Between-sessions totals, session picker, session kickoff, farm kit, grey trash can, lead flash. | Finished |
+| # | File | Headline | Line under it | Shows |
+|---|------|----------|---------------|-------|
+| 1 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon | The icon and the panel mid-run |
+| 2 | `02-glance.png` | At a glance | (none) | The panel, each part named by a label and a line |
+| 3 | `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. | Overview: gold per hour and its sources |
+| 4 | `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. | Loot: the item list |
+| 5 | `05-reset.png` | Reset on time | For the alt you swap to for resets. | The lead ring, RESET, and a list of its cues |
+| 6 | `06-themes.png` | Pick your colors | Three themes for the panel and the window. | The panel in Horde, Alliance and Maraudon Crystal |
 
-Where each new feature from `CHANGELOG.md` (Unreleased) is shown:
+Slide 2's labels are placed by hand over the shot (the `.tag` paragraphs and the
+`.lines` SVG in `slides.html`): if the panel's layout changes, move them.
 
-- **Lead countdown crown ring** (click to reset, size setting): slide 9.
-- **Hourly-instances tooltip** with countdowns: slide 9.
-- **Loot bar's five flavors:** slide 3.
-- **Career's Kills list:** slide 8 (`career.png` already shows Top 5 and the dungeon buttons).
-- **Session picker naming the dungeon:** slide 10 (opened), and the top bar of every
-  window shot ("Dec 30 20:50, Maraudon, 3 runs, 4.6/hr (now)").
-- **Between-sessions panel** (today, this week, all time): slide 10 (`idle.png`).
-- **Session kickoff and ribbons:** slide 10 shows the kickoff ribbon (the richest-run
-  ribbon is not pictured).
-- **Farm kit refill at the bank:** slide 10.
-- **Grey junk destroying:** slide 10.
-- **Screen-edge flash when party lead lands:** slide 10.
-
-Choices made:
-
-- The hero uses the Overview window with the between-sessions panel beside it.
-- Records and Career stay as two slides; Career is the one place the Kills list shows.
-- The small features share slide 10 as tiles rather than each getting a slide, so the
-  listing stays at ten images.
+Left off the slides on purpose: the loot bar's five views, the Runs tab (the addon is
+for gold, not speed), Records, Career, the session picker, between-session totals, the
+kickoff ribbon, the hourly tooltip, the farm kit (left out of the listing for now) and
+grey cleanup. Their scenes are still built, so a shot is there if
+one is wanted later.
 
 ## Scene list
 
 Each scene is `scripts/standin/scenes/<name>.lua` and becomes `src/<name>.png`. The order
-is the build's (`ORDER` in `scripts/standin/run.lua`).
+is the build's (`ORDER` in `scripts/standin/run.lua`). The window scenes are shot at the
+window's smallest width, so a part of one fills a slide with large text.
 
-| Scene | What it stages | Slides | File |
-|-------|----------------|--------|------|
-| `glance` | The panel mid-run: header, gold per hour, run line, loot bar, graph | 2 | `glance.png` |
-| `bar-source` | The loot bar and legend by source | 3 | `bar-source.png` |
-| `bar-rarity` | The loot bar by rarity | 3 | `bar-rarity.png` |
-| `bar-type` | The loot bar by item type | 3 | `bar-type.png` |
-| `bar-sells` | The loot bar by auction or vendor | 3 | `bar-sells.png` |
-| `bar-big` | The loot bar's big hitters | 3 | `bar-big.png` |
-| `overview` | The window's Overview tab | 1, 4 | `overview.png` |
-| `loot` | The Loot tab | 5 | `loot.png` |
-| `runs` | The Runs tab, down to its last run | 6 | `runs.png` |
-| `records` | The Records tab | 7 | `records.png` |
-| `career` | The Career tab | 8 | `career.png` |
-| `lead-ring` | The crown ring half drained | 9 | `lead-ring.png` |
-| `lead-reset` | The ring full, saying RESET | 9 | `lead-reset.png` |
-| `hourly` | The instances-this-hour tooltip, capped | 9 | `hourly.png` |
-| `idle` | The panel between sessions, its ledger hovered | 1, 10 | `idle.png` |
-| `picker` | The session picker open | 10 | `picker.png` |
-| `ribbon` | The session kickoff ribbon | 10 | `ribbon.png` |
-| `kit` | The Refill kit button at the bank, with its tooltip | 10 | `kit.png` |
-| `junk` | The grey trash can with its tooltip | 10 | `junk.png` |
-| `flash` | The screen's top-right corner as party lead lands: panel, RESET ring, glowing edges | 10 | `flash.png` |
+| Scene | What it stages | Slide | File |
+|-------|----------------|-------|------|
+| `glance` | The panel mid-run: header, gold per hour, run line, loot bar, graph | 1, 2, 6 | `glance.png` |
+| `glance-alliance` | The same panel in the Alliance theme | 6 | `glance-alliance.png` |
+| `glance-neutral` | The same panel in the Maraudon Crystal theme | 6 | `glance-neutral.png` |
+| `bar-source` | The loot bar and legend by source | - | `bar-source.png` |
+| `bar-rarity` | The loot bar by rarity | - | `bar-rarity.png` |
+| `bar-type` | The loot bar by item type | - | `bar-type.png` |
+| `bar-sells` | The loot bar by auction or vendor | - | `bar-sells.png` |
+| `bar-big` | The loot bar's big hitters | - | `bar-big.png` |
+| `overview` | The window's Overview tab | 3 | `overview.png` |
+| `loot` | The Loot tab | 4 | `loot.png` |
+| `runs` | The Runs tab, down to its last run | - | `runs.png` |
+| `records` | The Records tab | - | `records.png` |
+| `career` | The Career tab | - | `career.png` |
+| `lead-ring` | The crown ring half drained, nothing behind it | 5 | `lead-ring.png` |
+| `lead-reset` | The ring full, saying RESET | 5 | `lead-reset.png` |
+| `hourly` | The instances-this-hour tooltip, capped | - | `hourly.png` |
+| `idle` | The panel between sessions, its ledger hovered | - | `idle.png` |
+| `picker` | The session picker open | - | `picker.png` |
+| `ribbon` | The session kickoff ribbon | - | `ribbon.png` |
+| `kit` | The Refill kit button at the bank, with its tooltip | - | `kit.png` |
+| `junk` | The grey trash can with its tooltip | - | `junk.png` |
+| `flash` | The screen's top-right corner as party lead lands: panel, RESET ring, glowing edges | - | `flash.png` |

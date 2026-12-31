@@ -1,4 +1,4 @@
--- Slide 10's tile: the window's session picker open. The header's dropdown clicked:
+-- Not on a slide now: the window's session picker open. The header's dropdown clicked:
 -- the client's menu lists every session, newest first, each named by its dungeon
 -- (or "2 dungeons"), then All time. The crop is the window's whole width (so no
 -- header word is cut at its sides), from its top down to the menu's foot, taking
