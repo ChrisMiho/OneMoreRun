@@ -15,8 +15,8 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **License:** MIT
 - **Logo / avatar:** `docs/marketing/icon.png` (512 x 512, the crowned coin stack; drawn by
   `scripts/make_icons.py`).
-- **Source:** https://github.com/ChrisMiho/OneMoreRun
-- **Issues:** https://github.com/ChrisMiho/OneMoreRun/issues
+- **Source:** https://github.com/ChrisMiho/Stackin
+- **Issues:** https://github.com/ChrisMiho/Stackin/issues
 - **Description:** everything under "Description" below, from its first line to the
   end of "Good to know". CurseForge's editor takes Markdown.
 

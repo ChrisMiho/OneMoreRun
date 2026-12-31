@@ -46,7 +46,22 @@ jobs:
         with:
           args: -d -n "{package-name}-{project-version}:{package-name}-{project-version}"
 
+      # A commit that already carries a release tag is left to release.yml: the
+      # packager says "Found future tag" and builds nothing. Any other empty build fails.
+      - name: Check the build
+        id: built
+        run: |
+          if ls .release/*.zip >/dev/null 2>&1; then
+            echo "zip=1" >> "$GITHUB_OUTPUT"
+          elif git tag --points-at HEAD | grep -q .; then
+            echo "Tagged commit: release.yml builds and publishes its zip."
+          else
+            echo "::error::The packager made no zip."
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v7
+        if: steps.built.outputs.zip == '1'
         with:
           name: Stackin-build
           path: .release/*.zip

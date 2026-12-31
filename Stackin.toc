@@ -3,7 +3,7 @@
 ## Notes: Dungeon farming tracker: run times, boss splits, gold per hour and loot by source, for every dungeon. Because it's never really the last run.
 ## Author: ChrisMiho
 ## Version: @project-version@
-## X-Website: https://github.com/ChrisMiho/OneMoreRun
+## X-Website: https://github.com/ChrisMiho/Stackin
 ## X-License: MIT
 ## SavedVariables: StackinDB
 ## IconTexture: Interface\AddOns\Stackin\media\icon
