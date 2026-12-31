@@ -1,4 +1,4 @@
--- Slide 6: the panel's grey trash can hovered. The bags hold greys looted in
+-- Not on a slide now: the panel's grey trash can hovered. The bags hold greys looted in
 -- tonight's runs (the demo notes each grey looted inside, as the tracker does), and
 -- a grey Auctionator prices over the worth limit, which the can leaves alone.
 local Crop = dofile("scripts/standin/scenes/crop.lua")

@@ -19,7 +19,7 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **Issues:** https://github.com/ChrisMiho/Stackin/issues
 - **Description:** everything under "Description" below, from its first line to the
   end of "Good to know". CurseForge's editor takes Markdown.
-  It embeds the six slides from the GitHub repo's `main` branch, so paste it only once
+  It embeds the five slides from the GitHub repo's `main` branch, so paste it only once
   they are merged there.
 
 ## Description
@@ -58,21 +58,18 @@ picking pockets.
 
 ### Resets
 
-- Swap to your alt to reset and a ring counts down the two minutes until party lead
-  is yours again. When it says RESET, click it.
-- Five pips show your instances this hour. Hover them to see when the next slot frees.
+- For the alt you swap to for resets: a ring counts down the two minutes until
+  party lead is yours.
+- When lead lands, the screen edges flash, a sound plays and the ring says RESET.
+  Click it to reset.
+- Five pips on the panel show your instances this hour. Hover them to see when the
+  next slot frees.
 
 ![Reset on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-reset.png)
 
-### Farm extras
-
-- A Refill kit button at the bank tops up your consumables.
-- A trash can destroys the grey items you looted, one click each.
-
-![Farm extras](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/06-extras.png)
-
 ### Also in there
 
+- A trash can for the grey items you looted, one click each.
 - Every run logged with its time, boss kills and gold. You pick which bosses make a
   clear.
 - Records, and a Career tab with everything you've farmed, dungeon by dungeon.
@@ -100,8 +97,7 @@ CurseForge asks for a title and a description for each.
 | `02-glance.png` | At a glance | A small panel that stays up while you farm. |
 | `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. |
 | `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. |
-| `05-reset.png` | Reset on time | Counts down to party lead, and to your next free instance. |
-| `06-extras.png` | Farm extras | The small jobs between runs. |
+| `05-reset.png` | Reset on time | For the alt you swap to for resets. |
 
 ## Turning on uploads
 

@@ -24,8 +24,7 @@ stand-ins. A missing picture stops the build.
   that size. Never a whole window. Check a change at half size before keeping it.
 - The headline font is Bahnschrift (condensed, bold), which comes with Windows. The
   slides are rendered on Windows.
-- Six slides, high level: the panel, the window's two breakdowns, then the farming
-  extras. Everything else gets a line in the description (`docs/curseforge.md`).
+- Five slides, high level: the panel, the window's two breakdowns, then the reset. Everything else gets a line in the description (`docs/curseforge.md`).
 
 ## Slide plan
 
@@ -35,12 +34,12 @@ stand-ins. A missing picture stops the build.
 | 2 | `02-glance.png` | At a glance | A small panel that stays up while you farm. | The panel, with a list of what is on it |
 | 3 | `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. | Overview: gold per hour and its sources |
 | 4 | `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. | Loot: the item list |
-| 5 | `05-reset.png` | Reset on time | Counts down to party lead, and to your next free instance. | The lead ring, RESET, the hourly tooltip |
-| 6 | `06-extras.png` | Farm extras | The small jobs between runs. | The Refill kit button and the grey trash can, with their tooltips |
+| 5 | `05-reset.png` | Reset on time | For the alt you swap to for resets. | The lead ring, RESET, and a list of its cues |
 
 Left off the slides on purpose: the loot bar's five views, the Runs tab (the addon is
 for gold, not speed), Records, Career, the session picker, between-session totals, the
-kickoff ribbon and the lead flash. Their scenes are still built, so a shot is there if
+kickoff ribbon, the hourly tooltip, the farm kit (left out of the listing for now) and
+grey cleanup. Their scenes are still built, so a shot is there if
 one is wanted later.
 
 ## Scene list
@@ -64,10 +63,10 @@ window's smallest width, so a part of one fills a slide with large text.
 | `career` | The Career tab | - | `career.png` |
 | `lead-ring` | The crown ring half drained, nothing behind it | 5 | `lead-ring.png` |
 | `lead-reset` | The ring full, saying RESET | 5 | `lead-reset.png` |
-| `hourly` | The instances-this-hour tooltip, capped | 5 | `hourly.png` |
+| `hourly` | The instances-this-hour tooltip, capped | - | `hourly.png` |
 | `idle` | The panel between sessions, its ledger hovered | - | `idle.png` |
 | `picker` | The session picker open | - | `picker.png` |
 | `ribbon` | The session kickoff ribbon | - | `ribbon.png` |
-| `kit` | The Refill kit button at the bank, with its tooltip | 6 | `kit.png` |
-| `junk` | The grey trash can with its tooltip | 6 | `junk.png` |
+| `kit` | The Refill kit button at the bank, with its tooltip | - | `kit.png` |
+| `junk` | The grey trash can with its tooltip | - | `junk.png` |
 | `flash` | The screen's top-right corner as party lead lands: panel, RESET ring, glowing edges | - | `flash.png` |
