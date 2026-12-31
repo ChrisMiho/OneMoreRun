@@ -4,7 +4,8 @@ The images for the CurseForge listing (and the GitHub README if wanted): 1920x10
 in this folder, made from `src/slides.html`.
 
 **To rebuild them:** from the repo root, in Git Bash, run `sh scripts/standin/build.sh`.
-It needs LuaJIT (or Lua 5.1), Python and Chrome. It shoots every scene into `src/`, then
+It needs LuaJIT (or Lua 5.1), Python and Chrome. Only LuaJIT is found by itself; with
+Lua 5.1, set `LUA` to it (`LUA=lua5.1 sh scripts/standin/build.sh`). It shoots every scene into `src/`, then
 renders the slides. To rebuild only the slides after changing words or layout, run
 `sh render.sh` in `src/`. Each `<div class="slide" id="sN">` in `slides.html` is one
 image, and `render.sh` saves slide N as `NN-<name>.png`.
@@ -27,7 +28,7 @@ stand-ins. A missing picture stops the build.
 | 7 | `07-records.png` | Chase your records | Your best session, richest run and best drop. | Finished |
 | 8 | `08-career.png` | It all adds up | Every boss you've killed, in every dungeon, since day one. | Finished |
 | 9 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. Know when your next instance frees. | Finished |
-| 10 | `10-more.png` | And there's more | Between-sessions totals, session picker, kickoff ribbons, farm kit, grey trash can, lead flash. | Finished |
+| 10 | `10-more.png` | And there's more | Between-sessions totals, session picker, session kickoff, farm kit, grey trash can, lead flash. | Finished |
 
 Where each new feature from `CHANGELOG.md` (Unreleased) is shown:
 
@@ -36,9 +37,10 @@ Where each new feature from `CHANGELOG.md` (Unreleased) is shown:
 - **Loot bar's five flavors:** slide 3.
 - **Career's Kills list:** slide 8 (`career.png` already shows Top 5 and the dungeon buttons).
 - **Session picker naming the dungeon:** slide 10 (opened), and the top bar of every
-  window shot ("Dec 19 01:47, Maraudon, 8 runs").
-- **Between-sessions panel** (today, this week, all time): slide 10 (`idle.png`, done).
-- **Session kickoff and ribbons:** slide 10.
+  window shot ("Dec 30 20:50, Maraudon, 3 runs, 4.6/hr (now)").
+- **Between-sessions panel** (today, this week, all time): slide 10 (`idle.png`).
+- **Session kickoff and ribbons:** slide 10 shows the kickoff ribbon (the richest-run
+  ribbon is not pictured).
 - **Farm kit refill at the bank:** slide 10.
 - **Grey junk destroying:** slide 10.
 - **Screen-edge flash when party lead lands:** slide 10.
@@ -65,7 +67,7 @@ is the build's (`ORDER` in `scripts/standin/run.lua`).
 | `bar-big` | The loot bar's big hitters | 3 | `bar-big.png` |
 | `overview` | The window's Overview tab | 1, 4 | `overview.png` |
 | `loot` | The Loot tab | 5 | `loot.png` |
-| `runs` | The Runs tab | 6 | `runs.png` |
+| `runs` | The Runs tab, down to its last run | 6 | `runs.png` |
 | `records` | The Records tab | 7 | `records.png` |
 | `career` | The Career tab | 8 | `career.png` |
 | `lead-ring` | The crown ring half drained | 9 | `lead-ring.png` |
@@ -76,4 +78,4 @@ is the build's (`ORDER` in `scripts/standin/run.lua`).
 | `ribbon` | The session kickoff ribbon | 10 | `ribbon.png` |
 | `kit` | The Refill kit button at the bank, with its tooltip | 10 | `kit.png` |
 | `junk` | The grey trash can with its tooltip | 10 | `junk.png` |
-| `flash` | The whole screen as party lead lands, edges glowing | 10 | `flash.png` |
+| `flash` | The screen's top-right corner as party lead lands: panel, RESET ring, glowing edges | 10 | `flash.png` |

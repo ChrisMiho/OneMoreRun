@@ -19,7 +19,7 @@ local DIR = "scripts/standin/scenes/"
 
 local Scenes = {}
 
--- The shot list's order (docs/marketing/README.md).
+-- The scene list's order (docs/marketing/README.md).
 local ORDER = {
 	"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
 	"overview", "loot", "runs", "records", "career", "lead-ring", "lead-reset", "hourly",

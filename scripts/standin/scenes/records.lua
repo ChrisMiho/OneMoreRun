@@ -10,15 +10,6 @@ local MARGIN = 10 -- under the last record
 return {
 	name = "records",
 	setup = function(world)
-		local shot = Window(world, "records", WIDTH)
-		local window = shot.crop
-		local scroll = world:Find(function(obj)
-			return obj._kind == "ScrollFrame"
-		end, window)
-		local left, bottom, width, height = window:Rect()
-		local _, under = scroll:GetScrollChild():Rect()
-		under = math.max(bottom, under - MARGIN)
-		shot.crop = { left, under, width, bottom + height - under }
-		return shot
+		return Window.Trim(world, Window(world, "records", WIDTH), MARGIN)
 	end,
 }

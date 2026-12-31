@@ -36,7 +36,9 @@ Demo.MONEY = 12043715 -- 1204g 37s 15c
 
 local DAY = 86400
 local GREY_PRICE = 700 -- copper: about what a common Maraudon grey sells for (155 to 903)
-local NOW = 1798666200 -- Wednesday Dec 30 2026 21:30 UTC
+-- Wednesday Dec 30 2026 21:30 UTC: the evening the pictures show (World.NOW).
+Demo.NOW = 1798666200
+local NOW = Demo.NOW
 local MIDNIGHT = NOW - (21 * 3600 + 30 * 60) -- as that day began
 
 -- A multiplicative LCG (Park and Miller's minimal standard): every product stays

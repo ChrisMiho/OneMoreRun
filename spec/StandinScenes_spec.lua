@@ -51,9 +51,12 @@ describe("stand-in scenes", function()
 	end)
 
 	it("runs", function()
-		local world = Render("runs")
+		local world, shot = Render("runs")
 		assert.are.equal("runs", world.ns.db.hud.tab)
 		assert.is_true(Shows(world, "Rotgrip"))
+		-- Trimmed under the last run: shorter than the window.
+		local _, _, _, height = Scenes.Rect(shot.crop)
+		assert.is_true(height < world.env.StackinWindow:GetHeight(), "trimmed: " .. height)
 	end)
 
 	it("records", function()
@@ -89,10 +92,29 @@ describe("stand-in scenes", function()
 		assert.is_true(pct >= 5 and pct <= 15, "by a believable margin: " .. delta.pct)
 	end)
 
+	-- The panel's gold an hour: the money beside its "/ hr".
+	local function PanelRate(world)
+		local per = world:FindText("^/ hr$", world.env.StackinHUD)
+		local rate = world:Find(function(obj)
+			return obj._kind == "FontString" and World.Plain(obj._text):find("^%d+g %d+s$") ~= nil
+		end, per:GetParent())
+		return World.Plain(rate._text)
+	end
+
+	it("shows one gold an hour on the panel and in the window", function()
+		local glance = Render("glance")
+		local overview = Render("overview")
+		local shown = World.Plain(overview:FindText("^%d+g %d+s / hr$", overview.env.StackinWindow)._text)
+		assert.are.equal(shown:match("^(.-) / hr$"), PanelRate(glance))
+		-- The junk tile shows the whole panel at the same moment.
+		assert.are.equal(PanelRate(glance), PanelRate(Render("junk")))
+	end)
+
 	for _, flavor in ipairs({ "source", "rarity", "type", "sells", "hitters" }) do
 		local name = "bar-" .. (flavor == "hitters" and "big" or flavor)
 		it(name, function()
 			local world, shot = Scenes.Build(name)
+			assert.is_true(#Draw.Page(world, shot) > 0)
 			assert.are.equal(flavor, world.ns.Flavor.Valid(world.ns.db.hud.flavor))
 			local _, _, width, height = Scenes.Rect(shot.crop)
 			local bar = world.ns.Flavor.Bar(world.ns.db.open, flavor)
@@ -173,6 +195,19 @@ describe("stand-in scenes", function()
 		for _, pattern in ipairs({ ", Maraudon, ", ", Blackrock Spire, ", ", 2 dungeons, ", "^All time$" }) do
 			assert.is_not_nil(world:FindText(pattern, menu), "listed: " .. pattern)
 		end
+		-- The header's words are whole: the crop spans the window's width.
+		assert.is_true(Inside(world:FindText(" played, "), shot.crop))
+		-- No line of the tab is cut through by the picture's foot (the pad shows
+		-- the world too).
+		local _, foot = Scenes.Rect(shot.crop)
+		foot = foot - shot.pad
+		assert.is_nil(world:Find(function(obj)
+			if obj._kind ~= "FontString" or (obj._text or "") == "" then
+				return false
+			end
+			local _, b, _, h = obj:Rect()
+			return b ~= nil and b < foot - 1e-6 and b + h > foot + 1e-6
+		end, world.env.StackinWindow))
 	end)
 
 	it("kit", function()
@@ -202,9 +237,16 @@ describe("stand-in scenes", function()
 
 	it("flash", function()
 		local world, shot = Render("flash")
-		assert.are.same({ 0, 0, 1366, 768 }, shot.crop)
 		assert.is_true(shot.backdrop)
 		assert.is_true(world.env.StackinHUD:IsVisible())
+		-- The screen's top-right corner, shaped like slide 10's tile, round the
+		-- panel and the ring.
+		local left, bottom, width, height = Scenes.Rect(shot.crop)
+		assert.are.equal(1366, left + width)
+		assert.are.equal(768, bottom + height)
+		assert.is_true(math.abs(width / height - 540 / 260) < 0.01, "tile-shaped: " .. width .. "x" .. height)
+		assert.is_true(Inside(world.env.StackinHUD, shot.crop))
+		assert.is_true(Inside(Ring(world), shot.crop))
 		local glow = world:Find(function(obj)
 			return obj._kind == "Frame" and obj:GetFrameStrata() == "FULLSCREEN_DIALOG"
 		end)

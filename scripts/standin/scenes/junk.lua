@@ -8,6 +8,7 @@ local Panel = dofile("scripts/standin/scenes/panel.lua")
 local GREYS = { { 770, 3 }, { 4552, 2 }, { 5569, 4 }, { 3944, 1 }, { 4021, 1 }, { 13821, 1 } }
 local PRICEY = 13821 -- Bulky Maul: Auctionator's price keeps it
 local PRICE = 21500 -- copper: over db.junkKeep's default 1g
+local HOVER = 0.3 -- seconds: the tooltip up; the shot lands on the shared moment
 
 return {
 	name = "junk",
@@ -19,14 +20,14 @@ return {
 		end
 		state.bags = { [0] = bag }
 		state.auction[PRICEY] = PRICE
-		local panel = Panel.Stage(world)
+		local panel = Panel.Stage(world, HOVER)
 		local can = world:Find(function(obj)
 			return obj._kind == "Button" and world:Find(function(region)
 				return region._kind == "Texture" and tostring(region._texture):find("media\\trash$") ~= nil
 			end, obj) ~= nil
 		end, panel)
 		world:Hover(can)
-		world:Advance(0.5)
+		world:Advance(HOVER)
 		world:ClearChat()
 		-- The whole panel under the tooltip, so the can is seen where it sits.
 		return { crop = Crop.Union(panel, world.env.GameTooltip), pad = 6 }

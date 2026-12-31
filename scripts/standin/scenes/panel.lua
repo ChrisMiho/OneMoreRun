@@ -3,16 +3,31 @@
 -- icon shows, the graph strip unfolded and the loot bar on "by source" (both the
 -- addon's defaults). Not a scene itself.
 
-local SETTLE = 6 -- seconds: counts, chips, fades and the chart's draw-in are done
+local Moment = dofile("scripts/standin/scenes/moment.lua")
+
+local SETTLE = 6 -- seconds: a click's counts, fades and shine are done
 local WIDE = 380 -- the bar scenes' panel width
 
 local Panel = {}
 
-function Panel.Stage(world)
+-- The panel at the shared moment (moment.lua), by then long settled. `before`:
+-- seconds the scene still has to play out (a hover) before its shot, landing on
+-- the moment itself.
+function Panel.Stage(world, before)
 	world.ns.UI.SetTrash(true) -- what the settings switch calls
-	world:Advance(SETTLE)
+	Moment.To(world, Moment.PANEL - (before or 0))
 	world:ClearChat()
 	return world.env.StackinHUD
+end
+
+-- The end-session flag: the panel's 14 px button with the flag icon. One click
+-- arms it, a second ends the session, as a player does it.
+function Panel.Flag(world)
+	return world:Find(function(obj)
+		return obj._kind == "Button" and world:Find(function(region)
+			return region._kind == "Texture" and tostring(region._texture):find("media\\flag$") ~= nil
+		end, obj) ~= nil and obj:GetWidth() == 14
+	end, world.env.StackinHUD)
 end
 
 -- The loot bar: the panel's one button as low as a bar.

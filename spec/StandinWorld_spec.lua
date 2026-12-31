@@ -2,7 +2,7 @@
 -- with the demo save (scripts/standin/world.lua, demo.lua, missing.lua).
 local World = dofile("scripts/standin/world.lua")
 
-local NOW = 1798666200 -- Wednesday Dec 30 2026 21:30 UTC
+local NOW = World.NOW -- Wednesday Dec 30 2026 21:30 UTC
 
 local function Loaded()
 	local world = World.New({ now = NOW })

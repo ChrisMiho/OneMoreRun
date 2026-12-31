@@ -3,12 +3,17 @@
 # the scene shots into docs/marketing/src/, then the ten slides from them.
 # Needs LuaJIT (or Lua 5.1), Python and Chrome. Git Bash, from the repo root:
 #   sh scripts/standin/build.sh
-# LUA, PYTHON and CHROME override the programs; SKIP_SHOTS=1 takes no scene shots
+# LUA, PYTHON and CHROME override the programs (only LuaJIT is looked for: with
+# Lua 5.1, set LUA=lua5.1 or its path); SKIP_SHOTS=1 takes no scene shots
 # (the pages and slides are still built from the shots already there).
 set -e
 cd "$(dirname "$0")/../.."
 
 CHROME="${CHROME:-/c/Program Files/Google/Chrome/Application/chrome.exe}"
+if [ ! -x "$CHROME" ]; then
+	echo "Chrome not found at $CHROME: set CHROME to its path" >&2
+	exit 1
+fi
 export CHROME
 PYTHON="${PYTHON:-python}"
 if [ -z "$LUA" ]; then
@@ -66,7 +71,7 @@ fi
 # A slide must never render with a picture missing.
 missing=
 for png in $(grep -o 'src="[^"]*\.png"' "$SRC/slides.html" | cut -d'"' -f2 | sort -u); do
-	[ -f "$SRC/$png" ] || missing="$missing $png"
+	[ -s "$SRC/$png" ] || missing="$missing $png"
 done
 if [ -n "$missing" ]; then
 	echo "slides.html needs pictures that are not in $SRC:$missing" >&2

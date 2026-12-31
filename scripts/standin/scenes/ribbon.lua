@@ -10,11 +10,7 @@ return {
 	name = "ribbon",
 	setup = function(world)
 		local panel = Panel.Stage(world)
-		local flag = world:Find(function(obj)
-			return obj._kind == "Button" and world:Find(function(region)
-				return region._kind == "Texture" and tostring(region._texture):find("media\\flag$") ~= nil
-			end, obj) ~= nil and obj:GetWidth() == 14
-		end, panel)
+		local flag = Panel.Flag(world)
 		world:Click(flag)
 		world:Click(flag)
 		world:Advance(OPEN)

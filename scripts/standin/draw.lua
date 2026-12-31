@@ -6,7 +6,7 @@
 -- html, width, height = Draw.Page(world, shot), where shot (what a scene returns) is
 --   crop      a frame or region (its rect), or { left, bottom, width, height } in
 --             UIParent units: the part of the screen the page shows
---   pad       units of empty margin round the crop (default 0)
+--   pad       units of margin round the crop (default 0): the world there shows too
 --   backdrop  true draws art/backdrop.png behind, placed as if full screen
 --   root      prefix of every file URL: the repo root as the page will see it
 --             (default Draw.ROOT, "": a page written at the repo root)
