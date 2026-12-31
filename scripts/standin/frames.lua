@@ -8,10 +8,11 @@
 --   api.events    event name -> frames registered for it, in order (frame._events
 --                 holds true, or the units of RegisterUnitEvent)
 --   api.classes   method tables by kind, for the other modules to add methods to
+-- A widget method nobody wrote reads as nil, as on a client that lacks it, and is
+-- recorded in world.missing["Kind:Method"].
 -- It sets world.frames = api. Named objects become globals of world.env. When
 -- world.rt exists, world.rt:Script(obj, name, ...) is called for what the client
 -- runs by itself: OnShow, OnHide, OnVerticalScroll, OnValueChanged, OnTextChanged.
--- A widget method nobody wrote fails by name when called.
 --
 -- What the drawer reads (nil where unset):
 --   every object  _kind, _id (creation order), _parent, _shown, _alpha, _scale,
@@ -52,7 +53,7 @@ local FY = {
 }
 
 -- How widget method names begin. A missing key that looks like one is a method the
--- stand-in lacks; any other is just a field the addon has not set.
+-- stand-in lacks, worth recording; any other is just a field the addon has not set.
 local VERBS = {}
 for verb in ([[Add Can Clear Click Create Disable Enable Get Has Hide Highlight Hook Is
 	Lock Lower Num Play Raise Register Remove Set Show Start Stop Unlock Unregister]]):gmatch("%a+") do
@@ -67,6 +68,7 @@ function Frames.New(world)
 	local api = { objects = {}, events = {}, classes = {} }
 	local classes = api.classes
 	local metas = {}
+	world.missing = world.missing or {}
 	local generation = 0 -- bumped by any change that can move something
 	local raised = 0
 	local UIParent
@@ -91,9 +93,7 @@ function Frames.New(world)
 					return method
 				end
 				if type(key) == "string" and VERBS[key:match("^%u%l*") or ""] then
-					return function()
-						error("standin: " .. kind .. ":" .. key .. " not implemented", 2)
-					end
+					world.missing[kind .. ":" .. key] = true
 				end
 			end,
 		}
@@ -697,8 +697,11 @@ function Frames.New(world)
 		self._shadowOffset = { x, y }
 	end
 
+	-- Never wider than a set width, as in the client: SetWidth(0) measures the
+	-- whole text.
 	function FontString:GetStringWidth()
-		return TextWidth(self, BoxWidth(self))
+		local width = TextWidth(self, BoxWidth(self))
+		return self._width and math.min(width, self._width) or width
 	end
 
 	function FontString:GetStringHeight()
@@ -887,6 +890,7 @@ function Frames.New(world)
 	function Slider:SetMinMaxValues(min, max)
 		self._min, self._max = min, max
 		Changed()
+		self:SetValue(self._value) -- into the new range
 	end
 
 	function Slider:SetValue(value)
