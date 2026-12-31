@@ -113,6 +113,16 @@ local function Escape(s)
 	return (s:gsub('[&<>"]', ESCAPES))
 end
 
+-- A CSS url() with the path quoted, so a root with spaces or ")" works. CssUrl is
+-- for the <style> block; Url, inside a style="" attribute, is HTML-escaped too.
+local function CssUrl(path)
+	return "url('" .. path:gsub("\\", "\\\\"):gsub("'", "\\'") .. "')"
+end
+
+local function Url(path)
+	return Escape(CssUrl(path))
+end
+
 ----------------------------------------------------------------------
 -- What an object looks like after its ancestors
 ----------------------------------------------------------------------
@@ -253,7 +263,7 @@ local function MaskLayers(ctx, tex, l, b, h, layers)
 			if kind == "disc" then
 				image = "radial-gradient(closest-side,#000 97%,transparent 100%)"
 			elseif kind == "image" then
-				image = "url(" .. url .. ")"
+				image = Url(url)
 			end
 			if image then
 				layers[#layers + 1] = {
@@ -282,6 +292,16 @@ local function GradientCss(gradient, base)
 	local direction = gradient[1] == "HORIZONTAL" and "to right" or "to top"
 	return "linear-gradient(" .. direction .. "," .. Rgba(Times(base, gradient[2])) .. ","
 		.. Rgba(Times(base, gradient[3])) .. ")"
+end
+
+-- Whether a portrait-mask disc rounds tex.
+local function Round(ctx, tex)
+	for _, mask in ipairs(tex._masks or {}) do
+		if mask._texture and Source(ctx.root, mask._texture) == "disc" then
+			return true
+		end
+	end
+	return false
 end
 
 local function TextureHtml(ctx, tex, ox, oy)
@@ -318,8 +338,11 @@ local function TextureHtml(ctx, tex, ox, oy)
 		end
 	elseif kind == "item" then
 		alpha = alpha * (vertex[4] or 1)
-		style = "background:url(" .. ctx.root .. ART .. "item.png) 0 0/100% 100%;box-shadow:inset 0 0 0 1px "
-			.. Hex(ItemColour(tex)) .. ";"
+		style = "background:" .. Url(ctx.root .. ART .. "item.png") .. " 0 0/100% 100%;"
+		-- A round (disc-masked) tile gets no square border: src draws its own ring there.
+		if not Round(ctx, tex) then
+			style = style .. "box-shadow:inset 0 0 0 1px " .. Hex(ItemColour(tex)) .. ";"
+		end
 	else
 		-- Tex coords: the image grows so the chosen part fills the box.
 		local c = tex._texCoord or { 0, 1, 0, 1 }
@@ -345,16 +368,16 @@ local function TextureHtml(ctx, tex, ox, oy)
 			if tint then
 				Layer(tint, "100% 100%", "0 0", "multiply")
 			end
-			Layer("url(" .. url .. ")", size, pos, tex._desaturated and "luminosity" or "normal")
+			Layer(Url(url), size, pos, tex._desaturated and "luminosity" or "normal")
 			if tex._desaturated then
 				Layer("linear-gradient(#808080,#808080)", "100% 100%", "0 0", "normal")
 			end
 			style = "background-image:" .. table.concat(images, ",") .. ";background-size:"
 				.. table.concat(sizes, ",") .. ";background-position:" .. table.concat(positions, ",")
 				.. ";background-repeat:no-repeat;background-blend-mode:" .. table.concat(blends, ",") .. ";"
-			masks[1] = { image = "url(" .. url .. ")", size = size, pos = pos }
+			masks[1] = { image = Url(url), size = size, pos = pos }
 		else
-			style = "background:url(" .. url .. ") " .. pos .. "/" .. size .. " no-repeat;"
+			style = "background:" .. Url(url) .. " " .. pos .. "/" .. size .. " no-repeat;"
 		end
 	end
 	MaskLayers(ctx, tex, l, b, h, masks)
@@ -426,8 +449,8 @@ local function RunHtml(ctx, run, size)
 	if run.texture then
 		local px = (run.size and run.size > 0) and run.size * size.scale or size.font
 		local kind, url = Source(ctx.root, run.texture)
-		local image = kind == "image" and "url(" .. url .. ")"
-			or kind == "item" and "url(" .. ctx.root .. ART .. "item.png)" or "none"
+		local image = kind == "image" and Url(url)
+			or kind == "item" and Url(ctx.root .. ART .. "item.png") or "none"
 		local fill = (kind == "solid" or kind == "disc") and "background-color:#fff;" or ""
 		return "<span style=\"display:inline-block;vertical-align:middle;width:" .. Px(px) .. ";height:" .. Px(px)
 			.. ";" .. fill .. "background-image:" .. image .. ";background-size:100% 100%\"></span>"
@@ -532,7 +555,7 @@ local function SwipeHtml(ctx, cd, ox, oy)
 	if cd._swipeTexture then
 		local kind, url = Source(ctx.root, cd._swipeTexture)
 		if kind == "image" then
-			masks[2] = { image = "url(" .. url .. ")", size = "100% 100%", pos = "0 0" }
+			masks[2] = { image = Url(url), size = "100% 100%", pos = "0 0" }
 		end
 	end
 	local colour = type(cd._swipeColor) == "table" and cd._swipeColor or SWIPE
@@ -641,8 +664,8 @@ function Draw.Page(world, shot)
 	local out = {}
 	if shot.backdrop then
 		out[#out + 1] = "<div style=\"left:" .. Px(PageX(ctx, 0)) .. ";top:" .. Px(PageY(ctx, SCREEN_H))
-			.. ";width:" .. Px(SCREEN_W) .. ";height:" .. Px(SCREEN_H) .. ";background:url(" .. ctx.root .. ART
-			.. "backdrop.png) 0 0/100% 100%\"></div>"
+			.. ";width:" .. Px(SCREEN_W) .. ";height:" .. Px(SCREEN_H) .. ";background:" .. Url(ctx.root .. ART
+			.. "backdrop.png") .. " 0 0/100% 100%\"></div>"
 	end
 	for _, item in ipairs(Collect(world)) do
 		local render = RENDER[item.obj._kind]
@@ -663,7 +686,7 @@ function Draw.Page(world, shot)
 	end
 	local html = table.concat({
 		"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><style>\n",
-		"@font-face{font-family:Standin;src:url(", ctx.root, Text.FONT_FILE, ")}\n",
+		"@font-face{font-family:Standin;src:", CssUrl(ctx.root .. Text.FONT_FILE), "}\n",
 		"html,body{margin:0;padding:0;background:transparent}\n",
 		"#page{position:relative;overflow:hidden}\n",
 		"#page div{position:absolute;box-sizing:border-box}\n",
