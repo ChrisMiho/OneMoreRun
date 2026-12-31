@@ -22,7 +22,10 @@ end
 
 describe("stand-in scenes", function()
 	it("lists the scenes in the shot list's order", function()
-		assert.are.same({ "overview", "loot", "runs", "records", "career", "idle" }, Scenes.List())
+		assert.are.same({
+			"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
+			"overview", "loot", "runs", "records", "career", "idle", "ribbon",
+		}, Scenes.List())
 	end)
 
 	it("overview", function()
@@ -61,6 +64,44 @@ describe("stand-in scenes", function()
 		assert.is_true(Shows(world, "FARM LOG"))
 		assert.is_true(world.env.GameTooltip:IsVisible())
 		assert.is_true(Shows(world, "Farming gold by character"))
+	end)
+
+	it("glance", function()
+		local world = Render("glance")
+		assert.is_true(world.ns.db.hud.trash)
+		assert.are.equal("source", world.ns.Flavor.Valid(world.ns.db.hud.flavor))
+		assert.is_true(world.ns.db.hud.graph, "the graph strip is unfolded")
+		assert.is_true(world.env.StackinHUD:GetHeight() > 150, "with the strip in the panel")
+	end)
+
+	for _, flavor in ipairs({ "source", "rarity", "type", "sells", "hitters" }) do
+		local name = "bar-" .. (flavor == "hitters" and "big" or flavor)
+		it(name, function()
+			local world, shot = Scenes.Build(name)
+			assert.are.equal(flavor, world.ns.Flavor.Valid(world.ns.db.hud.flavor))
+			local _, _, width, height = Scenes.Rect(shot.crop)
+			local bar = world.ns.Flavor.Bar(world.ns.db.open, flavor)
+			for _, seg in ipairs(bar) do
+				-- Every segment is named (a long item name is cut short).
+				-- The panel shortens some of the names.
+				local label = flavor == "source" and ({ herb = "Herbs", coin = "Coin" })[seg.key] or seg.label
+				if flavor == "sells" and seg.key == "ah" then
+					label = "Auction"
+				elseif seg.key == "rest" then
+					label = "The rest"
+				end
+				assert.is_true(Shows(world, "^" .. label:sub(1, 8):gsub("%p", "%%%0")), "legend: " .. label)
+			end
+			-- The bar and one line of legend: wide and low.
+			assert.is_true(width >= 250, "crop width: " .. width)
+			assert.is_true(height > 7 and height < 40, "crop height: " .. height)
+		end)
+	end
+
+	it("ribbon", function()
+		local world = Render("ribbon")
+		assert.is_true(world.ns.db.session.kicked)
+		assert.is_true(Shows(world, "^SESSION %d+ .+ MARAUDON$"), "the kickoff ribbon")
 	end)
 
 	it("renders the same page twice", function()

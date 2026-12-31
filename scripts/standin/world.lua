@@ -11,7 +11,8 @@
 --   world.errors   what threw: a file that failed to load, or a script, timer or
 --                  handler the client would have shown a Lua error for
 -- Methods: Load, Fire(event, ...), Advance(seconds, step), Slash(msg),
--- Find(pred, root), FindText(pattern), Click(obj, button), Hover(obj), Leave(obj),
+-- Find(pred, root), FindText(pattern), Click(obj, button), Drag(obj, dx, dy),
+-- Hover(obj), Leave(obj),
 -- ClearChat() (tooltip.lua), Errors(). Every method that runs addon code catches what it throws into
 -- world.errors, so one broken handler shows in Errors() instead of ending a scene.
 -- opts.theme is the theme the player picked in settings (db.hud.theme), "auto"
@@ -163,6 +164,15 @@ function World:Click(obj, button)
 			Run(self, obj, "PostClick", button, false)
 		end
 	end
+end
+
+-- Press on obj, move the pointer dx, dy UIParent units, let go: a player's drag.
+function World:Drag(obj, dx, dy)
+	self.state.cursorX, self.state.cursorY = 0, 0
+	Run(self, obj, "OnMouseDown", "LeftButton")
+	self.state.cursorX, self.state.cursorY = dx, dy or 0
+	self:Advance(0.2)
+	Run(self, obj, "OnMouseUp", "LeftButton")
 end
 
 -- The mouse over obj: its OnEnter, and its HIGHLIGHT textures draw until Leave.

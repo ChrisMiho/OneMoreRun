@@ -20,7 +20,10 @@ local DIR = "scripts/standin/scenes/"
 local Scenes = {}
 
 -- The shot list's order (docs/marketing/README.md).
-local ORDER = { "overview", "loot", "runs", "records", "career", "idle" }
+local ORDER = {
+	"glance", "bar-source", "bar-rarity", "bar-type", "bar-sells", "bar-big",
+	"overview", "loot", "runs", "records", "career", "idle", "ribbon",
+}
 
 function Scenes.List()
 	local names = {}
