@@ -12,10 +12,10 @@ local Text = {
 }
 
 -- The bytes of the UTF-8 character at i, and its codepoint. A stray byte is one
--- character of its own.
+-- character of its own, measured as "?".
 local function Decode(s, i)
 	local lead = s:byte(i)
-	local length, code = 1, lead
+	local length, code = 1, lead < 128 and lead or 63
 	if lead >= 240 and lead < 248 then
 		length, code = 4, lead % 8
 	elseif lead >= 224 and lead < 240 then
@@ -26,7 +26,7 @@ local function Decode(s, i)
 	for j = i + 1, i + length - 1 do
 		local byte = s:byte(j)
 		if not byte or byte < 128 or byte >= 192 then
-			return s:sub(i, i), lead
+			return s:sub(i, i), 63
 		end
 		code = code * 64 + byte % 64
 	end
@@ -154,7 +154,8 @@ function Text.Lines(s, size, width, wrap)
 			return
 		end
 		-- The margin forgives rounding in a width that was itself measured.
-		if wrap and lineWidth > 0 and lineWidth + gapWidth + wordWidth > width + 1e-6 then
+		-- A word with no width (a lone "|r") never starts a line.
+		if wrap and lineWidth > 0 and wordWidth > 0 and lineWidth + gapWidth + wordWidth > width + 1e-6 then
 			Break()
 		else
 			Append(gap)

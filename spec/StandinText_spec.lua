@@ -31,10 +31,17 @@ describe("Stand-in text", function()
 		end)
 
 		it("decodes UTF-8, and measures a missing glyph as ?", function()
-			assert.is_true(Text.Width("\194\183", 12) > 0)
-			assert.is_true(Text.Width("\226\128\166", 12) > 0)
+			local font = dofile("scripts/standin/font/widths.lua")
+			local unit = 12 / font.unitsPerEm
+			assert.are.near(font.adv[0xB7] * unit, Text.Width("\194\183", 12), 1e-9)
+			assert.are.near(font.adv[0x2026] * unit, Text.Width("\226\128\166", 12), 1e-9)
 			assert.are.equal(Text.Width("?", 12), Text.Width("\228\184\173", 12))
 		end)
+	end)
+
+	it("measures a stray or truncated UTF-8 byte as ?", function()
+		assert.are.equal(Text.Width("?", 12), Text.Width("\195", 12))
+		assert.are.equal(Text.Width("?", 12), Text.Width("\183", 12))
 	end)
 
 	describe("Parse", function()
@@ -75,6 +82,11 @@ describe("Stand-in text", function()
 
 		it("keeps a long word whole", function()
 			assert.are.same({ "a", "enormous", "b" }, Text.Lines("a enormous b", 12, 1, true))
+		end)
+
+		it("never wraps a code with no width onto a line of its own", function()
+			assert.are.same({ "one two |r" },
+				Text.Lines("one two |r", 12, Text.Width("one two", 12), true))
 		end)
 
 		it("re-opens the colour on each new line", function()
