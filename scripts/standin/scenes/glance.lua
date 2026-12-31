@@ -1,4 +1,4 @@
--- Slide 1: the glance panel mid-run.
+-- Slides 1 and 2: the glance panel mid-run.
 local Panel = dofile("scripts/standin/scenes/panel.lua")
 
 return {

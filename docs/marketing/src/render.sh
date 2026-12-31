@@ -1,5 +1,5 @@
 #!/bin/sh
-# Renders slides.html to the five 1920x1080 PNGs one folder up. Needs Chrome.
+# Renders slides.html to the six 1920x1080 PNGs one folder up. Needs Chrome.
 # Usage (Git Bash, from this folder):  sh render.sh
 # Edit the words and layout in slides.html; each <div class="slide" id="sN"> is one image,
 # saved as NN-<name>, the Nth name below. A picture missing from this folder would
@@ -39,7 +39,7 @@ steady() { # slide-number out
 }
 
 i=0
-for n in hero gold-per-hour loot runs reset; do
+for n in hero glance gold-breakdown loot-breakdown reset extras; do
 	i=$((i + 1))
 	out=$(printf '../%02d-%s.png' "$i" "$n")
 	steady "$i" "$out"

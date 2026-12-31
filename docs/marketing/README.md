@@ -24,23 +24,24 @@ stand-ins. A missing picture stops the build.
   that size. Never a whole window. Check a change at half size before keeping it.
 - The headline font is Bahnschrift (condensed, bold), which comes with Windows. The
   slides are rendered on Windows.
-- Five slides. A feature gets a slide only if a farmer would pick the addon for it; the
-  rest get a line in the description (`docs/curseforge.md`).
+- Six slides, high level: the panel, the window's two breakdowns, then the farming
+  extras. Everything else gets a line in the description (`docs/curseforge.md`).
 
 ## Slide plan
 
 | # | File | Headline | Line under it | Shows |
 |---|------|----------|---------------|-------|
 | 1 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon | The icon and the panel mid-run |
-| 2 | `02-gold-per-hour.png` | Know your gold per hour | And exactly where it came from. | Overview: gold per hour and its sources |
-| 3 | `03-loot.png` | Loot breakdown | Every drop and what it's worth. | Loot: the item list |
-| 4 | `04-runs.png` | Every run, logged | Time, bosses and gold, run by run. | Runs: the session's runs |
+| 2 | `02-glance.png` | At a glance | A small panel that stays up while you farm. | The panel, with a list of what is on it |
+| 3 | `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. | Overview: gold per hour and its sources |
+| 4 | `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. | Loot: the item list |
 | 5 | `05-reset.png` | Reset on time | Counts down to party lead, and to your next free instance. | The lead ring, RESET, the hourly tooltip |
+| 6 | `06-extras.png` | Farm extras | The small jobs between runs. | The Refill kit button and the grey trash can, with their tooltips |
 
-Left off the slides on purpose: the loot bar's five views, Records, the Runs tab's
-kill-time bars (the addon is for gold, not speed), Career, the session picker,
-between-session totals, the kickoff ribbon, the farm kit, grey cleanup and the lead
-flash. Their scenes are still built, so a shot is there if one is wanted later.
+Left off the slides on purpose: the loot bar's five views, the Runs tab (the addon is
+for gold, not speed), Records, Career, the session picker, between-session totals, the
+kickoff ribbon and the lead flash. Their scenes are still built, so a shot is there if
+one is wanted later.
 
 ## Scene list
 
@@ -50,15 +51,15 @@ window's smallest width, so a part of one fills a slide with large text.
 
 | Scene | What it stages | Slide | File |
 |-------|----------------|-------|------|
-| `glance` | The panel mid-run: header, gold per hour, run line, loot bar, graph | 1 | `glance.png` |
+| `glance` | The panel mid-run: header, gold per hour, run line, loot bar, graph | 1, 2 | `glance.png` |
 | `bar-source` | The loot bar and legend by source | - | `bar-source.png` |
 | `bar-rarity` | The loot bar by rarity | - | `bar-rarity.png` |
 | `bar-type` | The loot bar by item type | - | `bar-type.png` |
 | `bar-sells` | The loot bar by auction or vendor | - | `bar-sells.png` |
 | `bar-big` | The loot bar's big hitters | - | `bar-big.png` |
-| `overview` | The window's Overview tab | 2 | `overview.png` |
-| `loot` | The Loot tab | 3 | `loot.png` |
-| `runs` | The Runs tab, down to its last run | 4 | `runs.png` |
+| `overview` | The window's Overview tab | 3 | `overview.png` |
+| `loot` | The Loot tab | 4 | `loot.png` |
+| `runs` | The Runs tab, down to its last run | - | `runs.png` |
 | `records` | The Records tab | - | `records.png` |
 | `career` | The Career tab | - | `career.png` |
 | `lead-ring` | The crown ring half drained, nothing behind it | 5 | `lead-ring.png` |
@@ -67,6 +68,6 @@ window's smallest width, so a part of one fills a slide with large text.
 | `idle` | The panel between sessions, its ledger hovered | - | `idle.png` |
 | `picker` | The session picker open | - | `picker.png` |
 | `ribbon` | The session kickoff ribbon | - | `ribbon.png` |
-| `kit` | The Refill kit button at the bank, with its tooltip | - | `kit.png` |
-| `junk` | The grey trash can with its tooltip | - | `junk.png` |
+| `kit` | The Refill kit button at the bank, with its tooltip | 6 | `kit.png` |
+| `junk` | The grey trash can with its tooltip | 6 | `junk.png` |
 | `flash` | The screen's top-right corner as party lead lands: panel, RESET ring, glowing edges | - | `flash.png` |

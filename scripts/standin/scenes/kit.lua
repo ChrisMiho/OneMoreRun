@@ -1,4 +1,4 @@
--- Not on a slide now: the farm kit at the bank. Coinsworth is back in town with a kit
+-- Slide 6: the farm kit at the bank. Coinsworth is back in town with a kit
 -- of three consumables (set in Settings > Kit), bags short of them and full of the
 -- farm's materials, and the bank holding the rest. The bank opened puts the Refill
 -- kit button on its window; /stackin kit preview prints the plan in chat, and the

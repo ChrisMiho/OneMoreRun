@@ -6,9 +6,9 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 ## The form
 
 - **Project name:** Stackin' - Gold Farm & Dungeon Run Tracker
-- **Summary** (the one line under the name, 90 characters):
-  Gold farm tracker for any dungeon: gold per hour, a loot breakdown and a log of every
-  run.
+- **Summary** (the one line under the name, 98 characters):
+  Gold farm tracker for any dungeon: gold per hour at a glance, with a full gold and
+  loot breakdown.
 - **Game:** World of Warcraft, the WoW: Forever flavor (interface 16001)
 - **Main category:** Dungeons & Raids
 - **Other category:** Auction & Economy
@@ -19,7 +19,7 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **Issues:** https://github.com/ChrisMiho/Stackin/issues
 - **Description:** everything under "Description" below, from its first line to the
   end of "Good to know". CurseForge's editor takes Markdown.
-  It embeds the five slides from the GitHub repo's `main` branch, so paste it only once
+  It embeds the six slides from the GitHub repo's `main` branch, so paste it only once
   they are merged there.
 
 ## Description
@@ -33,28 +33,28 @@ and what you're making per hour.
 It works for any kind of farm: full clears, single bosses, trash pulls, or a rogue
 picking pockets.
 
-### Gold per hour
+### At a glance
 
-- Counted over the whole session, vendor trips and resets included.
+- A small panel stays on screen: gold per hour, the run timer, loot by source, gold
+  per run and your resets this hour.
+
+![At a glance](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/02-glance.png)
+
+### Gold breakdown
+
+- Open the window for the whole session: gold per hour, vendor trips and resets
+  included.
 - Split by where it came from: bosses, mobs, pickpocket, boxes, skinning and herbs.
 
-![Gold per hour and where it came from](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/02-gold-per-hour.png)
+![Gold breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-gold-breakdown.png)
 
 ### Loot breakdown
 
 - Every drop is listed with its count and what it's worth.
 - Each item counts at the better of vendor and auction (Auctionator's last scan, after
-  the 5% cut).
-- Soulbound and quest items count at vendor.
+  the 5% cut). Soulbound and quest items count at vendor.
 
-![Loot breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/03-loot.png)
-
-### Every run, logged
-
-- Each run is listed with its time, its boss kills and its gold.
-- You pick which bosses make a clear. Each dungeon keeps its own route.
-
-![Every run, logged](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-runs.png)
+![Loot breakdown](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/04-loot-breakdown.png)
 
 ### Resets
 
@@ -64,11 +64,18 @@ picking pockets.
 
 ![Reset on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/05-reset.png)
 
+### Farm extras
+
+- A Refill kit button at the bank tops up your consumables.
+- A trash can destroys the grey items you looted, one click each.
+
+![Farm extras](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/06-extras.png)
+
 ### Also in there
 
+- Every run logged with its time, boss kills and gold. You pick which bosses make a
+  clear.
 - Records, and a Career tab with everything you've farmed, dungeon by dungeon.
-- A farm kit button at the bank that tops up your consumables.
-- A trash can for the grey items you looted, one click each.
 - A cha-ching for a good drop. Sounds are optional.
 - Share a session to chat in one click.
 
@@ -90,10 +97,11 @@ CurseForge asks for a title and a description for each.
 | File | Title | Description |
 |---|---|---|
 | `01-hero.png` | Stackin' | Gold farm tracker for any dungeon. |
-| `02-gold-per-hour.png` | Know your gold per hour | And exactly where it came from. |
-| `03-loot.png` | Loot breakdown | Every drop and what it's worth. |
-| `04-runs.png` | Every run, logged | Time, bosses and gold, run by run. |
+| `02-glance.png` | At a glance | A small panel that stays up while you farm. |
+| `03-gold-breakdown.png` | Gold breakdown | Open the window to see where it came from. |
+| `04-loot-breakdown.png` | Loot breakdown | Every drop and what it's worth. |
 | `05-reset.png` | Reset on time | Counts down to party lead, and to your next free instance. |
+| `06-extras.png` | Farm extras | The small jobs between runs. |
 
 ## Turning on uploads
 
