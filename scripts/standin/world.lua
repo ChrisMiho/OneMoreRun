@@ -12,7 +12,7 @@
 --                  handler the client would have shown a Lua error for
 -- Methods: Load, Fire(event, ...), Advance(seconds, step), Slash(msg),
 -- Find(pred, root), FindText(pattern), Click(obj, button), Hover(obj), Leave(obj),
--- Errors(). Every method that runs addon code catches what it throws into
+-- ClearChat() (tooltip.lua), Errors(). Every method that runs addon code catches what it throws into
 -- world.errors, so one broken handler shows in Errors() instead of ending a scene.
 -- opts.theme is the theme the player picked in settings (db.hud.theme), "auto"
 -- for none (follow the faction).
@@ -165,11 +165,14 @@ function World:Click(obj, button)
 	end
 end
 
+-- The mouse over obj: its OnEnter, and its HIGHLIGHT textures draw until Leave.
 function World:Hover(obj)
+	obj._mouseOver = true
 	Run(self, obj, "OnEnter", true)
 end
 
 function World:Leave(obj)
+	obj._mouseOver = nil
 	Run(self, obj, "OnLeave", true)
 end
 

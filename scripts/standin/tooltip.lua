@@ -5,6 +5,7 @@
 -- Tooltip.Install(world), from Api.Install. It puts GameTooltip, MenuUtil,
 -- BankFrame, ChatFrame_OpenChat and print in world.env, and sets:
 --   world.prints   every line printed;  world.chat  the frame showing the last 6
+--   world:ClearChat()  empties the frame for a picture; prints keeps every line
 --   world.menu     the last context menu opened, nil before one
 
 local Text = dofile("scripts/standin/text.lua")
@@ -327,6 +328,15 @@ local function Chat(world)
 	end
 	world.chat = chat
 
+	local cleared = 0 -- how many of world.prints the frame no longer shows
+
+	function world.ClearChat()
+		cleared = #world.prints
+		for i = 1, CHAT_LINES do
+			lines[i]:Hide()
+		end
+	end
+
 	function env.print(...)
 		local parts = {}
 		for i = 1, select("#", ...) do
@@ -334,7 +344,8 @@ local function Chat(world)
 		end
 		world.prints[#world.prints + 1] = table.concat(parts, " ")
 		for i = 1, CHAT_LINES do
-			local text = world.prints[#world.prints - CHAT_LINES + i]
+			local at = #world.prints - CHAT_LINES + i
+			local text = at > cleared and world.prints[at] or nil
 			lines[i]:SetText(text)
 			lines[i]:SetShown(text ~= nil)
 		end
