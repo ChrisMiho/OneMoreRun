@@ -29,6 +29,15 @@ local function Inside(obj, crop)
 		and l + w <= left + width + 0.01 and b + h <= bottom + height + 0.01
 end
 
+-- The alpha of a frame's background fill: its first BACKGROUND colour texture.
+local function FillAlpha(frame)
+	for _, region in ipairs(frame._regions) do
+		if region._color and region._layer == "BACKGROUND" then
+			return region._color[4]
+		end
+	end
+end
+
 describe("stand-in scenes", function()
 	it("lists the scenes in the shot list's order", function()
 		assert.are.same({
@@ -185,6 +194,8 @@ describe("stand-in scenes", function()
 		assert.is_not_nil(runs[#runs].clearAt, "run 4 cleared")
 		assert.is_not_nil(runs[#runs - 1].clearAt, "run 3 cleared")
 		assert.is_true(Inside(tip, shot.crop))
+		-- The panel under the tooltip must not read through it.
+		assert.are.equal(1, FillAlpha(tip))
 	end)
 
 	it("picker", function()
@@ -270,6 +281,8 @@ describe("stand-in scenes", function()
 			assert.are.equal(1, anim.scaleY or 1)
 			obj = obj._parent
 		end
+		-- The rate line it covers must not read through the band.
+		assert.are.equal(1, FillAlpha(band))
 	end)
 
 	it("renders the same page twice", function()

@@ -19,8 +19,7 @@ Not shipped in the zip (`docs` is in `.pkgmeta` ignore).
 - **Issues:** https://github.com/ChrisMiho/Stackin/issues
 - **Description:** everything under "Description" below, from its first line to the
   end of "Good to know". CurseForge's editor takes Markdown.
-  It embeds slides 1 to 8 from the GitHub repo's `main` branch. Slides 9 and 10 stay out
-  until they're fixed (Gallery, below).
+  It embeds all ten slides from the GitHub repo's `main` branch.
 
 ## Description
 
@@ -81,6 +80,8 @@ pockets.
   Make it as big as you like for stream.
 - A ping and a glow round the screen's edge when lead lands, so you can look away.
 
+![Reset right on time](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/09-reset.png)
+
 ### The window
 
 - Overview, Loot, Runs, Records and Career tabs, for one session or all time.
@@ -102,6 +103,8 @@ pockets.
   test button.
 - Themes, ribbons for a record run, a fresh kickoff for each session, and settings for
   just about everything.
+
+![And there's more](https://raw.githubusercontent.com/ChrisMiho/Stackin/main/docs/marketing/10-more.png)
 
 Type `/stackin` (or `/stack`) to show the panel, and `/stackin help` for every command.
 
@@ -131,10 +134,7 @@ a description for each.
 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. |
 | `10-more.png` | And there's more | Farm kit, grey cleanup, session totals, ribbons and more. |
 
-Slides 1 to 8 are ready. Hold back 9 and 10 for now: on slide 9 the hourly tooltip lets the
-panel's text show through it, and on slide 10 the Session kickoffs tile shows the old
-"last session" text under the new banner, with its right edge cut off. Upload them, and
-embed them in the description, once the stand-in renders them clean.
+All ten slides are ready.
 
 ## Turning on uploads
 

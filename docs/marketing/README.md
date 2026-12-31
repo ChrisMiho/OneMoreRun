@@ -4,7 +4,7 @@ The images for the CurseForge listing (and the GitHub README if wanted): 1920x10
 in this folder, made from `src/slides.html`.
 
 **To rebuild them:** from the repo root, in Git Bash, run `sh scripts/standin/build.sh`.
-It needs LuaJIT (or Lua 5.1), Python and Chrome. Only LuaJIT is found by itself; with
+It needs LuaJIT (or Lua 5.1), Python with Pillow (`pip install pillow`) and Chrome. Only LuaJIT is found by itself; with
 Lua 5.1, set `LUA` to it (`LUA=lua5.1 sh scripts/standin/build.sh`). It shoots every scene into `src/`, then
 renders the slides. To rebuild only the slides after changing words or layout, run
 `sh render.sh` in `src/`. Each `<div class="slide" id="sN">` in `slides.html` is one
@@ -27,8 +27,8 @@ stand-ins. A missing picture stops the build.
 | 6 | `06-runs.png` | Beat your best clear | Every boss timed, every run, in any dungeon. | Finished |
 | 7 | `07-records.png` | Chase your records | Your best session, richest run and best drop. | Finished |
 | 8 | `08-career.png` | It all adds up | Every boss you've killed, in every dungeon, since day one. | Finished |
-| 9 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. Know when your next instance frees. | Needs a fix: the hourly tooltip shows the panel through it |
-| 10 | `10-more.png` | And there's more | Between-sessions totals, session picker, session kickoff, farm kit, grey trash can, lead flash. | Needs a fix: the kickoff tile shows old text under the banner, right edge cut |
+| 9 | `09-reset.png` | Reset right on time | A crown counts down party lead; click it to reset. Know when your next instance frees. | Finished |
+| 10 | `10-more.png` | And there's more | Between-sessions totals, session picker, session kickoff, farm kit, grey trash can, lead flash. | Finished |
 
 Where each new feature from `CHANGELOG.md` (Unreleased) is shown:
 
