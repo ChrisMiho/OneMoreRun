@@ -11,11 +11,14 @@
 --   rt:Script(obj, name, ...)     obj's script and then its hooks
 -- A timer or animation started during a step counts from the next one.
 --
--- What the drawer reads: obj._anim = { alpha, scale, dx, dy } on a target with a
--- playing animation group, nil otherwise. alpha and scale multiply the object's own;
--- dx and dy are SetOffset's units, to the right and up. In the client an Alpha
--- animation replaces the region's alpha, so while one plays the region's own alpha
--- is set aside as 1. Scale is one number: the geometric mean of x and y.
+-- What the drawer reads: obj._anim = { alpha, scaleX, scaleY, dx, dy } on a target
+-- with a playing animation group, nil otherwise.
+--   alpha   nil, or what an Alpha animation shows: it REPLACES the object's own
+--           _alpha (ancestors' alpha still applies), as in the client
+--   scaleX, scaleY   multiply the object's size, each axis on its own
+--   dx, dy  SetOffset's units, to the right and up
+-- Playing never touches the object's own alpha; only SetToFinalAlpha writes the
+-- end alpha into it (SetAlpha) when the group finishes.
 
 local Runtime = {}
 
@@ -220,7 +223,7 @@ function Runtime.New(world)
 	-- What one group does to its target at time t.
 	local function Sample(group, t)
 		local start, _, orders = Timeline(group)
-		local now = { scale = 1, dx = 0, dy = 0 }
+		local now = { scaleX = 1, scaleY = 1, dx = 0, dy = 0 }
 		-- In order, so a later order's alpha takes over from an earlier one's.
 		for _, order in ipairs(orders) do
 			for _, anim in ipairs(group._anims) do
@@ -235,7 +238,7 @@ function Runtime.New(world)
 					elseif anim._kind == "Scale" then
 						local x = Between(anim._fromX, anim._toX, p)
 						local y = Between(anim._fromY, anim._toY, p)
-						now.scale = now.scale * math.sqrt(math.abs(x * y))
+						now.scaleX, now.scaleY = now.scaleX * x, now.scaleY * y
 					else
 						now.dx = now.dx + anim._x * p
 						now.dy = now.dy + anim._y * p
@@ -246,33 +249,24 @@ function Runtime.New(world)
 		return now
 	end
 
-	-- target._anim from every group playing on it; the last played wins the alpha.
+	-- target._anim from every group playing on it; of two giving an alpha, the one
+	-- played later wins.
 	local function Compose(target)
 		local anim
 		for _, group in ipairs(playing) do
 			if group._target == target then
-				anim = anim or { alpha = target._animBase or 1, scale = 1, dx = 0, dy = 0 }
+				anim = anim or { scaleX = 1, scaleY = 1, dx = 0, dy = 0 }
 				local now = group._now
 				anim.alpha = now.alpha or anim.alpha
-				anim.scale = anim.scale * now.scale
+				anim.scaleX, anim.scaleY = anim.scaleX * now.scaleX, anim.scaleY * now.scaleY
 				anim.dx, anim.dy = anim.dx + now.dx, anim.dy + now.dy
 			end
 		end
 		target._anim = anim
 	end
 
-	local function HasAlpha(group)
-		for _, anim in ipairs(group._anims) do
-			if anim._kind == "Alpha" then
-				return true
-			end
-		end
-		return false
-	end
-
 	-- Takes a group off; final is the alpha it leaves behind (SetToFinalAlpha).
 	local function Remove(group, final)
-		local target = group._target
 		group._playing = false
 		for i, other in ipairs(playing) do
 			if other == group then
@@ -280,23 +274,10 @@ function Runtime.New(world)
 				break
 			end
 		end
-		if target._animBase then
-			local another = false
-			for _, other in ipairs(playing) do
-				another = another or (other._target == target and HasAlpha(other))
-			end
-			if not another then
-				-- Anything but 1 was set by the addon while it played: that stays.
-				if target._alpha == 1 then
-					target._alpha = target._animBase
-				end
-				target._animBase = nil
-			end
-		end
 		if final then
-			target._alpha = final
+			group._target:SetAlpha(final)
 		end
-		Compose(target)
+		Compose(group._target)
 	end
 
 	function Group:CreateAnimation(kind)
@@ -313,14 +294,10 @@ function Runtime.New(world)
 		if self._playing then
 			return
 		end
-		local target = self._target
-		if HasAlpha(self) and not target._animBase then
-			target._animBase, target._alpha = target._alpha, 1
-		end
 		self._playing, self._time, self._started = true, 0, steps
 		self._now = Sample(self, 0)
 		playing[#playing + 1] = self
-		Compose(target)
+		Compose(self._target)
 	end
 
 	function Group:Stop()
