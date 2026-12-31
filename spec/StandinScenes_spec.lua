@@ -157,6 +157,11 @@ describe("stand-in scenes", function()
 		assert.is_true(tip:IsVisible())
 		assert.is_not_nil(world:FindText("^Instances this hour: 5 of 5$", tip))
 		assert.is_not_nil(world:FindText("^Full .+next run in", tip), "the amber capped line")
+		-- Runs 3 and 4 played to the Princess: the header counts the fifth run.
+		assert.is_not_nil(world:FindText("^RUN 5$", world.env.StackinHUD))
+		local runs = world.ns.db.runs
+		assert.is_not_nil(runs[#runs].clearAt, "run 4 cleared")
+		assert.is_not_nil(runs[#runs - 1].clearAt, "run 3 cleared")
 		assert.is_true(Inside(tip, shot.crop))
 	end)
 
@@ -190,6 +195,8 @@ describe("stand-in scenes", function()
 		local tip = world.env.GameTooltip
 		assert.is_true(tip:IsVisible() and Inside(tip, shot.crop))
 		assert.is_not_nil(world:FindText("^5 can go, 1 kept by the limit%.$", tip))
+		-- The demo noted the greys looted inside: the kept one among them.
+		assert.is_true(world.ns.db.junk[13821], "Bulky Maul noted by the demo's loot")
 		assert.is_true(Inside(world.env.StackinHUD, shot.crop))
 	end)
 
@@ -270,6 +277,28 @@ describe("stand-in scenes", function()
 		assert.has_no.errors(function()
 			Scenes.Build(Scene(600))
 		end)
+	end)
+
+	it("fails a scene whose page needs a mask file not built", function()
+		local path = "missing-mask-test.html"
+		local ok, err = pcall(Scenes.Render, { name = "missing-mask-test", setup = function(world)
+			local frame = world.env.CreateFrame("Frame", nil, world.env.UIParent)
+			frame:SetSize(100, 100)
+			frame:SetPoint("CENTER")
+			local tex = frame:CreateTexture()
+			tex:SetAllPoints()
+			tex:SetTexture("Interface\\AddOns\\Stackin\\media\\no-such-file")
+			tex:SetVertexColor(1, 0, 0)
+			return { crop = frame }
+		end }, ".", "")
+		local left = io.open(path, "rb")
+		if left then
+			left:close()
+			os.remove(path)
+		end
+		assert.is_false(ok)
+		assert.is_truthy(err:find("file:build/standin/media/no-such-file.png", 1, true), err)
+		assert.is_nil(left)
 	end)
 
 	it("leaves no page behind when a scene fails", function()

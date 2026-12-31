@@ -1,13 +1,6 @@
 -- Slide 10 (and the hero): the panel between sessions, its ledger hovered. The
 -- player has walked out and the session has ended.
-
--- The rect round both frames.
-local function Union(a, b)
-	local al, ab, aw, ah = a:Rect()
-	local bl, bb, bw, bh = b:Rect()
-	local left, bottom = math.min(al, bl), math.min(ab, bb)
-	return { left, bottom, math.max(al + aw, bl + bw) - left, math.max(ab + ah, bb + bh) - bottom }
-end
+local Crop = dofile("scripts/standin/scenes/crop.lua")
 
 return {
 	name = "idle",
@@ -26,6 +19,6 @@ return {
 		world:Hover(hit)
 		world:Advance(1)
 		world:ClearChat()
-		return { crop = Union(world.env.StackinHUD, world.env.GameTooltip), pad = 8 }
+		return { crop = Crop.Union(world.env.StackinHUD, world.env.GameTooltip), pad = 8 }
 	end,
 }

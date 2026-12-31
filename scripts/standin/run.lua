@@ -84,6 +84,11 @@ function Scenes.Render(scene, outdir, root)
 	local world, shot = Scenes.Build(scene)
 	shot.root = root
 	local html, width, height = Draw.Page(world, shot)
+	-- Drawing can find a gap too (a mask file not built): no page then.
+	local errors = world:Errors()
+	if #errors > 0 then
+		error(table.concat(errors, "\n"), 0)
+	end
 	Write(path, html)
 	return width, height
 end

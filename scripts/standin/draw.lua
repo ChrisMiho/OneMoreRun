@@ -37,7 +37,8 @@
 -- it. A colour texture's colour times its vertex colour (or gradient) is the box's
 -- colour; an image is tinted by multiplying, desaturated by luminosity, both kept to
 -- the image's own alpha with a CSS mask (mask images are written into the page as
--- data: URLs: Chrome refuses a file:// one). Text is one <div class="l"> a line, cut
+-- data: URLs: Chrome refuses a file:// one; a mask file not there goes in
+-- world.missing). Text is one <div class="l"> a line, cut
 -- by Text.Lines exactly as layout measured it, in the stand-in font with kerning and
 -- ligatures off so widths match font/widths.lua. A line too wide for an unwrapped
 -- string's box, or for a box one line tall, ends in "..." (Text.Truncate); a single
@@ -142,17 +143,23 @@ end
 
 -- A mask image as a data: URL. Chrome loads mask images in CORS mode, so one from a
 -- file:// URL is refused and the masked box draws nothing; the image itself is
--- written into the page instead. A file not there (no build yet) keeps its URL.
+-- written into the page instead. A file not there (media not built yet) is put in
+-- world.missing as "file:<path>", so Errors() names it and the scene fails rather
+-- than draw the box empty.
 local inline = {}
-local function MaskUrl(url, file)
-	if file and inline[file] == nil then
+local function MaskUrl(ctx, url, file)
+	if inline[file] == nil then
 		local handle = io.open(file, "rb")
 		inline[file] = handle and ("data:image/png;base64," .. Base64(handle:read("*a"))) or false
 		if handle then
 			handle:close()
 		end
 	end
-	return Url(file and inline[file] or url)
+	if not inline[file] then
+		ctx.world.missing["file:" .. file] = true
+		return Url(url)
+	end
+	return Url(inline[file])
 end
 
 ----------------------------------------------------------------------
@@ -298,7 +305,7 @@ local function MaskLayers(ctx, tex, l, b, h, layers)
 			if kind == "disc" then
 				image = "radial-gradient(closest-side,#000 97%,transparent 100%)"
 			elseif kind == "image" then
-				image = MaskUrl(url, file)
+				image = MaskUrl(ctx, url, file)
 			end
 			if image then
 				layers[#layers + 1] = {
@@ -410,7 +417,7 @@ local function TextureHtml(ctx, tex, ox, oy)
 			style = "background-image:" .. table.concat(images, ",") .. ";background-size:"
 				.. table.concat(sizes, ",") .. ";background-position:" .. table.concat(positions, ",")
 				.. ";background-repeat:no-repeat;background-blend-mode:" .. table.concat(blends, ",") .. ";"
-			masks[1] = { image = MaskUrl(url, file), size = size, pos = pos }
+			masks[1] = { image = MaskUrl(ctx, url, file), size = size, pos = pos }
 		else
 			style = "background:" .. Url(url) .. " " .. pos .. "/" .. size .. " no-repeat;"
 		end
@@ -600,7 +607,7 @@ local function SwipeHtml(ctx, cd, ox, oy)
 	if cd._swipeTexture then
 		local kind, url, file = Source(ctx.root, cd._swipeTexture)
 		if kind == "image" then
-			masks[2] = { image = MaskUrl(url, file), size = "100% 100%", pos = "0 0" }
+			masks[2] = { image = MaskUrl(ctx, url, file), size = "100% 100%", pos = "0 0" }
 		end
 	end
 	local colour = type(cd._swipeColor) == "table" and cd._swipeColor or SWIPE

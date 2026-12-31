@@ -1,14 +1,8 @@
 -- Slide 10's tile: the window's session picker open. The header's dropdown clicked:
 -- the client's menu lists every session, newest first, each named by its dungeon
 -- (or "2 dungeons"), then All time.
+local Crop = dofile("scripts/standin/scenes/crop.lua")
 local Window = dofile("scripts/standin/scenes/window.lua")
-
-local function Union(a, b)
-	local al, ab, aw, ah = a:Rect()
-	local bl, bb, bw, bh = b:Rect()
-	local left, bottom = math.min(al, bl), math.min(ab, bb)
-	return { left, bottom, math.max(al + aw, bl + bw) - left, math.max(ab + ah, bb + bh) - bottom }
-end
 
 return {
 	name = "picker",
@@ -24,6 +18,6 @@ return {
 		end
 		world:Advance(0.5)
 		world:ClearChat()
-		return { crop = Union(drop, world.menu), pad = 8 }
+		return { crop = Crop.Union(drop, world.menu), pad = 8 }
 	end,
 }

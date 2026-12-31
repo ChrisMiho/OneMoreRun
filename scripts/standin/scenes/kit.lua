@@ -3,8 +3,9 @@
 -- farm's materials, and the bank holding the rest. The bank opened puts the Refill
 -- kit button on its window; /stackin kit preview prints the plan in chat, and the
 -- button hovered shows the same plan. The crop is the button, its tooltip and the
--- top of the bank: the chat lines sit at the bottom of the screen, a bank window's
+-- bank window's top edge: the chat lines sit at the bottom of the screen, a bank window's
 -- height (420) below the button, too far for one tile.
+local Crop = dofile("scripts/standin/scenes/crop.lua")
 local Panel = dofile("scripts/standin/scenes/panel.lua")
 
 -- The kit: { id, count }, consumables kept stocked (Settings > Kit's "stock" rows).
@@ -18,7 +19,8 @@ local ITEMS = {
 
 local BANK_TAB = 6 -- the character bank's first tab
 local SETTLE = 0.5 -- seconds: the button placed (the addon looks again at 0.3 s)
-local BANK_SHOWN = 40 -- units of the bank window under the button
+local BANK_SHOWN = 8 -- units of the bank window under the button: its edge, not its empty inside
+local LOAD = 3 -- seconds: past the loading screen and the zone check's second look
 
 local function Bags()
 	return {
@@ -47,17 +49,6 @@ local function Bank()
 	}
 end
 
--- The rect round the frames given.
-local function Union(objs)
-	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
-	for _, obj in ipairs(objs) do
-		local l, b, w, h = obj:Rect()
-		left, bottom = math.min(left, l), math.min(bottom, b)
-		right, top = math.max(right, l + w), math.max(top, b + h)
-	end
-	return { left, bottom, right - left, top - bottom }
-end
-
 return {
 	name = "kit",
 	setup = function(world)
@@ -74,6 +65,7 @@ return {
 		-- Out of the instance and into town.
 		state.instance = nil
 		world:Fire("PLAYER_ENTERING_WORLD", false, false)
+		world:Advance(LOAD)
 		Panel.Stage(world)
 		state.bags, state.bank = Bags(), Bank()
 		state.bankOpen = true
@@ -84,7 +76,7 @@ return {
 		local button = world:FindText("^Refill kit$"):GetParent()
 		world:Hover(button)
 		world:Advance(0.5)
-		local crop = Union({ button, world.env.GameTooltip })
+		local crop = Crop.Union(button, world.env.GameTooltip)
 		-- Down into the bank window by BANK_SHOWN.
 		crop[2], crop[4] = crop[2] - BANK_SHOWN, crop[4] + BANK_SHOWN
 		return { crop = crop, pad = 8, backdrop = true }
