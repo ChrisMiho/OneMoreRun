@@ -252,6 +252,7 @@ end
 -- The dungeon of every saved run that has no `dungeon` field.
 Data.DEFAULT = "maraudon"
 Data.UNKNOWN_ZONE = "zone:unknown" -- open world, where the game gives no zone (src/Farm.lua)
+Data.WORLD = "world" -- open world as a whole, where a dungeon key names one dungeon (src/Farm.lua)
 
 -- The gathering professions, in display order. `spell` is the cast the client
 -- reports (any rank has the same name), `unit` what one cast yields a count of.
@@ -388,7 +389,7 @@ function Data.Get(key, db)
 		if base then
 			return base
 		end
-		empties[key] = empties[key] or Empty(key)
+		empties[key] = empties[key] or Empty(key, Data.Name(key))
 		return empties[key]
 	end
 	local list = learned.bosses
@@ -409,7 +410,9 @@ function Data.Name(key, db)
 	if base then
 		return base.name
 	end
-	if key == Data.UNKNOWN_ZONE then
+	if key == Data.WORLD then
+		return "Open World"
+	elseif key == Data.UNKNOWN_ZONE then
 		return "Unknown zone"
 	end
 	local learned = db and type(db.learned) == "table" and db.learned[key]
@@ -422,7 +425,8 @@ function Data.BossName(id, key, db, fallback)
 end
 
 -- Every dungeon to offer on the Route tab: the listed ones (not the "sm"
--- stand-in), then any learned instance with no entry, by name.
+-- stand-in), then any learned instance with no entry, by name. Never a zone, whose
+-- name is learned the same way.
 function Data.List(db)
 	local list = {}
 	for _, d in ipairs(Data.dungeons) do
@@ -432,7 +436,7 @@ function Data.List(db)
 	end
 	local extra = {}
 	for key in pairs(db and type(db.learned) == "table" and db.learned or {}) do
-		if not Data.byKey[key] then
+		if not Data.byKey[key] and not ns.Farm.IsZone(key) then
 			extra[#extra + 1] = Data.Get(key, db)
 		end
 	end
@@ -545,9 +549,13 @@ end
 
 -- The route of dungeon `key` (the bosses whose deaths make a clear), kept in
 -- db.routes[key]. Made from the dungeon's default the first time it is asked
--- for: Maraudon's farm route, and no bosses for every other dungeon.
+-- for: Maraudon's farm route, and no bosses for every other dungeon. Open world and
+-- its zones have no route: theirs is always empty and never saved.
 function Data.Route(db, key)
 	key = key or Data.DEFAULT
+	if key == Data.WORLD or ns.Farm.IsZone(key) then
+		return {}
+	end
 	if type(db.routes) ~= "table" then
 		db.routes = {}
 	end

@@ -12,6 +12,9 @@ local _, ns = ...
 -- Every figure is a sum over every run, whatever the dungeon; only the boss list's
 -- order and the hunt follow the dungeon the screens are about (Run.Focus).
 --
+-- Gold and time include open world farming; everything counted (runs, kills, items,
+-- corpses, deaths, blues) is from dungeon runs only.
+--
 -- db.career.milestones = { [key] = last round number cheered } is the only saved
 -- state. A key with no entry (older saves, first load) is filled in silently, so
 -- an upgrade never cheers for what was done before it.
@@ -83,14 +86,21 @@ local function Blues(quality)
 end
 
 -- What Compute counts run by run, none of it moving with the clock: { firstAt,
--- chars, sessions, kills, bosses, hunt }. Kept until the next change (Stats.Memo):
+-- chars, sessions, kills, bosses, hunt, and the dungeon runs' pulls, deaths, trash,
+-- itemCount, quality, casts }. Kept until the next change (Stats.Memo):
 -- the milestone check asks every few seconds. Shared, so read only.
 local function Walk(db)
 	-- The prize of the dungeon the screens are about (only Maraudon has one yet).
 	local hunt = Data.Get(Run.Focus(db), db).hunt
-	local c = { bosses = {}, kills = 0, chars = 0, sessions = 0, hunt = { kills = 0, id = hunt and hunt.id } }
+	local c = {
+		bosses = {}, kills = 0, chars = 0, sessions = 0, hunt = { kills = 0, id = hunt and hunt.id },
+		pulls = 0, deaths = 0, trash = 0, itemCount = 0, quality = {}, casts = {},
+	}
+	for _, entry in ipairs(Data.gathering) do
+		c.casts[entry.key] = 0
+	end
 	local chars, sessions = {}, {}
-	for index, run in ipairs(Stats.List(db)) do
+	for _, run in ipairs(Stats.List(db)) do
 		c.firstAt = c.firstAt or run.startAt
 		if run.char and not chars[run.char] then
 			chars[run.char] = true
@@ -99,6 +109,16 @@ local function Walk(db)
 		if run.session and not sessions[run.session] then
 			sessions[run.session] = true
 			c.sessions = c.sessions + 1
+		end
+	end
+	for index, run in ipairs(Stats.DungeonRuns(db)) do
+		c.pulls, c.deaths = c.pulls + run.pulls, c.deaths + run.deaths
+		c.trash, c.itemCount = c.trash + run.trashTotal, c.itemCount + run.itemCount
+		for quality, count in pairs(run.quality) do
+			c.quality[quality] = (c.quality[quality] or 0) + count
+		end
+		for key in pairs(c.casts) do
+			c.casts[key] = c.casts[key] + (run.casts and run.casts[key] or 0)
 		end
 		for _, kill in ipairs(run.kills) do
 			local boss = c.bosses[kill.id]
@@ -141,30 +161,31 @@ end
 -- (longest, average): the milestone check runs often and needs neither.
 function Career.Compute(db, now, opts)
 	local quick = opts and opts.quick
-	local all = Stats.Compute(db, now, nil, { noLoot = quick })
+	local all = Stats.Compute(db, now, nil, { noLoot = true })
+	local walk = Stats.Memo(db, "career", Walk)
 	local c = {
 		runs = all.runs, gold = all.market, vendor = all.gold, elapsed = all.elapsed,
-		combat = all.combat, pulls = all.pulls, deaths = all.deaths, trash = all.trashTotal,
-		itemCount = all.itemCount, quality = all.quality, casts = all.casts, loot = all.loot,
+		combat = all.combat, pulls = walk.pulls, deaths = walk.deaths, trash = walk.trash,
+		itemCount = walk.itemCount, quality = walk.quality, casts = walk.casts,
+		loot = quick and {} or Stats.DungeonLoot(db),
 	}
-	c.blues = Blues(all.quality)
+	c.blues = Blues(c.quality)
 	c.epics = 0
-	for q, count in pairs(all.quality) do
+	for q, count in pairs(c.quality) do
 		if q >= Career.EPIC then
 			c.epics = c.epics + count
 		end
 	end
 	-- Clearing is Run.Time; what is left of the time inside is after the last
-	-- boss; the rest of the farming time was spent outside.
-	c.clearing = all.killTime
+	-- boss; the rest of the farming time was spent outside, open world included.
+	c.clearing = all.killTime - all.worldTime
 	c.after = math.max(0, all.inside - all.killTime)
-	c.outside = math.max(0, all.elapsed - all.inside)
+	c.outside = math.max(0, all.elapsed - (all.inside - all.worldTime))
 
-	local walk = Stats.Memo(db, "career", Walk)
 	c.firstAt, c.chars, c.sessions, c.kills = walk.firstAt, walk.chars, walk.sessions, walk.kills
 	c.bosses, c.hunt = walk.bosses, walk.hunt
 
-	if not quick and c.runs > 0 then
+	if not quick and all.runs + all.zones > 0 then
 		for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do
 			local length = session.stats.elapsed
 			if not c.longest or length > c.longest then

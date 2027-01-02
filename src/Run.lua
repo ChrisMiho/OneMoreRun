@@ -128,14 +128,36 @@ function Run.Duration(run, now)
 	return math.max(0, stop - run.startAt)
 end
 
--- The dungeon the screens are about: the open run's, else the latest run's,
--- else Maraudon. Route columns, clear records and the Career boss list are its.
+-- The dungeon last played: the open run's, else the latest run's, else Maraudon.
+function Run.LastDungeon(db)
+	return Run.Dungeon(db.open or db.runs and db.runs[#db.runs])
+end
+
+-- What the screens are about: Farm.WORLD (open world as a whole) while the player is
+-- outdoors with a farm on and something picked up, or when the newest run is a zone
+-- entry; else the dungeon last played. Route columns, clear records and the Career
+-- boss list are its. Compare a run with it through Run.In.
 function Run.Focus(db)
-	if db.open then
-		return Run.Dungeon(db.open)
+	local open, farm = db.open, db.farm
+	if farm and farm.zone and farm.run and not (open and open.inside and not open.world) then
+		return ns.Farm.WORLD
 	end
-	local last = db.runs and db.runs[#db.runs]
+	local last = open or db.runs and db.runs[#db.runs]
+	local lastAt = last and (last.lastAt or last.startAt or 0) or -1
+	for _, run in ipairs(db.worldRuns or {}) do
+		if run.lastAt > lastAt then
+			return ns.Farm.WORLD
+		end
+	end
 	return Run.Dungeon(last)
+end
+
+-- Whether `run` is one of those `focus` (Run.Focus) is about.
+function Run.In(run, focus)
+	if focus == ns.Farm.WORLD then
+		return run.world == true
+	end
+	return not run.world and Run.SameDungeon(Run.Dungeon(run), focus)
 end
 
 function Run.Killed(run, bossID)
@@ -1206,7 +1228,7 @@ end
 -- which marks the change itself, so it counts as a reader.
 local READERS = {
 	Gold = true, Market = true, Duration = true, Focus = true, Killed = true, Dungeon = true,
-	SameDungeon = true, Time = true, Worth = true, CloseStale = true,
+	SameDungeon = true, LastDungeon = true, In = true, Time = true, Worth = true, CloseStale = true,
 }
 
 local function After(db, ...)

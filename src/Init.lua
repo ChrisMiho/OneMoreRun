@@ -126,10 +126,11 @@ local function PrintStats(sessionOnly)
 	local hours = s.elapsed / 3600
 	print("  Where it came from - vendor / auction value, share, a run, an hour:")
 	for _, row in ipairs(Stats.Rows(s.buckets, s.market, known)) do
+		local fromRuns = row.vendor - s.world.buckets[row.key].vendor -- a zone entry is no run
 		local count = (row.key ~= "coin" and row.key ~= "other") and (" (" .. row.count .. ")") or ""
 		print(string.format("    %s%s: %s / %s, %d%%, %s a run, %s an hour", row.label, count,
 			ns.Money(row.vendor), ns.Money(row.market), row.share * 100 + 0.5,
-			ns.Money(row.vendor / s.runs), hours > 0 and ns.Money(row.vendor / hours) or "-"))
+			ns.Money(fromRuns / s.runs), hours > 0 and ns.Money(row.vendor / hours) or "-"))
 	end
 	if s.splitRuns < s.runs then
 		print("    (" .. ns.Count(s.runs - s.splitRuns, "run") .. " from before sources were recorded:"
@@ -190,7 +191,7 @@ local function PrintMobs()
 		return
 	end
 	ns.Print(string.format("Extra mobs looted: %d over %d runs (%.1f a run).",
-		s.trashTotal, s.runs, s.avgTrash))
+		s.trashTotal, s.runs, s.avgTrash or 0))
 	for _, npc in ipairs(Sorted(s.trash, function(count) return count end)) do
 		print(string.format("  %s: %d", ns.db.npcNames[npc] or Data.mobs[npc] or ("NPC " .. npc), s.trash[npc]))
 	end
@@ -238,7 +239,7 @@ end
 -- The route of the dungeon the player is in, else of the last run's dungeon.
 local function Route(text)
 	local db = ns.db
-	local key = ns.Tracker.CurrentDungeon() or Run.Focus(db)
+	local key = ns.Tracker.CurrentDungeon() or Run.LastDungeon(db)
 	local dungeon = Data.Get(key, db)
 	local route = Data.Route(db, key)
 	if text ~= "" then

@@ -123,7 +123,7 @@ end
 -- rates, or when all time is only this session (nothing else to compare with).
 local function Delta(s, all)
 	local rate, base = s.marketPerHour, all.marketPerHour
-	if not rate or not base or base <= 0 or s.runs >= all.runs then
+	if not rate or not base or base <= 0 or s.runs + s.zones >= all.runs + all.zones then
 		return nil
 	end
 	local ratio = rate / base - 1
@@ -137,7 +137,7 @@ end
 local function FastestClear(runs, exclude, key)
 	local best
 	for _, run in ipairs(runs) do
-		local here = not key or Run.Dungeon(run) == key
+		local here = not key or Run.In(run, key)
 		if here and run ~= exclude and run.clearAt and (not best or run.clearAt < best.clearAt) then
 			best = run
 		end
@@ -425,7 +425,8 @@ function View.Idle(db, now)
 			byChar[name] = c
 			order[#order + 1] = c
 		end
-		c.runs, c.lastAt = c.runs + 1, math.max(c.lastAt, run.startAt)
+		c.runs = c.runs + (run.world and 0 or 1)
+		c.lastAt = math.max(c.lastAt, run.startAt)
 		for _, t in ipairs({ total, c }) do
 			t.all = t.all + gold
 			if run.startAt >= weekStart then
@@ -460,7 +461,7 @@ end
 -- scolds: a slower session or split is left unsaid (the window still says it).
 local function Cheer(db, s, sessionID)
 	local best = 0
-	for _, run in ipairs(Stats.List(db, sessionID)) do
+	for _, run in ipairs(Stats.DungeonRuns(db, sessionID)) do
 		best = math.max(best, Run.Market(run))
 	end
 	return ns.Count(s.runs, "run") .. DOT .. "best " .. Money(best)
@@ -515,7 +516,7 @@ function View.Panel(db, now, char)
 	end
 	p.rhythm = (now - run.startAt) / Lockout.RHYTHM
 	local number = 0
-	local sessionRuns = Stats.List(db, run.session)
+	local sessionRuns = Stats.DungeonRuns(db, run.session)
 	for i, mine in ipairs(sessionRuns) do
 		if mine == run then
 			number = i
@@ -627,11 +628,12 @@ local function SourceRows(s, known, order, db)
 	local rows = {}
 	for _, row in ipairs(Stats.Rows(s.buckets, s.market, known)) do
 		local gathering = Data.Gathering(row.key)
+		local fromRuns = row.market - s.world.buckets[row.key].market -- a zone entry is no run
 		rows[#rows + 1] = {
 			key = row.key, label = row.label, colourKey = row.key,
 			share = row.share, pct = Percent(row.share),
 			gold = Money(row.market), vendor = Money(row.vendor),
-			perRun = Money(s.runs > 0 and row.market / s.runs or nil), perHour = Money(Rate(row.market, s.elapsed)),
+			perRun = Money(s.runs > 0 and fromRuns / s.runs or nil), perHour = Money(Rate(row.market, s.elapsed)),
 			count = tostring(row.count), each = Money(row.each),
 			eachLabel = gathering and ("per " .. gathering.unit) or EACH[row.key],
 			expand = Expand(s, row.key, order, db),
@@ -757,7 +759,7 @@ end
 -- landed), when the session has two such runs or more and that run is in view.
 local function SessionBest(db, points, sessionID)
 	local best, n = nil, 0
-	for _, run in ipairs(Stats.List(db, Scope(sessionID))) do
+	for _, run in ipairs(Stats.DungeonRuns(db, Scope(sessionID))) do
 		if run ~= db.open or run.landed ~= nil then
 			n = n + 1
 			if not best or Run.Market(run) > Run.Market(best) then
@@ -803,7 +805,7 @@ function View.Graph(db, now, sessionID, panel, all)
 	g.bestText = Money(g.points[g.best].value)
 	g.avgText = g.avg and Money(g.avg) or nil
 	if panel then
-		g.switchable = #Stats.List(db, Scope(sessionID)) > ns.Graph.PANEL_RUNS
+		g.switchable = #Stats.DungeonRuns(db, Scope(sessionID)) > ns.Graph.PANEL_RUNS
 		local run = db.open
 		if run and g.points[#g.points].open then
 			g.live = {
@@ -905,9 +907,10 @@ local function Chart(db, runs)
 	return chart
 end
 
--- Runs: columns (the focus dungeon's route boss names), count (the runs) and rows =
--- { id, number, char, started, dungeon (name), elsewhere (another dungeon's run: its
--- splits are "-"), routed (its dungeon has a route), time,
+-- Runs: columns (the focus dungeon's route boss names), count (the rows) and rows =
+-- { id, number ("" for an open world zone entry, which is no run), char, started,
+-- dungeon (name), elsewhere (another dungeon's run: its splits are "-"), routed (its
+-- dungeon has a route), time,
 -- cleared, splits (one per column), gold, est, deaths, best (fastest clear), open,
 -- cycle / waited (text) and cycleValue / timeValue (seconds, nil when unknown) },
 -- killTimes (the latest run against the fastest clear, see VsBest) and chart.
@@ -917,8 +920,12 @@ end
 function View.Runs(db, now, sessionID)
 	local focus = Run.Focus(db)
 	local runs, route = Stats.Runs(db, Scope(sessionID)), Route(db, focus)
-	local v = { columns = {}, chart = Chart(db, runs), count = #runs, empty = #runs == 0 or nil }
-	v.killTimes = #runs > 0 and VsBest(db, runs[#runs]) or nil
+	local dungeonRuns, numbers = Stats.DungeonRuns(db, Scope(sessionID)), {}
+	for i, run in ipairs(dungeonRuns) do
+		numbers[run] = "#" .. i
+	end
+	local v = { columns = {}, chart = Chart(db, dungeonRuns), count = #runs, empty = #runs == 0 or nil }
+	v.killTimes = #dungeonRuns > 0 and VsBest(db, dungeonRuns[#dungeonRuns]) or nil
 	for i, id in ipairs(route) do
 		v.columns[i] = Short(id, nil, db)
 	end
@@ -928,13 +935,13 @@ function View.Runs(db, now, sessionID)
 	local function Build(i)
 		local run = runs[i]
 		-- A run from another dungeon has no place in these columns.
-		local splits, here = {}, Run.Dungeon(run) == focus
+		local splits, here = {}, Run.In(run, focus)
 		for j, id in ipairs(route) do
 			local kill = here and Run.Killed(run, id)
 			splits[j] = ns.Duration(kill and kill.at)
 		end
 		return {
-			id = run.id, number = "#" .. i, char = run.char, started = Date(stamp, run.startAt),
+			id = run.id, number = numbers[run] or "", char = run.char, started = Date(stamp, run.startAt),
 			dungeon = Data.Name(Run.Dungeon(run), db), elsewhere = not here or nil,
 			routed = next(Data.Route(db, Run.Dungeon(run))) ~= nil,
 			time = ns.Duration(Run.Time(run, now)), cleared = run.clearAt ~= nil, splits = splits,

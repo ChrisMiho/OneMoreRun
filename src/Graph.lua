@@ -10,6 +10,8 @@ local _, ns = ...
 -- panel graph never groups: it shows single runs, the last PANEL_RUNS unless asked
 -- for all of them.
 --
+-- Only dungeon runs are points: an open world zone entry is not a run.
+--
 -- The average leaves out the open run: it is unfinished, so its gold so far would
 -- drag the line down and the line is what the open run is judged against.
 
@@ -199,13 +201,13 @@ end
 -- 1-based, and only set when the unit is "run".
 function Graph.Points(db, _, opts)
 	opts = opts or {}
-	local runs = Stats.List(db, opts.session) -- read only
+	local runs = Stats.DungeonRuns(db, opts.session) -- read only
 	local model = { unit = "run", avgRuns = 0, points = {} }
 
 	-- The panel's average is its session's; Overview's is always all time, so a
 	-- session picked there is measured against the whole farm.
 	local sum = 0
-	for _, run in ipairs(opts.panel and runs or Stats.List(db, nil)) do
+	for _, run in ipairs(opts.panel and runs or Stats.DungeonRuns(db, nil)) do
 		if run ~= db.open then
 			sum = sum + Run.Market(run)
 			model.avgRuns = model.avgRuns + 1

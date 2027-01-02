@@ -27,6 +27,7 @@ local Farm = {}
 ns.Farm = Farm
 
 Farm.UNKNOWN = Data.UNKNOWN_ZONE -- outdoors where the game gives no zone
+Farm.WORLD = Data.WORLD          -- every zone as one: what Run.Focus gives for open world
 
 function Farm.IsZone(key)
 	return type(key) == "string" and key:sub(1, 5) == "zone:"
