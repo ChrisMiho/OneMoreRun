@@ -256,7 +256,7 @@ end)
   - `Farm.Idle(db, now) -> entries | nil`: when the farm is on and `now - db.lastAt > Run.STALE`, stops the farm at `db.lastAt` (the open stay ends there) and ends the session at that moment; returns what `Farm.Stop` returns. nil otherwise.
   - `Farm.Login(db, now, char) -> entries | nil`: `Farm.Idle`, and a farm started by another character is stopped at `db.lastAt`.
   - `Farm.EndSession(db, now) -> sessionID | nil, entries | nil`: `Farm.Stop` then `Run.EndSession`.
-  - `Farm.Flag(db, outdoors) -> "start" | "end" | "none"`: `"end"` when `db.session` is live; `"start"` when there is none and `outdoors`; else `"none"`.
+  - `Farm.Flag(db, now, outdoors) -> "start" | "end" | "none"`: `"end"` when a farm is on or the session is live (`db.session` set and `now - db.lastAt <= Run.SESSION_GAP`); `"start"` when not and `outdoors`; else `"none"`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -465,7 +465,7 @@ end)
 
 - [ ] **Step 2: Run** the file. Expected: FAIL on `Farm.Summary`.
 - [ ] **Step 3: Implement** the model functions and the View changes. Where a test names a field by a comment, read the real field name in `src/View.lua` and assert on that.
-- [ ] **Step 4: The flag** (`src/UI.lua`). On click and on tooltip, ask `Farm.Flag(ns.db, ns.Tracker.Outdoors())`:
+- [ ] **Step 4: The flag** (`src/UI.lua`). On click and on tooltip, ask `Farm.Flag(ns.db, ns.Now(), ns.Tracker.Outdoors())`:
   - `"start"`: one click calls `ns.Tracker.StartFarm()`; tooltip `Start open world farming` with the line `Counts what you pick up out here, by zone.`
   - `"end"`: today's two-click path, unchanged.
   - `"none"`: today's "No session running." tooltip.
