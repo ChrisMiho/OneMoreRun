@@ -41,7 +41,7 @@ describe("Flavor", function()
 	it("adds up to the run's worth in every flavor", function()
 		local run = farm()
 		assert.equal(25250, Run.Market(run))
-		for _, key in ipairs(Flavor.ORDER) do
+		for key in pairs(Flavor.SEGMENTED) do
 			local _, _, sum = values(Flavor.Bar(run, key))
 			assert.equal(25250, sum, key)
 			assert.is_string(Flavor.TITLES[key])
@@ -114,7 +114,7 @@ describe("Flavor", function()
 	it("never draws more than the run when the saved items disagree with it", function()
 		local run = farm()
 		run.loot[20].wt = 999999
-		for _, key in ipairs(Flavor.ORDER) do
+		for key in pairs(Flavor.SEGMENTED) do
 			local _, _, sum = values(Flavor.Bar(run, key))
 			assert.equal(25250, sum, key)
 		end
@@ -122,15 +122,15 @@ describe("Flavor", function()
 
 	it("draws an empty run as an empty bar", function()
 		Run.Enter(db, T, "Me", false)
-		for _, key in ipairs(Flavor.ORDER) do
+		for key in pairs(Flavor.SEGMENTED) do
 			assert.same({}, Flavor.Bar(db.open, key))
 		end
 	end)
 
 	it("steps through the flavors and wraps", function()
-		assert.same({ "source", "rarity", "type", "sells", "hitters" }, Flavor.ORDER)
+		assert.same({ "source", "rarity", "type", "sells", "hitters", "heat" }, Flavor.ORDER)
 		assert.equal("rarity", Flavor.Next("source"))
-		assert.equal("source", Flavor.Next("hitters"))
+		assert.equal("source", Flavor.Next("heat"))
 		assert.equal("rarity", Flavor.Next(nil))
 		assert.equal("source", Flavor.Valid("nope"))
 		assert.equal("source", Flavor.Valid(nil))
