@@ -149,7 +149,7 @@ local function PrintStats(sessionOnly)
 end
 
 local function PrintRuns(count)
-	local runs = Stats.Runs(ns.db)
+	local runs = Stats.DungeonRuns(ns.db)
 	if #runs == 0 then
 		ns.Print("No runs recorded yet.")
 		return
@@ -190,8 +190,16 @@ local function PrintMobs()
 		ns.Print("No extra mobs looted yet.")
 		return
 	end
-	ns.Print(string.format("Extra mobs looted: %d over %d runs (%.1f a run).",
-		s.trashTotal, s.runs, s.avgTrash or 0))
+	-- The list below counts both, so what came from open world is said apart.
+	local parts = {}
+	if s.runs > 0 then
+		parts[1] = string.format("%d over %s (%.1f a run)", s.trashTotal - s.world.trash, ns.Count(s.runs, "run"),
+			s.avgTrash)
+	end
+	if s.world.trash > 0 then
+		parts[#parts + 1] = s.world.trash .. " in the open world"
+	end
+	ns.Print("Extra mobs looted: " .. table.concat(parts, ", ") .. ".")
 	for _, npc in ipairs(Sorted(s.trash, function(count) return count end)) do
 		print(string.format("  %s: %d", ns.db.npcNames[npc] or Data.mobs[npc] or ("NPC " .. npc), s.trash[npc]))
 	end
@@ -211,7 +219,8 @@ local function PrintLoot()
 			parts[#parts + 1] = s.quality[quality] .. " " .. QUALITY[quality]
 		end
 	end
-	ns.Print(s.itemCount .. " items looted over " .. s.runs .. " runs: " .. table.concat(parts, ", ") .. ".")
+	ns.Print(s.itemCount .. " items looted over " .. ns.Count(s.runs, "run")
+		.. (s.zones > 0 and (" and " .. ns.Count(s.zones, "zone")) or "") .. ": " .. table.concat(parts, ", ") .. ".")
 	for _, key in ipairs(Sorted(s.items, function(item) return item.count end)) do
 		local item = s.items[key]
 		print(string.format("  %s x%d (%s each at a vendor%s)", tostring(item.name), item.count,
@@ -224,11 +233,11 @@ local function PrintLoot()
 			for _, name in ipairs(Sorted(s.gather[kind], function(count) return count end)) do
 				names[#names + 1] = name .. " x" .. s.gather[kind][name]
 			end
-			local casts = s.casts[kind]
-			print(string.format("  %s: %d items%s (%.1f a run) - %s", entry.label,
+			local casts, each = s.casts[kind], s.avgGathered[kind]
+			print(string.format("  %s: %d items%s%s - %s", entry.label,
 				s.gathered[kind],
 				casts > 0 and (" from " .. casts .. (kind == "skin" and " corpses skinned" or " nodes picked")) or "",
-				s.gathered[kind] / s.runs, table.concat(names, ", ")))
+				each and string.format(" (%.1f a run)", each) or "", table.concat(names, ", ")))
 		end
 	end
 	if s.destroyed > 0 then

@@ -314,8 +314,9 @@ end
 --   the instance), both with the zone entries' stays; elapsed (seconds of the sessions,
 --   vendor trips and resets included), perHour (gold over elapsed), insidePerHour, killPerHour
 --   bestClear / bestClearRun, avgClear, lastClear, avgDuration, avgCycle
---   world = { gold, market, trash, buckets }, worldTime: the zone entries' part of the
---   totals. Every per-run average (avgGold, avgTime, ...) is without it.
+--   world = { gold, market, trash, gathered, buckets }, worldTime: the zone entries'
+--   part of the totals. Every per-run average (avgGold, avgTime, avgGathered[key], ...)
+--   is without it, and nil with no dungeon run.
 --   trashTotal, pulls, combat, deaths
 --   bosses[id] = { name, kills, sumAt, bestAt, fights, sumFight, bestFight }
 --   avgMarket; loot[id] = { name, q, n, v, w, wt, b, k, times } over the runs,
@@ -350,13 +351,14 @@ local function NewSum(withLoot)
 		gather = {}, gathered = {}, casts = {},
 		coin = 0, itemValue = 0, vendored = 0, spent = 0, repairs = 0, itemCount = 0,
 		inside = 0, killTime = 0, elapsed = 0,
-		world = { gold = 0, market = 0, trash = 0, buckets = Stats.NewBuckets() }, worldTime = 0,
+		world = { gold = 0, market = 0, trash = 0, gathered = {}, buckets = Stats.NewBuckets() }, worldTime = 0,
 		trashTotal = 0, pulls = 0, combat = 0, deaths = 0,
 		bosses = {}, trash = {}, items = {}, quality = {},
 		loot = {},
 	}
 	for _, entry in ipairs(ns.Data.gathering) do
 		s.gather[entry.key], s.gathered[entry.key], s.casts[entry.key] = {}, 0, 0
+		s.world.gathered[entry.key] = 0
 	end
 	-- spans[session] = { from, to }; dyn = runs whose time runs on with the clock.
 	return {
@@ -401,6 +403,9 @@ local function AddRun(sum, run)
 				for name, count in pairs(tally) do
 					totals[name] = (totals[name] or 0) + count
 					s.gathered[kind] = s.gathered[kind] + count
+					if run.world then
+						s.world.gathered[kind] = s.world.gathered[kind] + count
+					end
 				end
 			end
 		end
@@ -538,7 +543,11 @@ local function Seal(sum)
 	if out.clears > 0 then
 		out.avgClear = sum.sumClear / out.clears
 	end
+	out.avgGathered = {}
 	if out.runs > 0 then
+		for kind, count in pairs(out.gathered) do
+			out.avgGathered[kind] = (count - out.world.gathered[kind]) / out.runs
+		end
 		out.avgGold = (out.gold - out.world.gold) / out.runs
 		out.avgMarket = (out.market - out.world.market) / out.runs
 		out.avgTrash = (out.trashTotal - out.world.trash) / out.runs
@@ -808,12 +817,27 @@ function Stats.Memo(db, key, build)
 	return value
 end
 
-local function AddDungeonLoot(db)
+-- The zone entries of all time, without the dungeon runs.
+local function ZoneEntries(db)
+	local list = {}
+	for _, run in ipairs(Stats.List(db)) do
+		if run.world then
+			list[#list + 1] = run
+		end
+	end
+	return list
+end
+
+local function LootOf(runs)
 	local loot, names = {}, { any = {}, only = {} }
-	for _, run in ipairs(Stats.DungeonRuns(db)) do
+	for _, run in ipairs(runs) do
 		AddLoot(loot, names, run)
 	end
 	return loot
+end
+
+local function AddDungeonLoot(db)
+	return LootOf(Stats.DungeonRuns(db))
 end
 
 -- The all-time loot (as Stats.Compute's) of the dungeon runs alone. READ ONLY.
@@ -889,9 +913,10 @@ Stats.RECORD_MIN_RUNS = 3
 
 -- All-time bests over every saved dungeon run. Gold figures are best-of (Run.Market).
 -- Entries are nil when there is nothing to record. With `dungeon`, the fastest
--- clear is that dungeon's (a clear only compares with its own route); for open world
--- (Farm.WORLD) there is no clear and no fight to record. The lifetime gold and time,
--- and a session's gold per hour, include open world.
+-- clear is that dungeon's (a clear only compares with its own route). For open world
+-- (Farm.WORLD) the bests are over the zone entries instead, never against a dungeon
+-- run, with no clear and no fight. The lifetime gold and time, and a session's gold
+-- per hour, include both whatever `dungeon` is.
 function Stats.Records(db, now, dungeon)
 	local rec = { fastestFight = {}, lifetime = { gold = 0, runs = 0, elapsed = 0 } }
 	local all = Stats.Compute(db, now, nil, { noLoot = true })
@@ -911,8 +936,9 @@ function Stats.Records(db, now, dungeon)
 	end
 
 	local outdoors = dungeon == ns.Farm.WORLD
-	for _, run in ipairs(Stats.DungeonRuns(db)) do
-		local here = not dungeon or Run.In(run, dungeon)
+	local runs = outdoors and ZoneEntries(db) or Stats.DungeonRuns(db)
+	for _, run in ipairs(runs) do
+		local here = not outdoors and (not dungeon or Run.In(run, dungeon))
 		if here and run.clearAt and (not rec.fastestClear or run.clearAt < rec.fastestClear.time) then
 			rec.fastestClear = { time = run.clearAt, runID = run.id, char = run.char }
 		end
@@ -941,7 +967,7 @@ function Stats.Records(db, now, dungeon)
 		end
 	end
 
-	for id, entry in pairs(Stats.DungeonLoot(db)) do
+	for id, entry in pairs(outdoors and LootOf(runs) or Stats.DungeonLoot(db)) do
 		if not entry.countOnly and (not rec.bestDrop or entry.w > rec.bestDrop.w) then
 			rec.bestDrop = { id = id, name = entry.name, q = entry.q, w = entry.w, times = entry.times }
 		end
