@@ -79,7 +79,10 @@ local _, ns = ...
 -- picks (successful Pick Pocket casts), boxes (boxes opened from the bags),
 -- bossLoot = { [npcID] = when looted } (route bosses a loot window showed as a
 -- source; `true` from an early build reads as long ago; absent on older runs: none),
--- landed (the tier its landing moment played, src/Landing.lua; nil until it lands).
+-- landed (the tier its landing moment played, src/Landing.lua; nil until it lands),
+-- world (true for an open world farm; nil on dungeon runs and older saves) and, on a
+-- world run, stays (seconds of finished stays, 0 at first): its time is those plus
+-- the current stay while inside, not start to end, and no copy id splits it.
 
 local Run = {}
 ns.Run = Run
@@ -117,6 +120,9 @@ end
 
 -- Seconds from walking in to walking out (or to `now` while still inside).
 function Run.Duration(run, now)
+	if run.world then
+		return (run.stays or 0) + (run.inside and math.max(0, now - run.lastEntryAt) or 0)
+	end
 	local stop = run.endAt or (run.inside and now) or run.exitAt or run.lastAt or run.startAt
 	return math.max(0, stop - run.startAt)
 end
@@ -162,9 +168,9 @@ local function Family(a, b)
 	return a == b or (da ~= nil and dbase ~= nil and da.instanceID == dbase.instanceID)
 end
 
-local function Start(db, now, char, dungeon)
-	-- The vendor money waiting in db.cashAhead can go to the last closed run.
-	ns.Changed(db, true)
+-- The session a run started at `now` belongs to: the live one, or a new one when
+-- there is none or it has been quiet for longer than SESSION_GAP.
+function Run.Session(db, now)
 	db.sessions = db.sessions or {}
 	if not db.session or not db.lastAt or now - db.lastAt > Run.SESSION_GAP then
 		if db.session and db.lastAt then
@@ -177,14 +183,18 @@ local function Start(db, now, char, dungeon)
 		db.session = { id = db.sessionSeq, startAt = now }
 		db.sessions[db.session.id] = { startAt = now }
 	end
+	return db.session
+end
+
+-- A new run with its number taken, not placed in db.open. It is in db.session,
+-- whatever its age (Run.Session rolls a quiet one); with none, one is started.
+function Run.Blank(db, now, char, dungeon)
+	local session = db.session or Run.Session(db, now)
 	db.runSeq = (db.runSeq or 0) + 1
-	db.resetSeen = nil
-	local cash = db.cashAhead
-	db.cashAhead = nil
-	db.open = {
+	return {
 		id = db.runSeq,
 		dungeon = dungeon or ns.Data.DEFAULT,
-		session = db.session.id,
+		session = session.id,
 		char = char,
 		startAt = now,
 		lastEntryAt = now,
@@ -205,6 +215,17 @@ local function Start(db, now, char, dungeon)
 		combat = 0,
 		deaths = 0,
 	}
+end
+
+local function Start(db, now, char, dungeon)
+	-- The vendor money waiting in db.cashAhead can go to the last closed run.
+	ns.Changed(db, true)
+	Run.Session(db, now)
+	local run = Run.Blank(db, now, char, dungeon)
+	db.open = run
+	db.resetSeen = nil
+	local cash = db.cashAhead
+	db.cashAhead = nil
 	-- Vendor money from while no session was live: a repair just before this run is
 	-- this session's; selling long before it (after ending the last session) was the
 	-- last session's wrap-up, so it goes to the run before.
@@ -282,6 +303,9 @@ end
 -- still belong to the run's gold and to the session's clock, not to this.
 -- A run that never cleared is timed to when the player left.
 function Run.Time(run, now)
+	if run.world then
+		return Run.Duration(run, now)
+	end
 	return run.clearAt or Run.Duration(run, now)
 end
 
@@ -681,7 +705,8 @@ end
 -- closed by a split, if any.
 function Run.Copy(db, now, copy, source, map)
 	local run = db.open
-	if not run or not run.inside or copy == nil then
+	-- A world run has no instance, so a copy id says nothing about it.
+	if not run or not run.inside or run.world or copy == nil then
 		return run
 	end
 	-- From another map: a cast just after zoning out, before the zone check has
