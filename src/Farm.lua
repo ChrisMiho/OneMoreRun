@@ -5,9 +5,9 @@ local _, ns = ...
 -- (spec/Farm_spec.lua). A farm starts only when the player says so.
 --
 -- A zone entry is a run with `world = true`, `dungeon = "zone:<id>"` and `stays`
--- (see the end of the shape in src/Run.lua). There is one per zone per session: it is
--- made on the first pickup in the zone, timed from the arrival, so a zone only
--- passed through makes nothing, and coming back to the zone carries it on.
+-- (see the end of the shape in src/Run.lua). There is one per zone, session and
+-- character: it is made on the first pickup in the zone, timed from the arrival, so a
+-- zone only passed through makes nothing, and coming back to the zone carries it on.
 --
 -- Zone entries never sit in db.open or db.runs. How a dungeon run is resumed, split
 -- or joined (Run.Enter, Run.Copy, Run.Join) is read from those two: with a zone entry
@@ -68,12 +68,19 @@ local function Park(db, now)
 	ns.Changed(db, true)
 end
 
--- Takes this session's closed entry for `zone` out of the closed ones, or nil.
-local function Reopen(db, zone)
+-- Whether `run` is the entry pickups go to now: this zone's, in the live session, by
+-- the character farming.
+local function Current(db, run)
+	return run.dungeon == db.farm.zone and run.char == db.farm.char
+		and db.session ~= nil and run.session == db.session.id
+end
+
+-- Takes the current entry out of the closed ones, or nil when it is not there.
+local function Reopen(db)
 	local closed = db.worldRuns or {}
 	for i = #closed, 1, -1 do
 		local run = closed[i]
-		if db.session and run.session == db.session.id and run.dungeon == zone then
+		if Current(db, run) then
 			table.remove(closed, i)
 			run.endAt = nil
 			ns.Changed(db, true)
@@ -97,16 +104,20 @@ function Farm.Start(db, now, char, key, name)
 end
 
 -- The player is outdoors in zone `key` (Farm.UNKNOWN when nil). Said again for the
--- same zone (a /reload, a sub-area) it changes nothing, so the stay runs on.
+-- same zone (a /reload, a sub-area) the stay runs on; only the name is learned, as it
+-- can become readable a moment late.
 function Farm.Arrive(db, now, key, name)
 	local farm = db.farm
 	local zone = key or Farm.UNKNOWN
-	if not farm or farm.zone == zone then
+	if not farm then
+		return
+	end
+	Data.LearnName(db, key, name)
+	if farm.zone == zone then
 		return
 	end
 	EndStay(farm.run, now)
 	farm.zone, farm.zoneAt = zone, now
-	Data.LearnName(db, key, name)
 	ns.Changed(db)
 end
 
@@ -128,10 +139,18 @@ function Farm.Entry(db, now)
 	if not farm or not farm.zone then
 		return nil
 	end
-	if farm.run and farm.run.dungeon ~= farm.zone then
-		Park(db, now)
+	local open = farm.run
+	if open and not Current(db, open) then
+		if open.inside then
+			-- Still in its zone, but its session is over: its stay ended with the last
+			-- thing it recorded, and the next entry's starts with the new session.
+			Park(db, open.lastAt)
+			farm.zoneAt = math.max(farm.zoneAt, open.exitAt, db.session and db.session.startAt or now)
+		else
+			Park(db, now)
+		end
 	end
-	local run = farm.run or Reopen(db, farm.zone)
+	local run = farm.run or Reopen(db)
 	if not run then
 		run = Run.Blank(db, farm.zoneAt, farm.char, farm.zone)
 		run.world, run.stays = true, 0

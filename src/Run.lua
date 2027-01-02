@@ -562,6 +562,22 @@ local NOT_COUNTS = {
 	entryAt = true, stale = true, copyAt = true,
 }
 
+-- When the last open world zone entry of `session` ended (an open one: was last
+-- touched), or nil when it has none. They are not in db.runs (src/Farm.lua).
+local function ZoneEnd(db, session)
+	local last
+	local function See(run)
+		if run and run.session == session then
+			last = math.max(last or 0, run.endAt or run.lastAt or run.startAt)
+		end
+	end
+	for _, run in ipairs(db.worldRuns or {}) do
+		See(run)
+	end
+	See(db.farm and db.farm.run)
+	return last
+end
+
 -- Joins the open run to the saved run it was started after (it must be a "maybe"
 -- run, see Run.Enter): the player only stepped out and walked back into the same
 -- instance. The saved run is opened again with everything the newer one had (its
@@ -569,7 +585,8 @@ local NOT_COUNTS = {
 -- had never left. `route` (Data.Route) lets the joined kills time the clear.
 -- When the player had ended the session in between, the newer run is the first of
 -- a new session: that session goes and the ended one is live again, so its run,
--- its clock and its kickoff are as they were.
+-- its clock and its kickoff are as they were. Not when the new session has an open
+-- world zone entry: it has farming of its own, so it stays and nothing is joined.
 -- Returns the run, or nil when there is nothing to join.
 function Run.Join(db, now, route)
 	local run = db.open
@@ -587,14 +604,14 @@ function Run.Join(db, now, route)
 			before.entryAt = before.entryAt or before.startAt
 			before.startAt = before.startAt + gap
 		end
-		-- The session it leaves now ends with its last other run, or goes if it had
-		-- none, so the time before the break is not counted there as well.
+		-- The session it leaves now ends with its last other run or zone entry, or goes
+		-- if it had none, so the time before the break is not counted there as well.
 		local old = before.session
 		before.session = run.session
 		before.stale = nil
 		db.sessions = db.sessions or {}
 		if old ~= run.session and db.sessions[old] then
-			local lastEnd
+			local lastEnd = ZoneEnd(db, old)
 			for i = 1, #db.runs - 1 do -- the last saved run is `before` itself
 				local other = db.runs[i]
 				if other.session == old and other.endAt and (not lastEnd or other.endAt > lastEnd) then
@@ -610,7 +627,7 @@ function Run.Join(db, now, route)
 	elseif before.session ~= run.session then
 		db.sessions = db.sessions or {}
 		local ended = db.sessions[before.session]
-		if not ended or not db.session or db.session.id ~= run.session then
+		if not ended or not db.session or db.session.id ~= run.session or ZoneEnd(db, run.session) then
 			return nil
 		end
 		ended.endAt = nil

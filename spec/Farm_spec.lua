@@ -214,4 +214,132 @@ describe("Farm", function()
 		assert.are_not.equal(db.farm.run.id, run.id)
 		assert.is_true(db.runSeq >= db.farm.run.id)
 	end)
+
+	-- Farms a zone and then a dungeon in session 1, idles inside it, and comes back to
+	-- the same copy in session 2, which rejoins the dungeon run.
+	local function rejoin(stop)
+		Run.Enter(db, T, "Me", false, "wc")
+		Run.BossKill(db, T + 10, 3654, "Mutanus the Devourer", {})
+		Run.Leave(db, T + 20)
+		Farm.Start(db, T + 30, "Me", "zone:1428", "Burning Steppes")
+		pick(T + 100)
+		if stop then
+			Farm.Stop(db, T + 200)
+		else
+			Farm.Away(db, T + 200)
+		end
+		Run.Enter(db, T + 200, "Me", false, "brd")
+		Run.Copy(db, T + 210, "A")
+		Run.BossKill(db, T + 220, 9019, "Emperor Dagran Thaurissan", {})
+		assert.is_true(Run.CloseStale(db, T + 5000).stale)
+		Run.Enter(db, T + 5000, "Me", false, "brd")
+		local joined, _, didJoin = Run.Copy(db, T + 5010, "A")
+		assert.is_true(didJoin)
+		assert.equal(2, joined.session)
+	end
+
+	it("keeps a session's end at its zone entry when its dungeon run is rejoined later", function()
+		rejoin(true)
+		assert.equal(1, db.worldRuns[1].session)
+		assert.equal(T + 200, db.sessions[1].endAt) -- not T + 20, the other dungeon run's end
+	end)
+
+	it("counts the open zone entry too when a dungeon run leaves its session", function()
+		rejoin(false)
+		assert.equal(1, db.farm.run.session)
+		assert.equal(T + 100, db.sessions[1].endAt) -- the last thing it recorded
+	end)
+
+	it("keeps a session that holds only a zone entry when its dungeon run is rejoined later", function()
+		Farm.Start(db, T, "Me", "zone:1428", "Burning Steppes")
+		pick(T + 100)
+		Farm.Stop(db, T + 200)
+		Run.Enter(db, T + 210, "Me", false, "brd")
+		Run.Copy(db, T + 220, "A")
+		Run.BossKill(db, T + 230, 9019, "Emperor Dagran Thaurissan", {})
+		Run.CloseStale(db, T + 5000)
+		Run.Enter(db, T + 5000, "Me", false, "brd")
+		local _, _, didJoin = Run.Copy(db, T + 5010, "A")
+		assert.is_true(didJoin)
+		assert.equal(T + 200, db.sessions[1].endAt)
+	end)
+
+	it("does not join back across an ended session once the new one has a zone entry", function()
+		for _, stop in ipairs({ false, true }) do
+			db = { runs = {} }
+			Run.Enter(db, T, "Me", false, "brd")
+			Run.Copy(db, T + 5, "A")
+			Run.BossKill(db, T + 60, 9019, "Emperor Dagran Thaurissan", {})
+			Run.Leave(db, T + 300)
+			Run.EndSession(db, T + 310)
+			local run = Run.Enter(db, T + 400, "Me", false, "brd")
+			assert.equal(1, run.maybe)
+			Run.Leave(db, T + 420)
+			Farm.Start(db, T + 430, "Me", "zone:1428", "Burning Steppes")
+			pick(T + 440)
+			if stop then
+				Farm.Stop(db, T + 500)
+			else
+				Farm.Away(db, T + 500)
+			end
+			Run.Enter(db, T + 500, "Me", false, "brd")
+			assert.is_nil(Run.Join(db, T + 505))
+			local same, _, didJoin = Run.Copy(db, T + 510, "A")
+			assert.is_nil(didJoin)
+			assert.equal(run, same)
+			assert.equal(1, #db.runs)
+			assert.equal(2, db.session.id)
+			assert.equal(2, db.sessionSeq)
+			assert.is_table(db.sessions[2])
+			assert.equal(T + 310, db.sessions[1].endAt)
+		end
+	end)
+
+	it("starts a new entry when the session is no longer the open entry's", function()
+		Farm.Start(db, T, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 100)
+		Run.EndSession(db, T + 200)
+		Run.Session(db, T + 300)
+		pick(T + 400)
+		local old, run = db.worldRuns[1], db.farm.run
+		assert.equal(1, old.session)
+		assert.equal(2, run.session)
+		assert.equal(500, Run.Gold(run))
+		assert.equal(100, Run.Duration(old, T + 400)) -- to its last pickup
+		assert.equal(100, Run.Duration(run, T + 400)) -- from the new session, no second counted twice
+	end)
+
+	it("starts the new session's entry now when the pickup starts the session", function()
+		Farm.Start(db, T, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 100)
+		Run.EndSession(db, T + 200)
+		pick(T + 400)
+		assert.equal(2, db.farm.run.session)
+		assert.equal(T + 400, db.sessions[2].startAt)
+		assert.equal(0, Run.Duration(db.farm.run, T + 400))
+	end)
+
+	it("gives another character its own entry for the same zone", function()
+		Farm.Start(db, T, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 100)
+		Farm.Stop(db, T + 200)
+		Farm.Start(db, T + 300, "Alt", "zone:1449", "Un'Goro Crater")
+		pick(T + 400)
+		assert.equal("Alt", db.farm.run.char)
+		assert.equal(500, Run.Gold(db.farm.run))
+		assert.equal(1, #db.worldRuns)
+		assert.equal("Me", db.worldRuns[1].char)
+		Farm.Stop(db, T + 500)
+		Farm.Start(db, T + 600, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 700)
+		assert.equal("Me", db.farm.run.char)
+		assert.equal(1000, Run.Gold(db.farm.run))
+	end)
+
+	it("learns a zone's name that becomes readable after the arrival", function()
+		Farm.Start(db, T, "Me", "zone:1449", nil)
+		Farm.Arrive(db, T + 60, "zone:1449", "Un'Goro Crater")
+		assert.equal("Un'Goro Crater", ns.Data.Name("zone:1449", db))
+		assert.equal(T, db.farm.zoneAt)
+	end)
 end)
