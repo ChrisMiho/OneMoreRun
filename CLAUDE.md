@@ -1,10 +1,11 @@
 # Stackin'
 
 World of Warcraft: Forever addon (Lua 5.1, Interface 16001) that tracks a gold farm in
-any 5-man dungeon (it began as Maraudon only): run times, boss splits, gold per hour,
-loot by source (bosses, mobs, pickpocket, boxes, gathering), and the extra mobs dragged
-along. The design for the move to any dungeon is
-`docs/superpowers/specs/2026-12-18-any-dungeon-design.md`.
+any 5-man dungeon (it began as Maraudon only) and, when the player starts a farm, in the
+open world: run times, boss splits, gold per hour, loot by source (bosses, mobs,
+pickpocket, boxes, gathering), and the extra mobs dragged along. The design for the move
+to any dungeon is `docs/superpowers/specs/2026-12-18-any-dungeon-design.md`, and for open
+world farming `docs/superpowers/specs/2027-01-02-open-world-farming-design.md`.
 The vision (README `## Vision`): any dungeon, every farming style, and results players
 can share and compare; weigh features against it. Saved account-wide in `StackinDB`. The comment block at the top of each `src/` file
 holds the "why" for that module.
@@ -88,7 +89,17 @@ but not yet played.
   same copy rejoins it after any break, with the break taken out (`Run.Join`).
 - A Pick Pocket loot window is a living creature: it must never count a corpse or a
   boss kill. A loot window from an `Item-` GUID is a box opened from the bags, and is
-  the only loot credited while outside.
+  the only loot a dungeon run is credited with while outside.
+- Zone entries live in `db.farm.run` and `db.worldRuns`, never in `db.open` or `db.runs`
+  (`Farm.Do` swaps one in for a single call): with one there, a herb picked at a dungeon's
+  door would close its run or stop it being rejoined.
+- Outdoors, coin counts only when a loot window showed it (`Source.ClaimCoin`): quests,
+  mail and trades pay out there too.
+- A zone entry is not a run in any count (run totals, gold per run, milestones, the hourly
+  cap, dungeon records). Open world has its own records over entries; gold and time
+  include them.
+- A farm starts only by hand (the flag or `/stackin farm`), never from a zone change: the
+  user calls that "very annoying".
 - An instance holds an hourly slot until an hour after it was last left, not after
   entry (`src/Lockout.lua`; Nova Instance Tracker counts the same). One instance is one
   slot even across a session ended inside (`run.entryAt`).
