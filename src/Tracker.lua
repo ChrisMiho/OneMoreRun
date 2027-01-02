@@ -123,7 +123,7 @@ local function ZoneMap()
 end
 
 -- The zone the player is in, as a key (src/Farm.lua), and its name; nil in an
--- instance. Where the map says nothing, the key is made from the zone's name.
+-- instance. Where the map says nothing, the key comes from the zone's name (Farm.KeyFor).
 function Tracker.CurrentZone()
 	if not Tracker.Outdoors() then
 		return nil, nil
@@ -132,9 +132,9 @@ function Tracker.CurrentZone()
 	text = type(text) == "string" and text ~= "" and text or nil
 	local id, name = ZoneMap()
 	if id then
-		return "zone:" .. id, type(name) == "string" and name ~= "" and name or text
+		return Farm.KeyFor(ns.db, id), type(name) == "string" and name ~= "" and name or text
 	end
-	return text and "zone:" .. text or nil, text
+	return Farm.KeyFor(ns.db, nil, text), text
 end
 
 -- Set once Farm.Login has checked whose farm this is (Tracker.FarmLogin). Until then
@@ -162,6 +162,15 @@ local function Credit(fn, ...)
 		return Farm.Do(db, now, fn, ...)
 	end
 	return fn(db, now, ...)
+end
+
+-- Credit for a fight or a death, which is no pickup: while farming it counts only when
+-- the zone already has its open entry (Farm.Has), else for nothing.
+local function CreditFight(fn)
+	if Farming() and not Farm.Has(ns.db) then
+		return nil
+	end
+	return Credit(fn)
 end
 
 -- Tells the farm where the player is, when one is on. Returns whether that changed.
@@ -218,6 +227,24 @@ local function AnnounceSplit(closed, why)
 	end
 end
 
+-- How many open world zone entries `session` has.
+local function Zones(db, session)
+	local count = 0
+	for _, run in ipairs(ns.Stats.Runs(db, session)) do
+		count = count + (run.world and 1 or 0)
+	end
+	return count
+end
+
+-- Whether Run.Join refuses to join the open "maybe" run only because its session, newer
+-- than the run's before, has open world farming in it.
+local function FarmedSince(db)
+	local open, last = db.open, db.runs[#db.runs]
+	return open ~= nil and open.maybe ~= nil and last ~= nil and last.id == open.maybe
+		and last.session ~= open.session and Zones(db, open.session) > 0
+end
+local NOT_JOINED = "Not joined: you have farmed in the open world since, so this stays a new run."
+
 -- A copy id was seen inside: from a looted creature, or (`source` "cast") from a
 -- spell the player cast. It settles a "maybe" run either way, keeps the run's
 -- first copy, or splits the run when the instance was reset (Run.Copy).
@@ -228,7 +255,10 @@ local function SawCopy(guid, source)
 		return
 	end
 	local maybe = db.open.maybe
-	local had = db.open[source == "cast" and "castCopy" or "copy"]
+	local field = source == "cast" and "castCopy" or "copy"
+	local had = db.open[field]
+	-- The same instance as the run before, but Run.Copy will not join the two.
+	local refused = FarmedSince(db) and db.runs[#db.runs][field] == copy
 	local key = Run.Dungeon(db.open)
 	local loose = Run.Loose(db, key)
 	local run, closed, joined = Run.Copy(db, ns.Now(), copy, source, map)
@@ -243,6 +273,9 @@ local function SawCopy(guid, source)
 	elseif joined then
 		ns.Debug("same instance copy (" .. (source or "loot") .. "): joined run", maybe, "to run", run.id)
 		ns.Print("Same instance as before: carrying on with run #" .. run.id .. ".")
+	elseif maybe and not run.maybe and refused then
+		ns.Debug("same instance copy, not joined to run", maybe, "- farmed since; run", run.id)
+		ns.Print(NOT_JOINED)
 	elseif maybe and not run.maybe then
 		ns.Debug("new instance copy (" .. (source or "loot") .. "): run", run.id, "is a new run")
 		ns.Print("New instance: run #" .. run.id .. " is a new run.")
@@ -588,7 +621,8 @@ local function RecordItem(link, count, retried, source, gathering, bossNpc, farm
 	-- contents may have expired. A boss item keeps which boss it came from.
 	if not source then
 		source, bossNpc = ns.Source.ClaimItem(pool, ns.Now(), ns.ItemID(link), count)
-		farming = Farming() and not (source == "box" and DungeonBox(ns.Now()))
+		-- No zone has bosses: a boss's item is a dungeon's, a roll won after stepping out.
+		farming = Farming() and source ~= "boss" and not (source == "box" and DungeonBox(ns.Now()))
 	end
 	local ok, name, _, quality, _, _, _, subType, _, slot, _, price, classID, subclassID, bindType
 		= pcall(GetItem, link)
@@ -756,6 +790,30 @@ local function OpenCards(corpses, bosses)
 	end
 end
 
+local coinFrom = {} -- [window:guid] = true: the sources of the coin waiting in the pool
+
+-- The coin loot windows showed that is waiting to be claimed, of every kind.
+local function PendingCoin(now)
+	local shown = 0
+	for _, kind in ipairs(ns.Source.KINDS) do
+		shown = shown + ns.Source.Pending(pool, now, kind)
+	end
+	return shown
+end
+
+-- Notes which sources showed coin in this window (FarmCoin counts them). Called before
+-- the window is added to the pool: an empty pool starts the count over.
+local function NoteCoin(now, shown)
+	if PendingCoin(now) == 0 then
+		coinFrom = {}
+	end
+	for _, entry in ipairs(shown) do
+		for _, from in ipairs(not entry.item and entry.sources or {}) do
+			coinFrom[window .. ":" .. from.guid] = true
+		end
+	end
+end
+
 -- What the open loot window shows (`seen`, read by OnLootOpened), for db.open: the open
 -- run or, inside Farm.Do, the zone entry.
 local function LootWindow(db, now, seen)
@@ -771,6 +829,7 @@ local function LootWindow(db, now, seen)
 		SawCopy(corpses[1].guid)
 	end
 	local bosses = Data.Get(Run.Dungeon(db.open), db).bosses
+	NoteCoin(now, shown)
 	ns.Source.Add(pool, now, shown, bosses, pocket and "pick" or nil, window)
 	if box and not boxesSeen[window] then
 		boxesSeen[window] = true
@@ -865,21 +924,19 @@ end
 -- Money
 --------------------------------------------------------------------------
 
--- From this much on, what the windows showed is taken as copper. A client that gives a
--- count instead shows 1 per corpse, which must not cap the coin.
-local SHOWN_COPPER = 100
-
 -- Money gained outdoors while farming. Only coin a loot window showed counts: a quest,
 -- the mail or a trade pays out here too (in a dungeon nothing else does). ClaimCoin
--- calls a gain no window showed "other", so what was shown is asked first.
+-- calls a gain no window showed "other", so what was shown is asked first. No more than
+-- that counts, unless it is only 1 a source: a client may give a count, not copper.
 local function FarmCoin(delta)
-	local now, shown = ns.Now(), 0
-	for _, kind in ipairs(ns.Source.KINDS) do
-		shown = shown + ns.Source.Pending(pool, now, kind)
+	local now = ns.Now()
+	local shown, sources = PendingCoin(now), 0
+	for _ in pairs(coinFrom) do
+		sources = sources + 1
 	end
 	local split
 	if shown > 0 then
-		split = ns.Source.ClaimCoin(pool, now, shown >= SHOWN_COPPER and math.min(delta, shown) or delta)
+		split = ns.Source.ClaimCoin(pool, now, shown > sources and math.min(delta, shown) or delta)
 	end
 	local amount = Farm.Coin(split)
 	if amount <= 0 then
@@ -887,7 +944,7 @@ local function FarmCoin(delta)
 		return
 	end
 	if Farm.Do(ns.db, now, Run.Money, amount, false, split) then
-		ns.Debug("farm coin", ns.Coins(amount), "of", ns.Coins(delta), "shown", shown)
+		ns.Debug("farm coin", ns.Coins(amount), "of", ns.Coins(delta), "shown", shown, "by", sources)
 		if ns.UI then
 			ns.Protect(ns.UI.Gained, "coin", amount)
 		end
@@ -954,6 +1011,11 @@ local function SayZones(entries)
 	end
 end
 
+local function SayIdle(entries)
+	ns.Print(string.format("Open world farming stopped after %d quiet minutes.", Run.STALE / 60))
+	SayZones(entries)
+end
+
 local IDLE_CHECK = 60 -- seconds between looks at whether the farm was forgotten
 local idleWaiting = false
 
@@ -973,8 +1035,7 @@ local function WatchIdle()
 		local entries = Farm.Idle(ns.db, ns.Now())
 		if entries then
 			ns.Debug("farm idle: stopped,", #entries, "zone(s)")
-			ns.Print("Open world farming stopped after 30 quiet minutes.")
-			SayZones(entries)
+			SayIdle(entries)
 			Changed()
 		end
 	end)
@@ -996,9 +1057,12 @@ function Tracker.FarmLogin()
 	elseif entries then
 		ns.Debug("farm stopped at login:", idle and "idle" or "another character's")
 		ns.After(1, function() -- once the chat is up
-			ns.Print(idle and "Open world farming stopped after 30 quiet minutes."
-				or "Open world farming stopped: another character had started it.")
-			SayZones(entries)
+			if idle then
+				SayIdle(entries)
+			else
+				ns.Print("Open world farming stopped: another character had started it.")
+				SayZones(entries)
+			end
 		end)
 	end
 end
@@ -1051,21 +1115,6 @@ end
 -- The panel's buttons
 --------------------------------------------------------------------------
 
--- Whether Run.Join refuses to join the open "maybe" run only because its session, newer
--- than the run's before, has open world farming in it.
-local function FarmedSince(db)
-	local open, last = db.open, db.runs[#db.runs]
-	if not (open and open.maybe and last and last.id == open.maybe and last.session ~= open.session) then
-		return false
-	end
-	for _, run in ipairs(ns.Stats.Runs(db, open.session)) do
-		if run.world then
-			return true
-		end
-	end
-	return false
-end
-
 -- The player says the open run is the same instance as the run before (the panel's
 -- "Same run?", /stackin same): the two are joined (Run.Join).
 function Tracker.SameRun()
@@ -1076,7 +1125,7 @@ function Tracker.SameRun()
 		ns.Debug("joined run", maybe, "to run", run.id, "by hand")
 		ns.Print("Joined: run #" .. run.id .. " carries on.")
 	elseif FarmedSince(db) then
-		ns.Print("Not joined: you have farmed in the open world since, so this stays a new run.")
+		ns.Print(NOT_JOINED)
 	else
 		ns.Print("Nothing to join: that is for a run started by walking back into the same dungeon.")
 	end
@@ -1108,12 +1157,13 @@ function Tracker.NewSession()
 		return
 	end
 	local s = ns.Stats.Compute(db, ns.Now(), db.session.id, { noLoot = true })
-	local _, entries = Farm.EndSession(db, ns.Now())
+	local id, entries = Farm.EndSession(db, ns.Now())
 	-- Best of vendor and auction, as the screens show it; "est" when auction prices raised it.
 	local est = s.market > s.gold and " est" or ""
 	local what = ns.Count(s.runs, "run")
-	if s.zones > 0 then
-		what = (s.runs > 0 and (what .. " and ") or "") .. ns.Count(s.zones, "zone")
+	local zones = Zones(db, id) -- asked now: an entry with nothing in it is gone
+	if zones > 0 then
+		what = (s.runs > 0 and (what .. " and ") or "") .. ns.Count(zones, "zone")
 	end
 	ns.Print(string.format("Session ended: %s in %s, %s%s, %s%s an hour. Your next run starts a new one.",
 		what, ns.Duration(s.elapsed), ns.Money(s.market), est,
@@ -1143,6 +1193,37 @@ end
 -- Wiring
 --------------------------------------------------------------------------
 
+-- The zone check again, for a farm outdoors; in an instance it does nothing, so a
+-- dungeon run sees no more zone checks than without a farm.
+local function CheckFarmZone()
+	if Farm.On(ns.db) and Tracker.Outdoors() then
+		Tracker.CheckZone()
+	end
+end
+
+-- The map can still be the old zone's, or unreadable, when the zone event fires: a farm
+-- asks again a moment later. What was picked up in between stays where it was filed.
+local ZONE_LATE = 2
+local function RecheckZone()
+	local db = ns.db
+	if not Farm.On(db) then
+		return
+	end
+	local at, before = ns.Now(), db.farm.zone
+	ns.After(ZONE_LATE, function()
+		CheckFarmZone()
+		local farm = ns.db.farm
+		if not farm or farm.zone == before then
+			return
+		end
+		ns.Debug("farm zone settled late:", before, "to", farm.zone)
+		local run = farm.run
+		if run and run.dungeon == before and run.lastAt >= at then
+			ns.Debug("farm: pickups may be filed under the wrong zone,", before)
+		end
+	end)
+end
+
 function Tracker.Start()
 	ns.On("PLAYER_ENTERING_WORLD", function()
 		lastMoney = ns.Call(GetMoney) or lastMoney
@@ -1158,11 +1239,14 @@ function Tracker.Start()
 	end)
 	ns.On("ZONE_CHANGED_NEW_AREA", function()
 		Tracker.CheckZone()
+		RecheckZone()
 		ns.LeadBar.Check()
 	end)
 	-- Moving about inside: the map id that tells SM's wings apart can arrive late.
 	-- It fires everywhere; CheckZone redraws only when something changed.
 	ns.On("ZONE_CHANGED_INDOORS", Tracker.CheckZone)
+	-- Sub-areas, outdoors: only for a farm, whose map can change without the event above.
+	ns.On("ZONE_CHANGED", CheckFarmZone)
 
 	ns.On("CHAT_MSG_SYSTEM", function(text)
 		text = ns.Plain(text)
@@ -1271,21 +1355,15 @@ function Tracker.Start()
 	ns.On("PLAYER_LOGOUT", ns.LeadBar.Logout)
 
 	ns.On("PLAYER_REGEN_DISABLED", function()
-		Credit(Run.CombatStart)
+		CreditFight(Run.CombatStart)
 	end)
 	ns.On("PLAYER_REGEN_ENABLED", function()
-		local zone = ns.db.farm and ns.db.farm.run
-		-- A fight that began in another zone (or before the farm) has nothing to end here,
-		-- and must not make an entry for this one.
-		if Farming() and not (zone and zone.combatSince) then
-			return
-		end
-		if Credit(Run.CombatEnd) then
+		if CreditFight(Run.CombatEnd) then
 			Changed()
 		end
 	end)
 	ns.On("PLAYER_DEAD", function()
-		if Credit(Run.Death) then
+		if CreditFight(Run.Death) then
 			Changed()
 		end
 	end)

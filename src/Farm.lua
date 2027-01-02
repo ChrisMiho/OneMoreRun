@@ -37,6 +37,30 @@ function Farm.On(db)
 	return db.farm ~= nil
 end
 
+-- The key of a zone, from its map id or, when only its `name` could be read, from the
+-- names learned: the zone the farm is in when it has that name, else the lowest map id
+-- that has. So one zone is not filed under two keys. nil with neither.
+function Farm.KeyFor(db, id, name)
+	if id then
+		return "zone:" .. id
+	elseif not name then
+		return nil
+	end
+	local learned = type(db.learned) == "table" and db.learned or {}
+	local here = db.farm and db.farm.zone
+	if here and learned[here] and learned[here].name == name then
+		return here
+	end
+	local found
+	for key, entry in pairs(learned) do
+		local known = type(key) == "string" and tonumber(key:match("^zone:(%d+)$"))
+		if known and entry.name == name and (not found or known < found) then
+			found = known
+		end
+	end
+	return "zone:" .. (found or name)
+end
+
 -- The player left the entry's zone at `now`: its current stay is added up.
 local function EndStay(run, now)
 	if not run or not run.inside then
@@ -74,6 +98,13 @@ end
 local function Current(db, run)
 	return run.dungeon == db.farm.zone and run.char == db.farm.char
 		and db.session ~= nil and run.session == db.session.id
+end
+
+-- Whether the zone the player is in already has its open entry. A fight or a death is
+-- no pickup: it counts only then, and never makes an entry or closes another zone's.
+function Farm.Has(db)
+	local farm = db.farm
+	return farm ~= nil and farm.zone ~= nil and farm.run ~= nil and Current(db, farm.run)
 end
 
 -- Takes the current entry out of the closed ones, or nil when it is not there.

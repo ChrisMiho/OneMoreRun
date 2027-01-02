@@ -435,4 +435,51 @@ describe("Farm", function()
 		assert.equal(0, Farm.Coin({}))
 		assert.equal(350, Farm.Coin({ mob = 300, box = 50 }))
 	end)
+
+	it("knows whether the zone already has its open entry", function()
+		assert.is_false(Farm.Has(db))
+		Farm.Start(db, T, "Me", "zone:1449", "Un'Goro Crater")
+		assert.is_false(Farm.Has(db)) -- nothing picked up yet
+		pick(T + 10)
+		assert.is_true(Farm.Has(db))
+		local run, seq = db.farm.run, db.runSeq
+		Farm.Arrive(db, T + 20, "zone:1446", "Tanaris")
+		assert.is_false(Farm.Has(db)) -- the open entry is the last zone's
+		assert.equal(run, db.farm.run)
+		assert.equal(seq, db.runSeq)
+		Farm.Arrive(db, T + 30, "zone:1449", "Un'Goro Crater")
+		assert.is_true(Farm.Has(db))
+		Farm.Away(db, T + 40)
+		assert.is_false(Farm.Has(db))
+	end)
+
+	it("has no entry for another session or character", function()
+		Farm.Start(db, T, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 10)
+		db.session = { id = 99, startAt = T + 20 }
+		assert.is_false(Farm.Has(db))
+		db.session = { id = db.farm.run.session, startAt = T }
+		assert.is_true(Farm.Has(db))
+		db.farm.char = "Alt"
+		assert.is_false(Farm.Has(db))
+	end)
+
+	it("keys a zone by its map id, or by a name it has learned", function()
+		assert.is_nil(Farm.KeyFor(db, nil, nil))
+		assert.equal("zone:1446", Farm.KeyFor(db, 1446, "Tanaris"))
+		assert.equal("zone:Tanaris", Farm.KeyFor(db, nil, "Tanaris"))
+		ns.Data.LearnName(db, "zone:Tanaris", "Tanaris")
+		ns.Data.LearnName(db, "zone:1446", "Tanaris")
+		ns.Data.LearnName(db, "i999", "Silithus") -- a learned dungeon is no zone
+		assert.equal("zone:1446", Farm.KeyFor(db, nil, "Tanaris"))
+		assert.equal("zone:Silithus", Farm.KeyFor(db, nil, "Silithus"))
+	end)
+
+	it("keeps the zone the farm is in when only its name is readable", function()
+		ns.Data.LearnName(db, "zone:1", "Dalaran")
+		Farm.Start(db, T, "Me", "zone:2", "Dalaran") -- two maps with one name
+		assert.equal("zone:2", Farm.KeyFor(db, nil, "Dalaran"))
+		Farm.Arrive(db, T + 10, "zone:3", "Tanaris")
+		assert.equal("zone:1", Farm.KeyFor(db, nil, "Dalaran"))
+	end)
 end)
