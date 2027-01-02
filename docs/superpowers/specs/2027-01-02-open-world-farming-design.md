@@ -214,7 +214,10 @@ to the session's market worth.
 
 ## Saved data
 
-- `db.farm` as above. Runs gain `world` (true or nil) and `stays` (seconds from stays
+- `db.farm` as above, which also holds the zone the player is in and the open zone
+  entry. Closed zone entries are kept in their own list (`db.worldRuns`), never in
+  `db.runs`, so the dungeon rules read the same data with or without a farm (settled
+  while planning). A zone entry has `world = true` and `stays` (seconds from stays
   already finished; the current stay is timed from `lastEntryAt`). Zone names are saved
   beside learned dungeon names.
 - Older saves load unchanged: no run has `world`, and `db.farm` is nil.
@@ -223,8 +226,7 @@ to the session's market worth.
 
 - The exact calls for the zone id and name on Forever, after grepping the installed
   addons for a working example.
-- How a world entry from earlier in the session is reopened (moved back from `db.runs`)
-  and how stats caches are told.
+- How stats caches are told when a zone entry is closed or reopened.
 - The heat bar's cell count and drawing, within the panel's existing bar.
 - Names and layout of the Open World entry on each tab, following the existing tabs.
 - The order of work. A sensible cut: the farm flag and zone entries with tests, then
