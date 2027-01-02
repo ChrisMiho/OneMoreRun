@@ -209,3 +209,46 @@ function Farm.Stop(db, now)
 	end)
 	return entries
 end
+
+-- A farm nobody touched for Run.STALE was forgotten: it and its session end with the
+-- last thing recorded, not at `now`. Returns what Farm.Stop does, or nil.
+function Farm.Idle(db, now)
+	if not db.farm or not db.lastAt or now - db.lastAt <= Run.STALE then
+		return nil
+	end
+	local at = db.lastAt
+	local entries = Farm.Stop(db, at)
+	Run.EndSession(db, at)
+	return entries
+end
+
+-- The player logged in as `char`. Besides Farm.Idle, a farm another character left
+-- on is stopped before this one can be credited to it. Returns as Farm.Stop does.
+function Farm.Login(db, now, char)
+	local entries = Farm.Idle(db, now)
+	if entries then
+		return entries
+	end
+	if db.farm and db.farm.char ~= char then
+		return Farm.Stop(db, db.lastAt or now)
+	end
+	return nil
+end
+
+-- Ends the farm, then the session. Returns the session's id (nil with none live) and
+-- what Farm.Stop returns.
+function Farm.EndSession(db, now)
+	-- A session already quiet ended when it was last touched (Run.EndSession), and no
+	-- stay runs past that.
+	local quietAt = db.lastAt and now - db.lastAt > Run.SESSION_GAP and db.lastAt
+	local entries = Farm.Stop(db, quietAt or now)
+	return Run.EndSession(db, now), entries
+end
+
+-- What the flag button does: "end" the live session, "start" a farm, or "none".
+function Farm.Flag(db, outdoors)
+	if db.session then
+		return "end"
+	end
+	return outdoors and "start" or "none"
+end
