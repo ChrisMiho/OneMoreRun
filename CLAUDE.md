@@ -32,7 +32,7 @@ runs both. When reporting work as done, show the command you ran and its result.
 ## Verifying in game
 
 Agents cannot run the game. Lint and tests cover `src/Run.lua`, `src/Stats.lua`,
-`src/Data.lua`, `src/Source.lua` and the parsing in `src/Util.lua`; everything in `src/Tracker.lua` and `src/UI.lua` is only proven
+`src/Data.lua`, `src/Source.lua`, `src/Farm.lua` and the parsing in `src/Util.lua`; everything in `src/Tracker.lua` and `src/UI.lua` is only proven
 by a real run. After installing, tell the user what to do in game and what they should
 see (`/stackin debug` prints each tracked event), and say plainly when a change is installed
 but not yet played.

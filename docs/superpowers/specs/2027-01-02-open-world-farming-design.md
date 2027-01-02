@@ -1,7 +1,8 @@
 # Open world farming
 
-Date: 2027-01-02. Status: design agreed in conversation, not built. Decisions are the
-user's where marked (theirs); the rest are mine for them to correct.
+Date: 2027-01-02. Status: built on `feat/open-world` on 2027-01-02, not played in game
+yet. Decisions are the user's where marked (theirs); the rest are mine for them to
+correct.
 
 ## Intent
 
@@ -161,6 +162,9 @@ Un'Goro, and the rule that the bar adds up keeps holding.
   farm on, and there is a test for the herb-at-the-entrance case.
 - The session's clock and gold per hour cover both, as they cover several dungeons now.
 - Ending the session from inside a dungeon ends the farm too.
+- With no live dungeon run, vendor money and repairs during a farm go to the open zone
+  entry, else to the session's newest one, else to the next one made, and a vendor
+  keeps the farm alive.
 
 ### Where it shows
 
