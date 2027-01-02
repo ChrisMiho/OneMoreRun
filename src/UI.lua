@@ -15,7 +15,9 @@ local _, ns = ...
 --   2. the session's gold per hour, large, and its change against the all-time rate;
 --   3. this run's gold ("est" when auction prices raised it) and the last split, or "Same
 --      run?" while walking back in alive has not yet said whether it is a new run;
---   4. a bar of this run's gold by source, with a legend; hovering it lists each source;
+--   4. a bar of this run's gold by source, with a legend; hovering it lists each source, and
+--      a click moves to the next view (src/Flavor.lua). The heat view is cells on a fixed
+--      value scale, coloured by how many pickups landed there, with the average marked;
 --   5. a 46 px strip of gold per run (View.Graph, drawn by src/Chart.lua's "mini" style):
 --      the last 12 runs, or the whole session through the small switch at its top-left,
 --      and under it a 12 px tab that folds the strip away. Both choices are saved
@@ -76,6 +78,7 @@ ns.UI = UI
 local WIDTH, PAD, HEADER = View.PANEL_WIDTH, 9, 22
 local INNER = WIDTH - PAD * 2      -- the bar's width
 local ICON, BAR_HEIGHT = 14, 7
+local MARK = 2                     -- px wide: the average's line on the heat bar
 local BODY_FULL, BODY_RATE = 86, 38 -- body height with a run open, and with only the rate
 local BODY_IDLE = 26               -- body height for the idle ledger's one line
 local GRAPH, FOLD = 46, 12         -- the graph strip's height and the fold tab's
@@ -993,11 +996,15 @@ local function BuildRun(body)
 	w.barBg = Solid(bar, "BACKGROUND")
 	w.barBg:SetAllPoints()
 	w.barBg:SetColorTexture(1, 1, 1, 0.06)
-	w.segs = {}
+	w.segs, w.cells = {}, {}
+	w.mark = Solid(bar, "OVERLAY")
+	w.mark:SetSize(MARK, BAR_HEIGHT)
+	w.mark:Hide()
 	w.shine = Shine(bar, 50, BAR_HEIGHT, 0.45)
 	w.shine:SetPoint("RIGHT", bar, "LEFT")
 	w.shineAnim = Sweep(w.shine, INNER + 50, 0.9)
 	w.legend = {}
+	w.scale = { low = Text(body, 9), high = Text(body, 9), average = Text(body, 9) }
 end
 
 -- The fold tab's arrow takes `c` (the hover lifts it).
@@ -1361,8 +1368,65 @@ local function LegendText(seg, flavor)
 	return text
 end
 
--- Segment widths from the values, rounded so they meet edge to edge.
-local function DrawBar(bar, flavor)
+-- The heat view (View.Panel's heat; nil hides it): equal cells from the theme's cool to
+-- its hot colour, one nothing landed in left as the empty bar, a line at the average, and
+-- under the bar the scale's ends with the average as near its line as they leave room for.
+local function DrawHeat(heat)
+	local cells = heat and heat.cells or {}
+	local cool, hot, left = theme.heatCool, theme.heatHot, 0
+	for i, share in ipairs(cells) do
+		local tex = w.cells[i]
+		if not tex then
+			tex = Solid(w.bar, "ARTWORK")
+			w.cells[i] = tex
+		end
+		local right = math.floor(i / #cells * INNER + 0.5)
+		tex:SetShown(share > 0)
+		if share > 0 then
+			tex:ClearAllPoints()
+			tex:SetPoint("TOPLEFT", w.bar, "TOPLEFT", left, 0)
+			tex:SetSize(right - left, BAR_HEIGHT)
+			Fill(tex, {
+				cool[1] + (hot[1] - cool[1]) * share, cool[2] + (hot[2] - cool[2]) * share,
+				cool[3] + (hot[3] - cool[3]) * share,
+			})
+		end
+		left = right
+	end
+	for i = #cells + 1, #w.cells do
+		w.cells[i]:Hide()
+	end
+
+	local at, scale = heat and heat.at, w.scale
+	w.mark:SetShown(at ~= nil)
+	scale.low:SetShown(heat ~= nil)
+	scale.high:SetShown(heat ~= nil)
+	scale.average:SetShown(at ~= nil)
+	if not heat then
+		return
+	end
+	for key, fs in pairs(scale) do
+		fs:SetText(key == "average" and (at and "avg " .. heat.average or "") or heat[key])
+		Ink(fs, key == "average" and theme.text or theme.muted)
+		fs:ClearAllPoints()
+	end
+	scale.low:SetPoint("TOPLEFT", w.bar, "BOTTOMLEFT", 0, -4)
+	scale.high:SetPoint("TOPRIGHT", w.bar, "BOTTOMRIGHT", 0, -4)
+	if at then
+		Fill(w.mark, theme.text)
+		w.mark:ClearAllPoints()
+		w.mark:SetPoint("TOPLEFT", w.bar, "TOPLEFT", math.floor(at * (INNER - MARK) + 0.5), 0)
+		local width = scale.average:GetStringWidth()
+		local from = scale.low:GetStringWidth() + 8
+		local to = INNER - scale.high:GetStringWidth() - 8 - width
+		scale.average:SetPoint("TOPLEFT", w.bar, "BOTTOMLEFT", math.max(from, math.min(at * INNER - width / 2, to)), -4)
+	end
+end
+
+-- Segment widths from the values, rounded so they meet edge to edge. `heat` is the
+-- heat view's figures, which has no segments.
+local function DrawBar(bar, flavor, heat)
+	DrawHeat(heat)
 	local total = 0
 	for _, seg in ipairs(bar) do
 		total = total + seg.value
@@ -1746,7 +1810,7 @@ local function Draw(p, now)
 		w.splitName:SetText("")
 	end
 	ShowWaiting(waiting)
-	DrawBar(p.bar or {}, p.flavor)
+	DrawBar(p.bar or {}, p.flavor, p.heat)
 	w.body:SetHeight(BODY_FULL)
 	frame:SetHeight(HEADER + 3 + BODY_FULL + DrawGraph())
 end
@@ -1839,7 +1903,8 @@ function UI.LedgerTooltip(owner)
 	GameTooltip:Show()
 end
 
--- The bar's tooltip: each segment's gold and share, then the vendor-only total.
+-- The bar's tooltip: each segment's gold and share, then the vendor-only total; on the
+-- heat view the average, the count and the scale instead.
 function UI.BarTooltip(owner)
 	local p = model
 	if not p or not p.runID then
@@ -1851,8 +1916,17 @@ function UI.BarTooltip(owner)
 		local c = SegColour(seg.colourKey)
 		GameTooltip:AddDoubleLine(seg.label, seg.gold .. "  " .. seg.pct, c[1], c[2], c[3], 1, 1, 1)
 	end
-	local m = theme.muted
-	GameTooltip:AddDoubleLine("Vendor only", p.vendorOnly, m[1], m[2], m[3], 1, 1, 1)
+	local m, heat = theme.muted, p.heat
+	if heat then
+		local cool, hot = theme.heatCool, theme.heatHot
+		GameTooltip:AddDoubleLine("Average pickup", heat.average or "-", m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Picked up", heat.count, m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Left end", heat.low .. " or less each", m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Right end", heat.high .. " or more each", m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Few pickups", "Most pickups", cool[1], cool[2], cool[3], hot[1], hot[2], hot[3])
+	else
+		GameTooltip:AddDoubleLine("Vendor only", p.vendorOnly, m[1], m[2], m[3], 1, 1, 1)
+	end
 	if p.est then
 		GameTooltip:AddLine("Includes auction prices (est)", m[1], m[2], m[3])
 	end

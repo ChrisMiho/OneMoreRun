@@ -292,6 +292,23 @@ local function Bar(run, flavor)
 	return bar
 end
 
+-- A whole-coin value as an end of the heat scale is labelled: "1s", "10g".
+local function ScaleEnd(copper)
+	return copper >= 10000 and copper / 10000 .. "g" or copper / 100 .. "s"
+end
+
+-- The heat view (Flavor.Heat) for the panel: { cells = heats 0 .. 1, at = where the
+-- average sits (0 .. 1) and average its text, both nil with no items, count = "41 items",
+-- low / high = the scale's ends }.
+local function Heat(run)
+	local heat, scale = ns.Flavor.Heat(run), ns.Flavor.HEAT
+	return {
+		cells = heat.cells, at = heat.at, average = heat.average and Money(heat.average),
+		count = heat.count .. (heat.count == 1 and " item" or " items"),
+		low = ScaleEnd(scale.min), high = ScaleEnd(scale.max),
+	}
+end
+
 local DOT = " \194\183 " -- a middle dot between spaces (UTF-8), as the ribbons use
 
 -- How long until a slot frees, as the tooltip says it: "1h 00m" from an hour,
@@ -541,6 +558,8 @@ end
 -- no run in progress, when the panel shows the wait in place of the timer.
 -- `char` (optional) is the logged-in character, whose cap is shown when no run
 -- is open; an open run's character always wins.
+-- bar is the run's gold as the chosen view (flavor, barTitle) splits it: segments, each
+-- with its gold, share and pct as text. The heat view is no split: bar is {} and heat has it.
 -- While the open run is its session's only run: ghost (View.Kickoff's, the strip's
 -- faint "last session" line, until the session's own graph has two points), and
 -- until that run lands also kickoff (View.Kickoff), shown in place of the rate, with
@@ -620,6 +639,7 @@ function View.Panel(db, now, char, outdoors)
 		p.barTitle = p.barTitle:gsub("([Tt])his run", "%1his zone")
 	end
 	p.bar = Bar(run, p.flavor)
+	p.heat = p.flavor == "heat" and Heat(run) or nil
 	if #sessionRuns == 1 and not run.world then
 		local k = View.Kickoff(db, now)
 		p.ghost = k.ghost

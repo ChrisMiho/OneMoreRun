@@ -194,6 +194,49 @@ describe("stand-in world", function()
 		NoErrors(world)
 	end)
 
+	it("clicks the loot bar through every view, in a dungeon run and in a zone", function()
+		local world = Loaded()
+		local ns, hud = world.ns, world.env.StackinHUD
+		local bar = world:Find(function(obj)
+			return obj._kind == "Button" and obj:GetHeight() == 7
+		end, hud)
+		local function Round()
+			ns.db.hud.flavor = nil
+			ns.UI.Refresh()
+			world:Advance(1)
+			world:Hover(bar)
+			for _ = 1, #ns.Flavor.ORDER do
+				world:Click(bar)
+				world:Advance(1)
+				local flavor = ns.db.hud.flavor
+				local heat = flavor == "heat"
+				-- The scale and the average show on the heat view and go with it.
+				assert.are.equal(heat, world:FindText("^1s$", hud) ~= nil, flavor)
+				assert.are.equal(heat, world:FindText("^avg %d", hud) ~= nil, flavor)
+				assert.are.equal(heat, world:FindText("^10g or more each$", world.env.GameTooltip) ~= nil, flavor)
+			end
+			assert.are.equal("source", ns.db.hud.flavor)
+		end
+		Round()
+		world.state.instance, world.state.zone = nil, "Un'Goro Crater"
+		world:Fire("PLAYER_ENTERING_WORLD", false, false)
+		world:Advance(5)
+		ns.Farm.Start(ns.db, ns.Now(), ns.db.open.char, "zone:1449", "Un'Goro Crater")
+		ns.Farm.Do(ns.db, ns.Now(), ns.Run.Loot, {
+			id = 8846, name = "Gromsblood", quality = 1, count = 2, value = 250, source = "herb", kind = "herb",
+		})
+		Round()
+		assert.is_not_nil(world:FindText("^Zone$", hud))
+		-- A run with no items: the scale alone.
+		ns.db.farm.run.loot = {}
+		ns.db.hud.flavor = "heat"
+		ns.UI.Refresh()
+		world:Advance(1)
+		assert.is_not_nil(world:FindText("^10g$", hud))
+		assert.is_nil(world:FindText("^avg", hud))
+		NoErrors(world)
+	end)
+
 	it("reports a global the stand-in lacks", function()
 		local world = Loaded()
 		local _ = world.env.NoSuchGlobalAnywhere

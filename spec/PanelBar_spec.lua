@@ -1,11 +1,13 @@
--- What a zone keeps of the panel's rate and timer (View.Panel).
+-- What View.Panel hands the loot bar for the two views that are not a split of the run
+-- (src/Flavor.lua): the value heat and the session by place; and what a zone keeps of
+-- the panel's rate and timer.
 describe("Panel bar", function()
-	local ns, Run, Farm, View, db
+	local ns, Run, Farm, View, Flavor, db
 	local T = 1000000
 
 	before_each(function()
 		ns = LoadModel()
-		Run, Farm, View = ns.Run, ns.Farm, ns.View
+		Run, Farm, View, Flavor = ns.Run, ns.Farm, ns.View, ns.Flavor
 		db = { runs = {}, hud = {} }
 	end)
 
@@ -32,6 +34,59 @@ describe("Panel bar", function()
 		end
 		Farm.Do(db, at + 10, Run.Loot, item(2, 1, value))
 	end
+
+	describe("by value", function()
+		before_each(function()
+			db.hud.flavor = "heat"
+		end)
+
+		it("carries the heats, the mark and its words for a dungeon run", function()
+			Run.Enter(db, T, "Me", false, "maraudon")
+			Run.Loot(db, T + 10, item(1, 40, 1200))
+			Run.Loot(db, T + 20, item(2, 1, 200000))
+			local p = View.Panel(db, T + 30)
+			local model = Flavor.Heat(db.open)
+			assert.equal("heat", p.flavor)
+			assert.equal("This run's pickups by value", p.barTitle)
+			assert.same({}, p.bar)
+			assert.equal(Flavor.HEAT.cells, #p.heat.cells)
+			assert.same(model.cells, p.heat.cells)
+			assert.equal(model.at, p.heat.at)
+			assert.equal(ns.Gold(model.average), plain(p.heat.average))
+			assert.equal("41 items", p.heat.count)
+			assert.equal("1s", p.heat.low)
+			assert.equal("10g", p.heat.high)
+		end)
+
+		it("does the same for a zone", function()
+			zone(T, "zone:1449", "Un'Goro Crater", 1200)
+			local p = View.Panel(db, T + 30, "Me", true)
+			assert.equal("This zone's pickups by value", p.barTitle)
+			assert.equal("1 item", p.heat.count)
+			assert.equal("12s 00c", plain(p.heat.average))
+			assert.equal(1, p.heat.cells[9])
+		end)
+
+		it("has no mark and no heat in a run with no items", function()
+			Run.Enter(db, T, "Me", false, "maraudon")
+			Run.Money(db, T + 10, 500, false)
+			local p = View.Panel(db, T + 30)
+			assert.is_nil(p.heat.at)
+			assert.is_nil(p.heat.average)
+			assert.equal("0 items", p.heat.count)
+			for _, heat in ipairs(p.heat.cells) do
+				assert.equal(0, heat)
+			end
+		end)
+
+		it("is only there when it is the view chosen", function()
+			dungeon(T, 500)
+			db.hud.flavor = "source"
+			assert.is_nil(View.Panel(db, T + 30).heat)
+			db.hud.flavor = "zones"
+			assert.is_nil(View.Panel(db, T + 30).heat)
+		end)
+	end)
 
 	it("keeps the session's rate in a zone with nothing picked up yet", function()
 		zone(T, "zone:1449", "Un'Goro Crater", 1000)
