@@ -108,30 +108,31 @@ end
 local function PrintStats(sessionOnly)
 	local db, now = ns.db, ns.Now()
 	local s = Stats.Compute(db, now, sessionOnly and db.session and db.session.id or nil)
-	if s.runs == 0 then
+	local hasRuns = s.runs > 0 -- without, only zones were farmed: no "a run" figures
+	if not hasRuns and s.zones == 0 then
 		ns.Print("No runs recorded yet. Walk into a dungeon to start one.")
 		return
 	end
-	ns.Print((sessionOnly and "This session" or "All time") .. ": " .. s.runs .. " runs, "
-		.. s.clears .. " full clears.")
+	ns.Print((sessionOnly and "This session" or "All time") .. ": "
+		.. (hasRuns and (s.runs .. " runs, " .. s.clears .. " full clears.") or (ns.Count(s.zones, "zone") .. " farmed.")))
 	print("  Gold: " .. ns.Money(s.gold) .. " (coin " .. ns.Money(s.coin) .. ", items at vendor price "
-		.. ns.Money(s.itemValue) .. "), " .. ns.Money(s.avgGold) .. " a run.")
+		.. ns.Money(s.itemValue) .. ")" .. (hasRuns and (", " .. ns.Money(s.avgGold) .. " a run") or "") .. ".")
 	print("  Per hour: " .. (s.perHour and ns.Money(s.perHour) or "-") .. " over " .. ns.Duration(s.elapsed)
-		.. " played; " .. (s.killPerHour and ns.Money(s.killPerHour) or "-")
-		.. " counting only the " .. ns.Duration(s.killTime) .. " of run time.")
+		.. " played" .. (hasRuns and ("; " .. (s.killPerHour and ns.Money(s.killPerHour) or "-")
+		.. " counting only the " .. ns.Duration(s.killTime) .. " of run time") or "") .. ".")
 	if s.market > s.gold then
 		print("  With auction prices where they beat the vendor: " .. ns.Money(s.market) .. ", "
 			.. (s.marketPerHour and ns.Money(s.marketPerHour) or "-") .. " an hour.")
 	end
 	local known = db.open and db.profs[db.open.char]
 	local hours = s.elapsed / 3600
-	print("  Where it came from - vendor / auction value, share, a run, an hour:")
+	print("  Where it came from - vendor / auction value, share, " .. (hasRuns and "a run, " or "") .. "an hour:")
 	for _, row in ipairs(Stats.Rows(s.buckets, s.market, known)) do
 		local fromRuns = row.vendor - s.world.buckets[row.key].vendor -- a zone entry is no run
 		local count = (row.key ~= "coin" and row.key ~= "other") and (" (" .. row.count .. ")") or ""
-		print(string.format("    %s%s: %s / %s, %d%%, %s a run, %s an hour", row.label, count,
+		print(string.format("    %s%s: %s / %s, %d%%, %s%s an hour", row.label, count,
 			ns.Money(row.vendor), ns.Money(row.market), row.share * 100 + 0.5,
-			ns.Money(fromRuns / s.runs), hours > 0 and ns.Money(row.vendor / hours) or "-"))
+			hasRuns and (ns.Money(fromRuns / s.runs) .. " a run, ") or "", hours > 0 and ns.Money(row.vendor / hours) or "-"))
 	end
 	if s.splitRuns < s.runs then
 		print("    (" .. ns.Count(s.runs - s.splitRuns, "run") .. " from before sources were recorded:"
@@ -142,6 +143,9 @@ local function PrintStats(sessionOnly)
 	if s.bestClear then
 		print("  Clear time: best " .. ns.Duration(s.bestClear) .. " (run #" .. s.bestClearRun .. "), average "
 			.. ns.Duration(s.avgClear) .. ", last " .. ns.Duration(s.lastClear) .. ".")
+	end
+	if not hasRuns then
+		return
 	end
 	print("  Average run " .. ns.Duration(s.avgTime) .. ", " .. ns.Duration(s.avgDuration) .. " inside"
 		.. (s.avgCycle and (", " .. ns.Duration(s.avgCycle) .. " from one entry to the next") or "") .. ".")

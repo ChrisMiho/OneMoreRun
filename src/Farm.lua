@@ -76,7 +76,8 @@ local function EndStay(run, now)
 	run.exitAt = at
 end
 
--- Closes the open entry and files it; one that made nothing is dropped.
+-- Closes the open entry and files it; one that made nothing is dropped, and the next
+-- run takes its number.
 local function Park(db, now)
 	local run = db.farm.run
 	if not run then
@@ -89,6 +90,8 @@ local function Park(db, now)
 	if Run.Market(run) > 0 then
 		db.worldRuns = db.worldRuns or {}
 		db.worldRuns[#db.worldRuns + 1] = run
+	elseif db.runSeq == run.id then -- a dungeon run may have a later number
+		db.runSeq = run.id - 1
 	end
 	ns.Changed(db, true)
 end
@@ -120,6 +123,21 @@ local function Reopen(db)
 		end
 	end
 	return nil
+end
+
+-- Vendor money from this farm's time that found no entry to go to (Till in src/Run.lua)
+-- goes to `run`. What is older waits for the next dungeon run, as with no farm on.
+local function TakeCash(db, run)
+	local cash = db.cashAhead
+	if not cash or cash.at < db.farm.startAt then
+		return
+	end
+	db.cashAhead = nil
+	run.vendored = (run.vendored or 0) + cash.vendored
+	run.spent = (run.spent or 0) + cash.spent
+	if cash.repairs > 0 then
+		run.repairs = (run.repairs or 0) + cash.repairs
+	end
 end
 
 -- Starts a farm in zone `key`, in the live session or a new one. Returns true, or
@@ -190,6 +208,9 @@ function Farm.Entry(db, now)
 		run.inside = true
 		run.lastEntryAt = farm.zoneAt
 		run.entries = run.entries + 1
+	end
+	if not farm.run then
+		TakeCash(db, run)
 	end
 	farm.run = run
 	return run

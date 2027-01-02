@@ -46,7 +46,8 @@ local _, ns = ...
 --              check right after starts the new session's first run in the same
 --              instance, which takes `at` as its entryAt (Run.Enter). Cleared there.
 -- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
---              live, waiting for the next run to start (Run.Money)
+--              live, waiting for the next run to start (Run.Money), or with a farm
+--              on and no zone entry yet, for the first one (Farm.Entry)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
 -- db.loose     { [dungeon] = true }: dungeons whose creatures do not share a copy id
 --              (Run.Loose; nil on older saves: none)
@@ -1054,10 +1055,28 @@ end
 -- session is, else db.cashAhead until the next run starts (see Start). Before,
 -- money with no open run was lost, and a sale or repair the next day touched the
 -- old session and kept it alive, so the evening's runs joined yesterday's session.
+-- With an open world farm on (src/Farm.lua) and no live dungeon run, it goes to the
+-- open zone entry, else to the session's newest closed one, else it waits in
+-- db.cashAhead for the next one; a vendor makes no entry, or every city would have
+-- one. Whichever it is, the vendor counts as activity, so the farm does not go idle.
 local function Till(db, now)
 	local run = db.open
 	if run and db.session and db.lastAt and now - db.lastAt <= Run.SESSION_GAP then
 		return run, true
+	end
+	local farm = db.farm
+	if farm then
+		db.lastAt = now -- not Touch: an open dungeon run here is not the one being played
+		if farm.run then
+			return farm.run, false
+		end
+		local closed = db.worldRuns or {}
+		for i = #closed, 1, -1 do
+			if db.session and closed[i].session == db.session.id then
+				ns.Changed(db, true)
+				return closed[i], false
+			end
+		end
 	end
 	local cash = db.cashAhead or { vendored = 0, spent = 0, repairs = 0 }
 	cash.at = now
