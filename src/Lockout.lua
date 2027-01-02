@@ -18,6 +18,7 @@ local _, ns = ...
 -- are not tracked as runs, so Tracker reports them through Note, and they are
 -- kept in db.instances (entries older than two windows are pruned), as are runs
 -- dropped for having nothing in them.
+-- Open world zone entries (run.world) hold no slot and are no part of the rhythm.
 -- Blocks (the game refusing an entry) are kept in db.blocks for good: the run
 -- that follows uses them to show how long the player waited.
 local Lockout = {}
@@ -87,7 +88,7 @@ end
 local function Collect(db, char)
 	local list = {}
 	for _, run in ipairs(ns.Stats.Runs(db)) do
-		if run.char == char and run.startAt then
+		if run.char == char and run.startAt and not run.world then
 			list[#list + 1] = FromRun(run, math.huge, db)
 		end
 	end
@@ -120,7 +121,7 @@ local function Recent(db, char, now)
 		end
 	end
 	local open = db.open
-	if open and open.startAt and open.char == char then
+	if open and open.startAt and open.char == char and not open.world then
 		Add(FromRun(open, now, db))
 	end
 	local runs = db.runs
@@ -301,7 +302,7 @@ end
 -- next change (Stats.Memo), so it is read only.
 local function SortStarts(db)
 	local byChar = {}
-	for _, run in ipairs(ns.Stats.Runs(db)) do
+	for _, run in ipairs(ns.Stats.DungeonRuns(db)) do
 		if run.startAt then
 			local list = byChar[run.char]
 			if not list then
@@ -335,7 +336,7 @@ function Lockout.Pace(db, sessionID, now)
 	local blocks = List(db, "blocks")
 	local pace = { cycles = {}, waits = {}, blocks = 0, waited = 0 }
 	local order, bySession = {}, {}
-	for _, run in ipairs(ns.Stats.List(db, sessionID)) do
+	for _, run in ipairs(ns.Stats.DungeonRuns(db, sessionID)) do
 		if run.startAt then
 			local id = run.session
 			if not bySession[id] then

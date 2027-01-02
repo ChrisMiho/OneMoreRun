@@ -20,6 +20,9 @@ local _, ns = ...
 -- is, so Records and Career (every session and run) run only while their tab is open. The
 -- session list is cached (see Sessions), and refreshes from the tracker, which
 -- come with every item and coin looted, are gathered into one draw per 0.5 s.
+-- Career's "Open World" chip turns that tab into open world farming's own page (what
+-- every zone made, by source and by zone; a zone opens to its visits); elsewhere a zone
+-- entry is a row or a count beside the runs, never a run.
 -- Each tab is a scroll frame whose rows come from pools that every draw reuses.
 --
 -- The session picked is kept in memory only: each opening starts on
@@ -399,7 +402,9 @@ local function SourceTip(r)
 	TipPair("Value", r.gold)
 	TipPair("Vendor only", r.vendor)
 	TipPair("Share", r.pct)
-	TipPair("Per run", r.perRun)
+	if r.perRun then
+		TipPair("Per run", r.perRun)
+	end
 	TipPair("Per hour", r.perHour)
 	TipPair("Count", r.count)
 	if r.eachLabel then
@@ -896,6 +901,20 @@ local function Chart(pane, y, runs)
 	return bottom + 12
 end
 
+-- An open world zone entry's: it has no number, no route and no cycle.
+local function ZoneTip(r)
+	TipTitle(r.zone)
+	TipPair("Character", r.char or "?")
+	TipPair("Started", r.started)
+	TipPair("Time in the zone", r.time)
+	if r.open then
+		TipLine("In progress", theme.accent2)
+	end
+	if r.est then
+		TipLine("Gold includes auction prices (est)")
+	end
+end
+
 local function RunTip(r)
 	TipTitle("Run " .. r.number)
 	TipPair("Dungeon", r.dungeon or "?")
@@ -927,6 +946,8 @@ local function RunTip(r)
 	end
 end
 
+local SPLITS_X, SPLITS_W = 246, 166 -- the boss columns' room, at the minimum width
+
 -- Run, started, time and cycle, a column per route boss, then gold and deaths.
 local function RunColumns(names)
 	local columns = {
@@ -934,7 +955,7 @@ local function RunColumns(names)
 	}
 	-- The boss columns share what a wider window adds.
 	local e = Extra()
-	local from, to = 246, 412 + e
+	local from, to = SPLITS_X, SPLITS_X + SPLITS_W + e
 	local width = (to - from) / math.max(1, #names)
 	for i, name in ipairs(names) do
 		columns[#columns + 1] = { math.floor(from + (i - 1) * width), math.floor(width) - 4, nil, name }
@@ -975,6 +996,7 @@ local function FillRuns(pane)
 			row.mark:SetSize(6, 6)
 			row.mark:SetPoint("LEFT", row, "LEFT", 2, 0)
 			row.badge = Text(row, 9)
+			row.zone = Text(row, 11)
 			row.waitIcon = row:CreateTexture(nil, "ARTWORK")
 			row.waitIcon:SetSize(WAIT_ICON_SIZE, WAIT_ICON_SIZE)
 			row.waitIcon:SetTexture(WAIT_ICON)
@@ -1024,8 +1046,18 @@ local function FillRuns(pane)
 		Ink(cells[3], r.cleared and theme.text or theme.muted)
 		cells[4]:SetText(r.cycle)
 		Ink(cells[4], theme.muted)
+		-- A zone entry has no number and no splits: its name goes where they would be.
+		if r.zone then
+			cells[1]:SetText("Zone")
+			Ink(cells[1], theme.muted)
+		end
+		row.zone:ClearAllPoints()
+		row.zone:SetPoint("LEFT", row, "LEFT", SPLITS_X + 12, 0)
+		row.zone:SetWidth(SPLITS_W + Extra() - 12)
+		row.zone:SetText(r.zone or "")
+		Ink(row.zone, theme.text)
 		for j = 1, splits do
-			cells[4 + j]:SetText(r.splits[j])
+			cells[4 + j]:SetText(r.splits[j] or "")
 			if r.splits[j] == "-" then
 				Ink(cells[4 + j], theme.muted)
 			end
@@ -1033,7 +1065,7 @@ local function FillRuns(pane)
 		cells[5 + splits]:SetText(r.gold .. (r.est and (" " .. Code(theme.muted) .. "est|r") or ""))
 		cells[6 + splits]:SetText(r.deaths)
 		Ink(cells[6 + splits], r.deaths ~= "0" and theme.neg or theme.muted)
-		row.tip, row.data = RunTip, r
+		row.tip, row.data = r.zone and ZoneTip or RunTip, r
 	end
 	Finish(list)
 end
@@ -1061,9 +1093,11 @@ function Draw.runs(pane, db, now)
 		y = Section(pane, y, "Kill times")
 		y = Timeline(pane, y, v.killTimes)
 	end
-	y = Section(pane, y, ForSession(db, "Gold per run"))
-	y = Chart(pane, y, v.chart.runs)
-	y = Section(pane, y, ForSession(db, "Runs"))
+	if #v.chart.runs > 0 then -- none in a session of farming alone
+		y = Section(pane, y, ForSession(db, "Gold per run"))
+		y = Chart(pane, y, v.chart.runs)
+	end
+	y = Section(pane, y, ForSession(db, v.title))
 	local columns = RunColumns(v.columns)
 	y = Head(pane, y, columns)
 	list.v, list.columns, list.top, list.total = v, columns, y, y + v.count * ROW + 4
@@ -1142,9 +1176,10 @@ end
 -- Career
 --------------------------------------------------------------------------
 
--- What the Kills list shows: nil for the five most killed, or a dungeon key. Not
--- saved; the window opens on the top five.
+-- What the Kills list shows: nil for the five most killed, or a dungeon key; or
+-- Farm.WORLD for the Open World page. Not saved; the window opens on the top five.
 local careerPick
+local openZones = {} -- the Open World page's zones opened to their visits, by zone key
 local CHIP_H, CHIP_PAD, CHIP_GAP = 18, 8, 4
 
 local function NewChip(pane)
@@ -1308,8 +1343,91 @@ local function Milestones(pane, y, list)
 	return y + 16
 end
 
+local function GatheredTip(g)
+	TipTitle(g.label)
+	for _, item in ipairs(g.items) do
+		TipPair(item.name, "x" .. item.n)
+	end
+end
+
+local function ZoneRowTip(z)
+	TipTitle(z.name)
+	TipPair("Time in the zone", z.time)
+	TipLine(openZones[z.key] and "Click to close" or "Click for each visit")
+end
+
+local function ToggleZone(row)
+	local z = row.data
+	if z then
+		openZones[z.key] = not openZones[z.key] or nil
+		Redraw()
+	end
+end
+
+-- The Open World page under the tiles: the chips (where the Kills list has them), the
+-- gold by source, what each profession gathered, then a row per zone, which a click
+-- opens to one line per visit, newest first.
+local function OpenWorldPage(pane, y, v)
+	local muted = Code(theme.muted)
+	local function Est(e)
+		return e.gold .. (e.est and (" " .. muted .. "est|r") or "")
+	end
+	y = Section(pane, y, "Where it came from")
+	y = Chips(pane, y, v.chips)
+	y = Sources(pane, y, v.world.sources)
+
+	if #v.world.gathered > 0 then
+		y = Section(pane, y, "Gathered")
+		local columns = { { 0, 116, "LEFT" }, { BAR_X, INNER - BAR_X - 60, "LEFT" }, { INNER - 56, 56 } }
+		for _, g in ipairs(v.world.gathered) do
+			local row = Row(pane, "worldGather", y, ROW, columns)
+			row.cells[1]:SetText(g.label)
+			row.cells[2]:SetText(g.text)
+			Ink(row.cells[2], theme.muted)
+			row.cells[3]:SetText(g.count)
+			row.tip, row.data = GatheredTip, g
+			y = y + ROW
+		end
+	end
+
+	y = Section(pane, y, "Zones")
+	local e = Extra()
+	local function Columns(indent)
+		return { { indent, 250 + e - indent, "LEFT" }, { 254 + e, 60 }, { 318 + e, 100 }, { 422 + e, 114 } }
+	end
+	local head = Columns(0)
+	head[1][4], head[2][4], head[3][4], head[4][4] = "Zone", "Time", "Per hour", "Gold"
+	y = Head(pane, y, head)
+	for _, z in ipairs(v.world.zones) do
+		local row = Row(pane, "worldZone", y, ROW, Columns(0))
+		row.cells[1]:SetText(z.name .. "  " .. muted .. (openZones[z.key] and "-" or "+") .. "|r")
+		row.cells[2]:SetText(z.time)
+		row.cells[3]:SetText(z.perHour)
+		row.cells[4]:SetText(Est(z))
+		row.tip, row.data = ZoneRowTip, z
+		row:SetScript("OnClick", function(self)
+			ns.Protect(ToggleZone, self)
+		end)
+		y = y + ROW
+		for _, visit in ipairs(openZones[z.key] and z.entries or {}) do
+			local line = Row(pane, "worldVisit", y, SUB_ROW, Columns(22), 10)
+			line.line:Hide()
+			line.cells[1]:SetText(visit.started .. ", " .. visit.char .. (visit.open and " (now)" or ""))
+			line.cells[2]:SetText(visit.time)
+			line.cells[3]:SetText(visit.perHour)
+			line.cells[4]:SetText(Est(visit))
+			for i = 1, 3 do
+				Ink(line.cells[i], theme.muted)
+			end
+			y = y + SUB_ROW
+		end
+	end
+	return y
+end
+
 function Draw.career(pane, db, now)
-	local v = View.Career(db, now, careerPick)
+	local me = ns.Call(UnitName, "player")
+	local v = View.Career(db, now, careerPick, me and db.profs[me])
 	if v.empty then
 		return v, 0
 	end
@@ -1325,7 +1443,11 @@ function Draw.career(pane, db, now)
 	end
 	y = y + CELL_H
 
-	if #v.bosses > 0 then
+	if v.world then
+		return v, OpenWorldPage(pane, y, v) + 4
+	end
+
+	if #v.bosses > 0 or #v.chips > 1 then -- with no kill yet, the chips still reach Open World
 		y = Section(pane, y, "Kills")
 		y = Chips(pane, y, v.chips)
 		y = BossRows(pane, y, v.bosses)
@@ -1424,11 +1546,13 @@ local function DrawPane(db, now)
 end
 
 -- The cached View.SessionInfo, worked out again when forced or when the session,
--- the number of runs, the open run or the number of cap blocks has changed (each
--- changes the list's labels: a block adds ", capped").
+-- the number of runs, the open run, the zone entries (closedRev: one filed or reopened;
+-- the open one's id) or the number of cap blocks has changed (each changes the list's
+-- labels: a block adds ", capped").
 local function Sessions(db, now, force)
 	local key = tostring(db.session and db.session.id) .. ":" .. #db.runs .. ":" .. tostring(db.open and db.open.id)
-		.. ":" .. #(db.blocks or {})
+		.. ":" .. #(db.blocks or {}) .. ":" .. tostring(db.closedRev)
+		.. ":" .. tostring(db.farm and db.farm.run and db.farm.run.id)
 	if force or not sessions or key ~= sessionsKey then
 		sessions, sessionsKey = View.SessionInfo(db, now), key
 	end
@@ -1789,7 +1913,7 @@ function Window.Toggle()
 		return
 	end
 	selected = View.DefaultSession(ns.db)
-	careerPick = nil
+	careerPick, openZones = nil, {}
 	ns.Protect(Sessions, ns.db, ns.Now(), true)
 	ns.Protect(Paint)
 	frame:Show()

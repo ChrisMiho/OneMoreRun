@@ -149,6 +149,131 @@ describe("stand-in world", function()
 		NoErrors(world)
 	end)
 
+	it("starts a farm with one click of the flag, and ends it with two", function()
+		local world = Loaded()
+		local ns = world.ns
+		local flag = dofile("scripts/standin/scenes/panel.lua").Flag(world)
+		world.state.instance, world.state.zone = nil, "Un'Goro Crater"
+		world:Fire("PLAYER_ENTERING_WORLD", false, false)
+		world:Advance(5)
+		world:Click(flag)
+		assert.is_false(ns.Farm.On(ns.db)) -- a session is running: the click only arms the end
+		world:Click(flag)
+		world:Advance(1)
+		assert.is_true(flag:IsVisible())
+		world:Hover(flag)
+		assert.is_not_nil(world:FindText("^Start open world farming$", world.env.GameTooltip))
+		world:Click(flag)
+		assert.is_true(ns.Farm.On(ns.db))
+		assert.is_not_nil(world:FindText("^End session$", world.env.GameTooltip))
+		world:Advance(1)
+		assert.is_not_nil(world:FindText("^UN'GORO CRATER$"))
+		assert.is_not_nil(world:FindText("^0:0%d$", world.env.StackinHUD)) -- since the start
+		ns.Farm.Do(ns.db, ns.Now(), ns.Run.Loot, {
+			id = 8846, name = "Gromsblood", quality = 1, count = 2, value = 250, source = "herb", kind = "herb",
+		})
+		ns.UI.Refresh()
+		world:Advance(1)
+		assert.is_not_nil(world:FindText("^UN'GORO CRATER$"))
+		assert.is_not_nil(world:FindText("^Zone$", world.env.StackinHUD))
+		-- Every tab draws with it, and Career's chip opens the Open World page.
+		world:Slash("full")
+		local window = world.env.StackinWindow
+		for _, tab in ipairs({ "overview", "loot", "runs", "records", "career" }) do
+			ns.Window.Select(tab)
+			world:Advance(1)
+		end
+		world:Click(world:FindText("^Open World$", window):GetParent())
+		assert.is_not_nil(world:FindText("^Gromsblood x2$", window))
+		world:Click(world:FindText("^Un'Goro Crater", window):GetParent())
+		assert.is_not_nil(world:FindText("Coinsworth %(now%)$", window))
+		world:Click(flag)
+		assert.is_true(ns.Farm.On(ns.db))
+		world:Click(flag)
+		assert.is_false(ns.Farm.On(ns.db))
+		NoErrors(world)
+	end)
+
+	it("clicks the loot bar through every view, in a dungeon run and in a zone", function()
+		local world = Loaded()
+		local ns, hud = world.ns, world.env.StackinHUD
+		local bar = world:Find(function(obj)
+			return obj._kind == "Button" and obj:GetHeight() == 7
+		end, hud)
+		-- What the bar has on show: the average's line, and every fill (cells or segments).
+		local function Drawn()
+			local mark, fills = false, {}
+			for _, region in ipairs(bar._regions) do
+				if region:IsVisible() and region._layer == "OVERLAY" and region:GetWidth() == 2 then
+					mark = true
+				elseif region:IsVisible() and region._layer == "ARTWORK" then
+					fills[#fills + 1] = region
+				end
+			end
+			return mark, fills
+		end
+		local cells = {} -- the fills seen on the heat view
+		local function Round(place)
+			ns.db.hud.flavor = nil
+			ns.UI.Refresh()
+			world:Advance(1)
+			world:Hover(bar)
+			for _ = 1, #ns.Flavor.ORDER do
+				world:Click(bar)
+				world:Advance(1)
+				local flavor = ns.db.hud.flavor
+				local heat = flavor == "heat"
+				-- The scale and the average show on the heat view and go with it.
+				assert.are.equal(heat, world:FindText("^1s$", hud) ~= nil, flavor)
+				assert.are.equal(heat, world:FindText("^avg %d", hud) ~= nil, flavor)
+				assert.are.equal(heat, world:FindText("^10g or more each$", world.env.GameTooltip) ~= nil, flavor)
+				-- Its line and cells too, and no segment is left showing under them.
+				local mark, fills = Drawn()
+				assert.are.equal(heat, mark, flavor)
+				assert.is_true(#fills > 0, flavor)
+				if heat then
+					local heated = 0
+					for _, share in ipairs(ns.Flavor.Heat(ns.Farm.Focus(ns.db, ns.Tracker.Outdoors())).cells) do
+						heated = heated + (share > 0 and 1 or 0)
+					end
+					assert.are.equal(heated, #fills)
+				end
+				for _, fill in ipairs(fills) do
+					if heat then
+						cells[fill] = true
+					end
+					assert.are.equal(heat, cells[fill] == true, flavor)
+				end
+				-- The places are in the legend and the tooltip, by place only.
+				local zones = flavor == "zones"
+				assert.are.equal(zones, world:FindText("^" .. place, world.env.GameTooltip) ~= nil, flavor)
+				assert.are.equal(zones, world:FindText("^" .. place, hud) ~= nil, flavor)
+			end
+			assert.are.equal("source", ns.db.hud.flavor)
+		end
+		Round("Maraudon")
+		world.state.instance, world.state.zone = nil, "Un'Goro Crater"
+		world:Fire("PLAYER_ENTERING_WORLD", false, false)
+		world:Advance(5)
+		ns.Farm.Start(ns.db, ns.Now(), ns.db.open.char, "zone:1449", "Un'Goro Crater")
+		ns.Farm.Do(ns.db, ns.Now(), ns.Run.Loot, {
+			id = 8846, name = "Gromsblood", quality = 1, count = 2, value = 250, source = "herb", kind = "herb",
+		})
+		Round("Un'Goro")
+		assert.is_not_nil(world:FindText("^Zone$", hud))
+		-- A run with no items: the scale alone.
+		ns.db.farm.run.loot = {}
+		ns.db.hud.flavor = "heat"
+		ns.UI.Refresh()
+		world:Advance(1)
+		assert.is_not_nil(world:FindText("^10g$", hud))
+		assert.is_nil(world:FindText("^avg", hud))
+		local mark, fills = Drawn()
+		assert.is_false(mark)
+		assert.are.equal(0, #fills)
+		NoErrors(world)
+	end)
+
 	it("reports a global the stand-in lacks", function()
 		local world = Loaded()
 		local _ = world.env.NoSuchGlobalAnywhere

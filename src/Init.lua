@@ -83,6 +83,7 @@ local function LoadSaved()
 	ns.db = db
 	ns.Protect(Run.Migrate, db)
 	ns.Protect(Run.CloseStale, db, ns.Now())
+	ns.Protect(ns.Tracker.FarmLogin) -- before any event can credit a farm left on
 end
 
 --------------------------------------------------------------------------
@@ -107,29 +108,31 @@ end
 local function PrintStats(sessionOnly)
 	local db, now = ns.db, ns.Now()
 	local s = Stats.Compute(db, now, sessionOnly and db.session and db.session.id or nil)
-	if s.runs == 0 then
+	local hasRuns = s.runs > 0 -- without, only zones were farmed: no "a run" figures
+	if not hasRuns and s.zones == 0 then
 		ns.Print("No runs recorded yet. Walk into a dungeon to start one.")
 		return
 	end
-	ns.Print((sessionOnly and "This session" or "All time") .. ": " .. s.runs .. " runs, "
-		.. s.clears .. " full clears.")
+	ns.Print((sessionOnly and "This session" or "All time") .. ": "
+		.. (hasRuns and (s.runs .. " runs, " .. s.clears .. " full clears.") or (ns.Count(s.zones, "zone") .. " farmed.")))
 	print("  Gold: " .. ns.Money(s.gold) .. " (coin " .. ns.Money(s.coin) .. ", items at vendor price "
-		.. ns.Money(s.itemValue) .. "), " .. ns.Money(s.avgGold) .. " a run.")
+		.. ns.Money(s.itemValue) .. ")" .. (hasRuns and (", " .. ns.Money(s.avgGold) .. " a run") or "") .. ".")
 	print("  Per hour: " .. (s.perHour and ns.Money(s.perHour) or "-") .. " over " .. ns.Duration(s.elapsed)
-		.. " played; " .. (s.killPerHour and ns.Money(s.killPerHour) or "-")
-		.. " counting only the " .. ns.Duration(s.killTime) .. " of run time.")
+		.. " played" .. (hasRuns and ("; " .. (s.killPerHour and ns.Money(s.killPerHour) or "-")
+		.. " counting only the " .. ns.Duration(s.killTime) .. " of run time") or "") .. ".")
 	if s.market > s.gold then
 		print("  With auction prices where they beat the vendor: " .. ns.Money(s.market) .. ", "
 			.. (s.marketPerHour and ns.Money(s.marketPerHour) or "-") .. " an hour.")
 	end
 	local known = db.open and db.profs[db.open.char]
 	local hours = s.elapsed / 3600
-	print("  Where it came from - vendor / auction value, share, a run, an hour:")
+	print("  Where it came from - vendor / auction value, share, " .. (hasRuns and "a run, " or "") .. "an hour:")
 	for _, row in ipairs(Stats.Rows(s.buckets, s.market, known)) do
+		local fromRuns = row.vendor - s.world.buckets[row.key].vendor -- a zone entry is no run
 		local count = (row.key ~= "coin" and row.key ~= "other") and (" (" .. row.count .. ")") or ""
-		print(string.format("    %s%s: %s / %s, %d%%, %s a run, %s an hour", row.label, count,
+		print(string.format("    %s%s: %s / %s, %d%%, %s%s an hour", row.label, count,
 			ns.Money(row.vendor), ns.Money(row.market), row.share * 100 + 0.5,
-			ns.Money(row.vendor / s.runs), hours > 0 and ns.Money(row.vendor / hours) or "-"))
+			hasRuns and (ns.Money(fromRuns / s.runs) .. " a run, ") or "", hours > 0 and ns.Money(row.vendor / hours) or "-"))
 	end
 	if s.splitRuns < s.runs then
 		print("    (" .. ns.Count(s.runs - s.splitRuns, "run") .. " from before sources were recorded:"
@@ -141,14 +144,19 @@ local function PrintStats(sessionOnly)
 		print("  Clear time: best " .. ns.Duration(s.bestClear) .. " (run #" .. s.bestClearRun .. "), average "
 			.. ns.Duration(s.avgClear) .. ", last " .. ns.Duration(s.lastClear) .. ".")
 	end
+	if not hasRuns then
+		return
+	end
 	print("  Average run " .. ns.Duration(s.avgTime) .. ", " .. ns.Duration(s.avgDuration) .. " inside"
 		.. (s.avgCycle and (", " .. ns.Duration(s.avgCycle) .. " from one entry to the next") or "") .. ".")
-	print(string.format("  Extra mobs looted: %d (%.1f a run). Pulls: %d, in combat %s, deaths %d.",
-		s.trashTotal, s.avgTrash, s.pulls, ns.Duration(s.combat), s.deaths))
+	print(string.format("  Extra mobs looted: %d (%.1f a run)%s. Pulls: %d, in combat %s, deaths %d.",
+		s.trashTotal - s.world.trash, s.avgTrash,
+		s.world.trash > 0 and (", and " .. s.world.trash .. " in the open world") or "",
+		s.pulls, ns.Duration(s.combat), s.deaths))
 end
 
 local function PrintRuns(count)
-	local runs = Stats.Runs(ns.db)
+	local runs = Stats.DungeonRuns(ns.db)
 	if #runs == 0 then
 		ns.Print("No runs recorded yet.")
 		return
@@ -189,8 +197,16 @@ local function PrintMobs()
 		ns.Print("No extra mobs looted yet.")
 		return
 	end
-	ns.Print(string.format("Extra mobs looted: %d over %d runs (%.1f a run).",
-		s.trashTotal, s.runs, s.avgTrash))
+	-- The list below counts both, so what came from open world is said apart.
+	local parts = {}
+	if s.runs > 0 then
+		parts[1] = string.format("%d over %s (%.1f a run)", s.trashTotal - s.world.trash, ns.Count(s.runs, "run"),
+			s.avgTrash)
+	end
+	if s.world.trash > 0 then
+		parts[#parts + 1] = s.world.trash .. " in the open world"
+	end
+	ns.Print("Extra mobs looted: " .. table.concat(parts, ", ") .. ".")
 	for _, npc in ipairs(Sorted(s.trash, function(count) return count end)) do
 		print(string.format("  %s: %d", ns.db.npcNames[npc] or Data.mobs[npc] or ("NPC " .. npc), s.trash[npc]))
 	end
@@ -210,7 +226,8 @@ local function PrintLoot()
 			parts[#parts + 1] = s.quality[quality] .. " " .. QUALITY[quality]
 		end
 	end
-	ns.Print(s.itemCount .. " items looted over " .. s.runs .. " runs: " .. table.concat(parts, ", ") .. ".")
+	ns.Print(s.itemCount .. " items looted over " .. ns.Count(s.runs, "run")
+		.. (s.zones > 0 and (" and " .. ns.Count(s.zones, "zone")) or "") .. ": " .. table.concat(parts, ", ") .. ".")
 	for _, key in ipairs(Sorted(s.items, function(item) return item.count end)) do
 		local item = s.items[key]
 		print(string.format("  %s x%d (%s each at a vendor%s)", tostring(item.name), item.count,
@@ -223,11 +240,11 @@ local function PrintLoot()
 			for _, name in ipairs(Sorted(s.gather[kind], function(count) return count end)) do
 				names[#names + 1] = name .. " x" .. s.gather[kind][name]
 			end
-			local casts = s.casts[kind]
-			print(string.format("  %s: %d items%s (%.1f a run) - %s", entry.label,
+			local casts, each = s.casts[kind], s.avgGathered[kind]
+			print(string.format("  %s: %d items%s%s - %s", entry.label,
 				s.gathered[kind],
 				casts > 0 and (" from " .. casts .. (kind == "skin" and " corpses skinned" or " nodes picked")) or "",
-				s.gathered[kind] / s.runs, table.concat(names, ", ")))
+				each and string.format(" (%.1f a run)", each) or "", table.concat(names, ", ")))
 		end
 	end
 	if s.destroyed > 0 then
@@ -238,7 +255,7 @@ end
 -- The route of the dungeon the player is in, else of the last run's dungeon.
 local function Route(text)
 	local db = ns.db
-	local key = ns.Tracker.CurrentDungeon() or Run.Focus(db)
+	local key = ns.Tracker.CurrentDungeon() or Run.LastDungeon(db)
 	local dungeon = Data.Get(key, db)
 	local route = Data.Route(db, key)
 	if text ~= "" then
@@ -273,6 +290,7 @@ local function Help()
 	ns.Print("version " .. ns.Version())
 	print("  /stackin - show or hide the tracker panel;  /stackin full - open the window")
 	print("  /stackin reset - reset the instance (from outside the dungeon)")
+	print("  /stackin farm - start or stop open world farming: counts what you pick up outdoors, by zone")
 	print("  /stackin stats - all-time numbers;  /stackin session - this session's")
 	print("  /stackin runs [n] - the last n runs (10 by default)")
 	print("  /stackin bosses,  /stackin mobs,  /stackin loot - the breakdowns")
@@ -282,7 +300,7 @@ local function Help()
 	print("  /stackin junk - destroy the next grey item you looted in a dungeon")
 	print("  /stackin kit - at the bank, refill your farm kit;  /stackin kit preview - what it would do")
 	print("  /stackin sound - turn sounds on or off;  /stackin sound test - hear each one")
-	print("  /stackin end - close the current run now;  /stackin pos - put the panel back")
+	print("  /stackin end - close the current run now and stop open world farming;  /stackin pos - put the panel back")
 	print("  /stackin same - walked back into the same instance: join this run to the one before")
 	print("  /stackin split - a reset was missed: this instance is a new run from when you came in")
 	print("  /stackin debug - print each tracked event;  /stackin wipe confirm - delete all saved runs")
@@ -315,6 +333,8 @@ local function Command(msg)
 		Route(rest)
 	elseif command == "new" then
 		ns.Tracker.NewSession()
+	elseif command == "farm" then
+		ns.Tracker.ToggleFarm()
 	elseif command == "same" then
 		ns.Tracker.SameRun()
 	elseif command == "split" then
@@ -338,7 +358,10 @@ local function Command(msg)
 		end
 	elseif command == "end" then
 		local closed = Run.Finish(db)
-		ns.Print(closed and ("Run #" .. closed.id .. " closed.") or "No run with anything in it to close.")
+		if closed or not ns.Farm.On(db) then
+			ns.Print(closed and ("Run #" .. closed.id .. " closed.") or "No run with anything in it to close.")
+		end
+		ns.Tracker.StopFarm()
 		ns.Tracker.CheckZone()
 	elseif command == "pos" then
 		ns.UI.ResetPosition()
@@ -353,6 +376,7 @@ local function Command(msg)
 		if rest == "confirm" then
 			db.runs, db.open, db.session, db.lastAt = {}, nil, nil, nil
 			db.runSeq, db.sessionSeq, db.resetSeen, db.sessions = nil, nil, nil, {}
+			db.farm, db.worldRuns = nil, nil
 			ns.Changed(db, true)
 			ns.Print("All saved runs deleted.")
 			ns.Tracker.CheckZone()

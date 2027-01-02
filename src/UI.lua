@@ -15,7 +15,10 @@ local _, ns = ...
 --   2. the session's gold per hour, large, and its change against the all-time rate;
 --   3. this run's gold ("est" when auction prices raised it) and the last split, or "Same
 --      run?" while walking back in alive has not yet said whether it is a new run;
---   4. a bar of this run's gold by source, with a legend; hovering it lists each source;
+--   4. a bar of this run's gold by source, with a legend; hovering it lists each source, and
+--      a click moves to the next view (src/Flavor.lua). The heat view is cells on a fixed
+--      value scale, coloured by how many pickups landed there, with the average marked; the
+--      by-place view is the session's gold, not the run's;
 --   5. a 46 px strip of gold per run (View.Graph, drawn by src/Chart.lua's "mini" style):
 --      the last 12 runs, or the whole session through the small switch at its top-left,
 --      and under it a 12 px tab that folds the strip away. Both choices are saved
@@ -45,6 +48,12 @@ local _, ns = ...
 -- a session behind all time shows View.Panel's cheer, its runs and best run, muted,
 -- in place of the change; a slower split shows no delta; the strip's below-average
 -- marks are the theme's second colour, not red (src/Chart.lua, mini style only).
+-- While an open world farm is on and the player is outdoors the panel shows the entry of
+-- the zone they are in (src/Farm.lua) as it shows a run with no route: the zone's name for
+-- "RUN n", its time and gold, no split, no rhythm bar and no pips (p.hidePips). Before the
+-- first pickup there, only the name, the time since they arrived and the session's rate.
+-- The flag starts a farm, with one click, when nothing is running and the player is
+-- outdoors; else it is the end-session flag, two clicks (Farm.Flag).
 -- Ribbons (UI.Ribbon, queued by src/Ribbon.lua) are a band across the rate and run lines
 -- for a rare moment, opened and faded from the once-a-second tick; "Ribbons" switch
 -- (db.hud.ribbons).
@@ -62,7 +71,7 @@ local _, ns = ...
 -- its point count or the switch changed (last.graphKey); every other draw is instant.
 
 local Run, View, Theme, Anim, Stats, Lockout, Card = ns.Run, ns.View, ns.Theme, ns.Anim, ns.Stats, ns.Lockout, ns.Card
-local Ribbon = ns.Ribbon
+local Ribbon, Farm = ns.Ribbon, ns.Farm
 
 local UI = {}
 ns.UI = UI
@@ -70,6 +79,7 @@ ns.UI = UI
 local WIDTH, PAD, HEADER = View.PANEL_WIDTH, 9, 22
 local INNER = WIDTH - PAD * 2      -- the bar's width
 local ICON, BAR_HEIGHT = 14, 7
+local MARK = 2                     -- px wide: the average's line on the heat bar
 local BODY_FULL, BODY_RATE = 86, 38 -- body height with a run open, and with only the rate
 local BODY_IDLE = 26               -- body height for the idle ledger's one line
 local GRAPH, FOLD = 46, 12         -- the graph strip's height and the fold tab's
@@ -659,10 +669,38 @@ local function BuildHeader()
 			ns.Tracker.ResetInstance()
 		end)
 	w.reset:SetPoint("RIGHT", w.window, "LEFT", -4, 0)
-	-- The end-session flag, the window's "End session": the first click arms it
-	-- (lit, and the tooltip says so), a second within ARM_TIME seconds ends the session,
-	-- so a stray click mid-farm does nothing.
+	-- The flag. With nothing running and outdoors, one click starts an open world farm.
+	-- Else it is the window's "End session": the first click arms it (lit, and the
+	-- tooltip says so), a second within ARM_TIME seconds ends the session, so a stray
+	-- click mid-farm does nothing.
 	local armedUntil = 0
+	local function FlagDoes()
+		return Farm.Flag(ns.db, ns.Now(), ns.Tracker.Outdoors())
+	end
+	local function FlagTip(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		local does = FlagDoes()
+		if GetTime() < armedUntil then
+			GameTooltip:SetText("Click again to end the session", AMBER[1], AMBER[2], AMBER[3])
+		elseif does == "start" then
+			GameTooltip:SetText("Start open world farming", 1, 1, 1)
+			GameTooltip:AddLine("Counts what you pick up out here, by zone.", nil, nil, nil, true)
+		elseif does == "none" then
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("No session running.", theme.muted[1], theme.muted[2], theme.muted[3])
+		else
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("Wraps up this session and prints its summary. Nothing is deleted.",
+				nil, nil, nil, true)
+			GameTooltip:AddLine("Click twice to confirm.", 1, 0.82, 0)
+		end
+		GameTooltip:Show()
+	end
+	local function FollowTip() -- after a click: what the next one does
+		if GameTooltip:IsOwned(w.newSession) then
+			FlagTip(w.newSession)
+		end
+	end
 	local function Arm(on)
 		local flag = w.newSession
 		armedUntil = on and GetTime() + ARM_TIME or 0
@@ -671,14 +709,18 @@ local function BuildHeader()
 		else
 			flag.icon:SetVertexColor(1, 1, 1)
 		end
-		if GameTooltip:IsOwned(flag) then
-			flag:GetScript("OnEnter")(flag) -- the tooltip follows
-		end
+		FollowTip()
 	end
 	w.newSession = IconButton(FLAG, "", function()
 		if GetTime() < armedUntil then
 			Arm(false)
 			ns.Window.NewSession()
+			FollowTip()
+			return
+		end
+		if FlagDoes() == "start" then
+			ns.Tracker.StartFarm()
+			FollowTip()
 			return
 		end
 		Arm(true)
@@ -690,21 +732,7 @@ local function BuildHeader()
 		end)
 	end)
 	w.newSession:SetPoint("RIGHT", w.reset, "LEFT", -4, 0)
-	w.newSession:HookScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		if GetTime() < armedUntil then
-			GameTooltip:SetText("Click again to end the session", AMBER[1], AMBER[2], AMBER[3])
-		elseif not ns.db.session then
-			GameTooltip:SetText("End session", 1, 1, 1)
-			GameTooltip:AddLine("No session running.", theme.muted[1], theme.muted[2], theme.muted[3])
-		else
-			GameTooltip:SetText("End session", 1, 1, 1)
-			GameTooltip:AddLine("Wraps up this session and prints its summary. Nothing is deleted.",
-				nil, nil, nil, true)
-			GameTooltip:AddLine("Click twice to confirm.", 1, 0.82, 0)
-		end
-		GameTooltip:Show()
-	end)
+	w.newSession:HookScript("OnEnter", FlagTip)
 	-- The trash can, shown only when turned on in settings (db.hud.trash): one click
 	-- destroys one grey, under the same rules as the settings' button (src/Junk.lua).
 	w.trash = IconButton(TRASH, "", function()
@@ -969,11 +997,15 @@ local function BuildRun(body)
 	w.barBg = Solid(bar, "BACKGROUND")
 	w.barBg:SetAllPoints()
 	w.barBg:SetColorTexture(1, 1, 1, 0.06)
-	w.segs = {}
+	w.segs, w.cells = {}, {}
+	w.mark = Solid(bar, "OVERLAY")
+	w.mark:SetSize(MARK, BAR_HEIGHT)
+	w.mark:Hide()
 	w.shine = Shine(bar, 50, BAR_HEIGHT, 0.45)
 	w.shine:SetPoint("RIGHT", bar, "LEFT")
 	w.shineAnim = Sweep(w.shine, INNER + 50, 0.9)
 	w.legend = {}
+	w.scale = { low = Text(body, 9), high = Text(body, 9), average = Text(body, 9) }
 end
 
 -- The fold tab's arrow takes `c` (the hover lifts it).
@@ -1337,8 +1369,65 @@ local function LegendText(seg, flavor)
 	return text
 end
 
--- Segment widths from the values, rounded so they meet edge to edge.
-local function DrawBar(bar, flavor)
+-- The heat view (View.Panel's heat; nil hides it): equal cells from the theme's cool to
+-- its hot colour, one nothing landed in left as the empty bar, a line at the average, and
+-- under the bar the scale's ends with the average as near its line as they leave room for.
+local function DrawHeat(heat)
+	local cells = heat and heat.cells or {}
+	local cool, hot, left = theme.heatCool, theme.heatHot, 0
+	for i, share in ipairs(cells) do
+		local tex = w.cells[i]
+		if not tex then
+			tex = Solid(w.bar, "ARTWORK")
+			w.cells[i] = tex
+		end
+		local right = math.floor(i / #cells * INNER + 0.5)
+		tex:SetShown(share > 0)
+		if share > 0 then
+			tex:ClearAllPoints()
+			tex:SetPoint("TOPLEFT", w.bar, "TOPLEFT", left, 0)
+			tex:SetSize(right - left, BAR_HEIGHT)
+			Fill(tex, {
+				cool[1] + (hot[1] - cool[1]) * share, cool[2] + (hot[2] - cool[2]) * share,
+				cool[3] + (hot[3] - cool[3]) * share,
+			})
+		end
+		left = right
+	end
+	for i = #cells + 1, #w.cells do
+		w.cells[i]:Hide()
+	end
+
+	local at, scale = heat and heat.at, w.scale
+	w.mark:SetShown(at ~= nil)
+	scale.low:SetShown(heat ~= nil)
+	scale.high:SetShown(heat ~= nil)
+	scale.average:SetShown(at ~= nil)
+	if not heat then
+		return
+	end
+	for key, fs in pairs(scale) do
+		fs:SetText(key == "average" and (at and "avg " .. heat.average or "") or heat[key])
+		Ink(fs, key == "average" and theme.text or theme.muted)
+		fs:ClearAllPoints()
+	end
+	scale.low:SetPoint("TOPLEFT", w.bar, "BOTTOMLEFT", 0, -4)
+	scale.high:SetPoint("TOPRIGHT", w.bar, "BOTTOMRIGHT", 0, -4)
+	if at then
+		Fill(w.mark, theme.text)
+		w.mark:ClearAllPoints()
+		w.mark:SetPoint("TOPLEFT", w.bar, "TOPLEFT", math.floor(at * (INNER - MARK) + 0.5), 0)
+		local width = scale.average:GetStringWidth()
+		local from = scale.low:GetStringWidth() + 8
+		local to = INNER - scale.high:GetStringWidth() - 8 - width
+		scale.average:SetPoint("TOPLEFT", w.bar, "BOTTOMLEFT", math.max(from, math.min(at * INNER - width / 2, to)), -4)
+	end
+end
+
+-- Segment widths from the values, rounded so they meet edge to edge. `heat` is the
+-- heat view's figures, which has no segments.
+local function DrawBar(bar, flavor, heat)
+	DrawHeat(heat)
 	local total = 0
 	for _, seg in ipairs(bar) do
 		total = total + seg.value
@@ -1510,10 +1599,11 @@ end
 -- The five pips from View.Panel's lockout: filled for a used slot, a faint disc
 -- for a free one, filled to `fill` for the draining one; all amber when capped.
 -- Saves when the draining slot frees, so the tick can drain it.
-local function DrawPips(lockout, now)
+-- `hide` leaves them out (View.Panel's hidePips).
+local function DrawPips(lockout, now, hide)
 	drainAt = nil
-	w.pips:SetShown(lockout ~= nil)
-	if not lockout then
+	w.pips:SetShown(lockout ~= nil and not hide)
+	if not lockout or hide then
 		return
 	end
 	local c = lockout.capped and AMBER or theme.accent2
@@ -1620,7 +1710,7 @@ local function DrawIdle(p, now)
 end
 
 local function Draw(p, now)
-	DrawPips(p.lockout, now)
+	DrawPips(p.lockout, now, p.hidePips)
 	DrawRule(p)
 	if p.empty then
 		w.title:SetText("Waiting for a run")
@@ -1677,11 +1767,11 @@ local function Draw(p, now)
 	FitDelta(p, k)
 
 	if not p.runID then
-		w.title:SetText("SESSION")
+		w.title:SetText(p.title or "SESSION") -- a zone with nothing picked up yet has a title and a time
 		if p.countdown then
 			DrawCountdown(p.lockout.nextAt, now)
 		else
-			SetTimer("")
+			SetTimer(p.timer or "", theme.text)
 		end
 		SetTick(false)
 		w.run:Hide()
@@ -1698,6 +1788,7 @@ local function Draw(p, now)
 	w.run:Show()
 	w.bar:Show()
 	w.title:SetText(p.title)
+	w.runLabel:SetText(p.world and "Zone" or "Run")
 	if p.countdown then
 		DrawCountdown(p.lockout.nextAt, now)
 		SetTick(false)
@@ -1719,7 +1810,7 @@ local function Draw(p, now)
 		w.splitName:SetText("")
 	end
 	ShowWaiting(waiting)
-	DrawBar(p.bar or {}, p.flavor)
+	DrawBar(p.bar or {}, p.flavor, p.heat)
 	w.body:SetHeight(BODY_FULL)
 	frame:SetHeight(HEADER + 3 + BODY_FULL + DrawGraph())
 end
@@ -1812,7 +1903,8 @@ function UI.LedgerTooltip(owner)
 	GameTooltip:Show()
 end
 
--- The bar's tooltip: each segment's gold and share, then the vendor-only total.
+-- The bar's tooltip: each segment's gold and share, then the vendor-only total; on the
+-- heat view the average, the count and the scale instead.
 function UI.BarTooltip(owner)
 	local p = model
 	if not p or not p.runID then
@@ -1824,9 +1916,18 @@ function UI.BarTooltip(owner)
 		local c = SegColour(seg.colourKey)
 		GameTooltip:AddDoubleLine(seg.label, seg.gold .. "  " .. seg.pct, c[1], c[2], c[3], 1, 1, 1)
 	end
-	local m = theme.muted
-	GameTooltip:AddDoubleLine("Vendor only", p.vendorOnly, m[1], m[2], m[3], 1, 1, 1)
-	if p.est then
+	local m, heat = theme.muted, p.heat
+	if heat then
+		local cool, hot = theme.heatCool, theme.heatHot
+		GameTooltip:AddDoubleLine("Average pickup", heat.average or "-", m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Picked up", heat.count, m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Left end", heat.low .. " or less each", m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Right end", heat.high .. " or more each", m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Few pickups", "Most pickups", cool[1], cool[2], cool[3], hot[1], hot[2], hot[3])
+	else
+		GameTooltip:AddDoubleLine("Vendor only", p.barVendor, m[1], m[2], m[3], 1, 1, 1)
+	end
+	if p.barEst then
 		GameTooltip:AddLine("Includes auction prices (est)", m[1], m[2], m[3])
 	end
 	GameTooltip:AddLine("Click for the next view", m[1], m[2], m[3])
@@ -1875,8 +1976,12 @@ local function ShowChip(shown)
 end
 
 -- The same merged amount on the graph strip: sparks and a "+gold" tag at the live
--- tip (with reduce motion only the tag, which ShowChip's chip does not cover then).
+-- tip (with reduce motion only the tag, which ShowChip's chip does not cover then). Not
+-- for what a farm picks up, its first pickup included: the strip's tip is a dungeon run.
 local function GraphGain(amount)
+	if Farm.On(ns.db) and ns.Tracker.Outdoors() then
+		return
+	end
 	if w.chart and w.graph and w.graph:IsShown() then
 		w.chart:Gain(amount, "+" .. Money(amount))
 	end
@@ -2586,7 +2691,7 @@ local function Rebuild(now)
 	-- Before the graph's model, which stars the landed run (point.best).
 	local landing = CheckLanding(now)
 	-- With no run open, the cap shown is the logged-in character's.
-	model = View.Panel(ns.db, now, ns.Call(UnitName, "player"))
+	model = View.Panel(ns.db, now, ns.Call(UnitName, "player"), ns.Tracker.Outdoors())
 	graph = View.Graph(ns.db, now, nil, true, ns.db.hud.graphAll)
 	if model.ghost and not graph.empty then
 		graph.ghost = model.ghost
@@ -2611,7 +2716,7 @@ end
 -- The once-a-second rewrite: the timer or the countdown, the rhythm bar and
 -- the draining pip.
 local function Second(now)
-	local run, p = ns.db.open, model
+	local run, p = Farm.Focus(ns.db, ns.Tracker.Outdoors()), model
 	if not p then
 		return
 	end
@@ -2619,6 +2724,8 @@ local function Second(now)
 		DrawCountdown(p.lockout.nextAt, now)
 	elseif run and p.runID == run.id then
 		SetTimer(ns.Duration(Run.Time(run, now)))
+	elseif p.zoneAt then
+		SetTimer(ns.Duration(now - p.zoneAt))
 	end
 	if run and p.runID == run.id and p.rhythm and type(run.startAt) == "number"
 		and not (p.lockout and p.lockout.capped) then

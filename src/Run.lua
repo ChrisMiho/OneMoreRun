@@ -29,7 +29,8 @@ local _, ns = ...
 --   * a creature from a different instance copy (Run.Copy) after walking in
 --     again, or after logging in inside (a party member can reset the instance
 --     while the player is logged out in it; Run.Enter's `login`): the copy id in
---     a creature's GUID changes when the instance is reset.
+--     a creature's GUID changes when the instance is reset. Not in a dungeon where
+--     every creature has its own (Run.Loose): there the id is ignored.
 --     This is what splits a farm with no bosses (pickpocket, trash) when the
 --     reset message was missed; walking back into the same copy resumes the run.
 --
@@ -45,8 +46,12 @@ local _, ns = ...
 --              check right after starts the new session's first run in the same
 --              instance, which takes `at` as its entryAt (Run.Enter). Cleared there.
 -- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
---              live, waiting for the next run to start (Run.Money)
+--              live, waiting for the next run to start (Run.Money), or with a farm
+--              on and no zone entry yet, for the first one (Farm.Entry)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
+-- db.loose     { [dungeon] = true }: dungeons whose creatures do not share a copy id
+--              (Run.Loose; nil on older saves: none)
+-- db.farm, db.worldRuns  the open world farm and its closed zone entries (src/Farm.lua)
 -- db.rev, db.closedRev  change counters for the stats caches (ns.Changed; nil on
 --              older saves, read as 0)
 --
@@ -76,7 +81,10 @@ local _, ns = ...
 -- picks (successful Pick Pocket casts), boxes (boxes opened from the bags),
 -- bossLoot = { [npcID] = when looted } (route bosses a loot window showed as a
 -- source; `true` from an early build reads as long ago; absent on older runs: none),
--- landed (the tier its landing moment played, src/Landing.lua; nil until it lands).
+-- landed (the tier its landing moment played, src/Landing.lua; nil until it lands),
+-- world (true for an open world farm; nil on dungeon runs and older saves) and, on a
+-- world run, stays (seconds of finished stays, 0 at first): its time is those plus
+-- the current stay while inside, not start to end, and no copy id splits it.
 
 local Run = {}
 ns.Run = Run
@@ -94,6 +102,7 @@ Run.BOX_AFTER = 15 * 60   -- a box opened this long after walking out still coun
 local function BoxTime(run, now)
 	return not run.inside and run.exitAt ~= nil and now - run.exitAt <= Run.BOX_AFTER
 end
+Run.BoxTime = BoxTime
 
 local function Touch(db, now)
 	db.lastAt = now
@@ -114,18 +123,43 @@ end
 
 -- Seconds from walking in to walking out (or to `now` while still inside).
 function Run.Duration(run, now)
+	if run.world then
+		return (run.stays or 0) + (run.inside and math.max(0, now - run.lastEntryAt) or 0)
+	end
 	local stop = run.endAt or (run.inside and now) or run.exitAt or run.lastAt or run.startAt
 	return math.max(0, stop - run.startAt)
 end
 
--- The dungeon the screens are about: the open run's, else the latest run's,
--- else Maraudon. Route columns, clear records and the Career boss list are its.
+-- The dungeon last played: the open run's, else the latest run's, else Maraudon.
+function Run.LastDungeon(db)
+	return Run.Dungeon(db.open or db.runs and db.runs[#db.runs])
+end
+
+-- What the screens are about: Farm.WORLD (open world as a whole) while the player is
+-- outdoors with a farm on and something picked up, or when the newest run is a zone
+-- entry; else the dungeon last played. Route columns, clear records and the Career
+-- boss list are its. Compare a run with it through Run.In.
 function Run.Focus(db)
-	if db.open then
-		return Run.Dungeon(db.open)
+	local open, farm = db.open, db.farm
+	if farm and farm.zone and farm.run and not (open and open.inside and not open.world) then
+		return ns.Farm.WORLD
 	end
-	local last = db.runs and db.runs[#db.runs]
+	local last = open or db.runs and db.runs[#db.runs]
+	local lastAt = last and (last.lastAt or last.startAt or 0) or -1
+	for _, run in ipairs(db.worldRuns or {}) do
+		if run.lastAt > lastAt then
+			return ns.Farm.WORLD
+		end
+	end
 	return Run.Dungeon(last)
+end
+
+-- Whether `run` is one of those `focus` (Run.Focus) is about.
+function Run.In(run, focus)
+	if focus == ns.Farm.WORLD then
+		return run.world == true
+	end
+	return not run.world and Run.SameDungeon(Run.Dungeon(run), focus)
 end
 
 function Run.Killed(run, bossID)
@@ -159,9 +193,9 @@ local function Family(a, b)
 	return a == b or (da ~= nil and dbase ~= nil and da.instanceID == dbase.instanceID)
 end
 
-local function Start(db, now, char, dungeon)
-	-- The vendor money waiting in db.cashAhead can go to the last closed run.
-	ns.Changed(db, true)
+-- The session a run started at `now` belongs to: the live one, or a new one when
+-- there is none or it has been quiet for longer than SESSION_GAP.
+function Run.Session(db, now)
 	db.sessions = db.sessions or {}
 	if not db.session or not db.lastAt or now - db.lastAt > Run.SESSION_GAP then
 		if db.session and db.lastAt then
@@ -174,14 +208,18 @@ local function Start(db, now, char, dungeon)
 		db.session = { id = db.sessionSeq, startAt = now }
 		db.sessions[db.session.id] = { startAt = now }
 	end
+	return db.session
+end
+
+-- A new run with its number taken, not placed in db.open. It is in db.session,
+-- whatever its age (Run.Session rolls a quiet one); with none, one is started.
+function Run.Blank(db, now, char, dungeon)
+	local session = db.session or Run.Session(db, now)
 	db.runSeq = (db.runSeq or 0) + 1
-	db.resetSeen = nil
-	local cash = db.cashAhead
-	db.cashAhead = nil
-	db.open = {
+	return {
 		id = db.runSeq,
 		dungeon = dungeon or ns.Data.DEFAULT,
-		session = db.session.id,
+		session = session.id,
 		char = char,
 		startAt = now,
 		lastEntryAt = now,
@@ -202,6 +240,17 @@ local function Start(db, now, char, dungeon)
 		combat = 0,
 		deaths = 0,
 	}
+end
+
+local function Start(db, now, char, dungeon)
+	-- The vendor money waiting in db.cashAhead can go to the last closed run.
+	ns.Changed(db, true)
+	Run.Session(db, now)
+	local run = Run.Blank(db, now, char, dungeon)
+	db.open = run
+	db.resetSeen = nil
+	local cash = db.cashAhead
+	db.cashAhead = nil
 	-- Vendor money from while no session was live: a repair just before this run is
 	-- this session's; selling long before it (after ending the last session) was the
 	-- last session's wrap-up, so it goes to the run before.
@@ -279,6 +328,9 @@ end
 -- still belong to the run's gold and to the session's clock, not to this.
 -- A run that never cleared is timed to when the player left.
 function Run.Time(run, now)
+	if run.world then
+		return Run.Duration(run, now)
+	end
 	return run.clearAt or Run.Duration(run, now)
 end
 
@@ -300,6 +352,21 @@ function Run.Migrate(db)
 		db.routes[ns.Data.DEFAULT] = db.routes[ns.Data.DEFAULT] or db.route
 	end
 	db.route, db.instanceName = nil, nil
+	-- An open run saved before Run.Loose: the corpses it looted (run.seen) already
+	-- say whether its dungeon's creatures share a copy id. Two that differ were never
+	-- a reset, which would have split the run; known now, the reload that brought
+	-- this (an entry) does not split it on the next corpse.
+	local open = db.open
+	local first
+	for guid in pairs(open and type(open.seen) == "table" and open.seen or {}) do
+		local copy = ns.CopyID(guid)
+		first = first or copy
+		if copy and copy ~= first then
+			db.loose = type(db.loose) == "table" and db.loose or {}
+			db.loose[Run.Dungeon(open)] = true
+			break
+		end
+	end
 end
 
 -- Closes an open run nobody has touched for a long time (logged out mid-run).
@@ -455,7 +522,7 @@ local function Split(db, now)
 		end
 	end
 	local closed = Run.Finish(db, endAt or startAt)
-	if not closed then
+	if not closed and db.runSeq == old.id then -- a zone entry may have a later number (src/Farm.lua)
 		db.runSeq = old.id - 1 -- dropped (nothing in it): the new run takes its number
 	end
 	local run = Start(db, startAt, old.char, old.dungeon)
@@ -516,8 +583,24 @@ local NOT_COUNTS = {
 	clearAt = true, items = true, loot = true, copy = true, seen = true, fights = true,
 	combatSince = true, landed = true, maybe = true, instanceName = true, bossLoot = true,
 	marketValue = true, entries = true, loginAt = true, awayAt = true, castCopy = true,
-	entryAt = true, stale = true,
+	entryAt = true, stale = true, copyAt = true,
 }
+
+-- When the last open world zone entry of `session` ended (an open one: was last
+-- touched), or nil when it has none. They are not in db.runs (src/Farm.lua).
+local function ZoneEnd(db, session)
+	local last
+	local function See(run)
+		if run and run.session == session then
+			last = math.max(last or 0, run.endAt or run.lastAt or run.startAt)
+		end
+	end
+	for _, run in ipairs(db.worldRuns or {}) do
+		See(run)
+	end
+	See(db.farm and db.farm.run)
+	return last
+end
 
 -- Joins the open run to the saved run it was started after (it must be a "maybe"
 -- run, see Run.Enter): the player only stepped out and walked back into the same
@@ -526,7 +609,8 @@ local NOT_COUNTS = {
 -- had never left. `route` (Data.Route) lets the joined kills time the clear.
 -- When the player had ended the session in between, the newer run is the first of
 -- a new session: that session goes and the ended one is live again, so its run,
--- its clock and its kickoff are as they were.
+-- its clock and its kickoff are as they were. Not when the new session has an open
+-- world zone entry: it has farming of its own, so it stays and nothing is joined.
 -- Returns the run, or nil when there is nothing to join.
 function Run.Join(db, now, route)
 	local run = db.open
@@ -544,14 +628,14 @@ function Run.Join(db, now, route)
 			before.entryAt = before.entryAt or before.startAt
 			before.startAt = before.startAt + gap
 		end
-		-- The session it leaves now ends with its last other run, or goes if it had
-		-- none, so the time before the break is not counted there as well.
+		-- The session it leaves now ends with its last other run or zone entry, or goes
+		-- if it had none, so the time before the break is not counted there as well.
 		local old = before.session
 		before.session = run.session
 		before.stale = nil
 		db.sessions = db.sessions or {}
 		if old ~= run.session and db.sessions[old] then
-			local lastEnd
+			local lastEnd = ZoneEnd(db, old)
 			for i = 1, #db.runs - 1 do -- the last saved run is `before` itself
 				local other = db.runs[i]
 				if other.session == old and other.endAt and (not lastEnd or other.endAt > lastEnd) then
@@ -567,7 +651,7 @@ function Run.Join(db, now, route)
 	elseif before.session ~= run.session then
 		db.sessions = db.sessions or {}
 		local ended = db.sessions[before.session]
-		if not ended or not db.session or db.session.id ~= run.session then
+		if not ended or not db.session or db.session.id ~= run.session or ZoneEnd(db, run.session) then
 			return nil
 		end
 		ended.endAt = nil
@@ -646,6 +730,15 @@ function Run.Join(db, now, route)
 	return before
 end
 
+-- Whether creatures in `dungeon` have been seen not to share a copy id: two looted
+-- in one stay, with no entry between them, gave different ones (Dire Maul, Jan 1
+-- 2027: a different value on every creature). There the id cannot tell a reset
+-- from a corpse run, so Run.Copy neither splits, joins nor settles by it; the
+-- reset message, a repeat boss and the player still do.
+function Run.Loose(db, dungeon)
+	return (db.loose and db.loose[dungeon]) == true
+end
+
 -- A creature from instance copy `copy` was seen (a loot window's GUID), or, with
 -- `source` "cast", a spell the player cast (its cast GUID). The run keeps the first
 -- copy of each kind it sees. A different copy after the player walked in
@@ -654,7 +747,8 @@ end
 -- closed by a split, if any.
 function Run.Copy(db, now, copy, source, map)
 	local run = db.open
-	if not run or not run.inside or copy == nil then
+	-- A world run has no instance, so a copy id says nothing about it.
+	if not run or not run.inside or run.world or copy == nil then
 		return run
 	end
 	-- From another map: a cast just after zoning out, before the zone check has
@@ -666,6 +760,20 @@ function Run.Copy(db, now, copy, source, map)
 	-- Casts and creatures each keep their own copy, compared only with their own
 	-- kind: the two are read from different GUIDs (src/Util.lua, ns.CopyID).
 	local field = source == "cast" and "castCopy" or "copy"
+	local key = Run.Dungeon(run)
+	if field == "copy" then
+		-- Two creatures of one stay with different copies: here the field is not the
+		-- copy at all, and says nothing from now on (Run.Loose).
+		local readAt = run.copyAt
+		run.copyAt = now
+		if not Run.Loose(db, key) and run.copy and run.copy ~= copy and readAt and readAt >= run.lastEntryAt then
+			db.loose = db.loose or {}
+			db.loose[key] = true
+		end
+		if Run.Loose(db, key) then
+			return run
+		end
+	end
 	-- A "maybe" run (walked back in alive, or back after a long break) is settled by
 	-- its first copy: the copy the run before saw means the same instance, and the
 	-- two are one run again; another copy means the instance was reset.
@@ -690,6 +798,9 @@ function Run.Copy(db, now, copy, source, map)
 	local closed
 	run, closed = Split(db, now)
 	run[field] = copy
+	if field == "copy" then
+		run.copyAt = now
+	end
 	return run, closed
 end
 
@@ -944,10 +1055,28 @@ end
 -- session is, else db.cashAhead until the next run starts (see Start). Before,
 -- money with no open run was lost, and a sale or repair the next day touched the
 -- old session and kept it alive, so the evening's runs joined yesterday's session.
+-- With an open world farm on (src/Farm.lua) and no live dungeon run, it goes to the
+-- open zone entry, else to the session's newest closed one, else it waits in
+-- db.cashAhead for the next one; a vendor makes no entry, or every city would have
+-- one. Whichever it is, the vendor counts as activity, so the farm does not go idle.
 local function Till(db, now)
 	local run = db.open
 	if run and db.session and db.lastAt and now - db.lastAt <= Run.SESSION_GAP then
 		return run, true
+	end
+	local farm = db.farm
+	if farm then
+		db.lastAt = now -- not Touch: an open dungeon run here is not the one being played
+		if farm.run then
+			return farm.run, false
+		end
+		local closed = db.worldRuns or {}
+		for i = #closed, 1, -1 do
+			if db.session and closed[i].session == db.session.id then
+				ns.Changed(db, true)
+				return closed[i], false
+			end
+		end
 	end
 	local cash = db.cashAhead or { vendored = 0, spent = 0, repairs = 0 }
 	cash.at = now
@@ -1119,7 +1248,8 @@ end
 -- which marks the change itself, so it counts as a reader.
 local READERS = {
 	Gold = true, Market = true, Duration = true, Focus = true, Killed = true, Dungeon = true,
-	SameDungeon = true, Time = true, Worth = true, CloseStale = true,
+	SameDungeon = true, LastDungeon = true, In = true, Time = true, Worth = true, CloseStale = true,
+	BoxTime = true,
 }
 
 local function After(db, ...)

@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fixed one instance being counted as several runs in Dire Maul: a corpse run or a `/reload` inside no longer starts a new run there.
+- Open world farming: click the panel's flag outdoors with nothing running, or type `/stackin farm`, and what you pick up is filed by zone until you stop it or it sits quiet for 30 minutes. Only coin you loot counts, and walking into a dungeon still starts a dungeon run.
+- Open World has its own summary in the Career tab, broken down by zone and then by visit. Its time and gold count in your totals and gold per hour, but a zone visit is never counted as a run.
+- New loot bar view, pickups by value: a heat bar from 1s to 10g showing where your pickups landed, with the average marked. Click the bar to reach it.
+- New loot bar view, this session by place: the session's worth split by zone and dungeon.
+
 ## [0.3.0] - 2026-12-31
 
 The first full release of Stackin', a gold farming companion for WoW: Forever.

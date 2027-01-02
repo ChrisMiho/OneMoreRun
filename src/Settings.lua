@@ -887,9 +887,9 @@ local function Here()
 end
 
 -- The dungeon the Route tab shows: the one picked, else the one you're in, else
--- the one the screens are about (the last run's).
+-- the last run's (not Run.Focus, which can be open world: that has no route).
 local function Dungeon()
-	return Data.Get(dungeonKey or Here() or ns.Run.Focus(ns.db), ns.db)
+	return Data.Get(dungeonKey or Here() or ns.Run.LastDungeon(ns.db), ns.db)
 end
 
 -- The shown dungeon's route (db.routes[key]).

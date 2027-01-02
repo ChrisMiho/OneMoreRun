@@ -96,11 +96,11 @@ function Landing.Check(db, now, route, char)
 	local dungeon = Run.Dungeon(run)
 	local same = {}
 	for _, other in ipairs(db.runs or {}) do
-		if Run.Dungeon(other) == dungeon then
+		if Run.In(other, dungeon) then
 			same[#same + 1] = other
 		end
 	end
-	local avg, sessionBest = Measure(run.session and Stats.List(db, run.session) or {}, run)
+	local avg, sessionBest = Measure(run.session and Stats.DungeonRuns(db, run.session) or {}, run)
 	local dungeonAvg, richest = Measure(same, run)
 	avg = avg or dungeonAvg
 	local value = Run.Market(run)

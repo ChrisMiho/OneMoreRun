@@ -1,6 +1,10 @@
 local _, ns = ...
 
 -- Totals and averages over the saved runs. No game calls (spec/Stats_spec.lua).
+--
+-- Open world zone entries (run.world, src/Farm.lua) are kept apart from the runs in
+-- the save and put among them here: their gold, loot and time count in every total,
+-- but an entry is never a "run" in a count, an average per run or a record.
 
 local Stats = {}
 ns.Stats = Stats
@@ -8,23 +12,92 @@ ns.Stats = Stats
 local Run = ns.Run
 
 local function RunEnd(run, now)
+	if run.world then
+		-- Its time is its stays, with other zones in between: not start to end.
+		return run.endAt or (run.inside and now) or run.exitAt or run.lastAt
+	end
 	return run.startAt + Run.Duration(run, now)
 end
 
--- Every run in `db`, the open one included, oldest first. With `sessionID`,
--- only that session's runs.
+-- Whether `a` is listed after `b`. Dungeon runs keep the order they were saved in;
+-- a zone entry goes by when it started.
+local function Later(a, b)
+	if not a.world and not b.world then
+		return false
+	elseif a.startAt ~= b.startAt then
+		return a.startAt > b.startAt
+	elseif a.world and b.world then
+		return a.id > b.id
+	end
+	return a.world == true
+end
+
+-- Puts an open run or entry in its place in `list`.
+local function Insert(list, run)
+	local at = #list + 1
+	while at > 1 and Later(list[at - 1], run) do
+		at = at - 1
+	end
+	table.insert(list, at, run)
+end
+
+-- The closed runs and zone entries together, oldest first: db.runs itself when
+-- there are no entries, so read only.
+local function Merge(db)
+	local worldRuns = db.worldRuns
+	if not worldRuns or #worldRuns == 0 then
+		return db.runs
+	end
+	local zones = {}
+	for i, run in ipairs(worldRuns) do
+		zones[i] = run
+	end
+	table.sort(zones, function(a, b) return Later(b, a) end)
+	local list, nextZone = {}, 1
+	for _, run in ipairs(db.runs) do
+		while zones[nextZone] and Later(run, zones[nextZone]) do
+			list[#list + 1] = zones[nextZone]
+			nextZone = nextZone + 1
+		end
+		list[#list + 1] = run
+	end
+	for i = nextZone, #zones do
+		list[#list + 1] = zones[i]
+	end
+	return list
+end
+
+-- The open dungeon run and the open zone entry, either nil. During Farm.Do the entry
+-- is in db.open too: it is then only the entry.
+local function Open(db)
+	local open, zone = db.open, db.farm and db.farm.run
+	if open == zone then
+		open = nil
+	end
+	return open, zone
+end
+
+local function InsertOpen(list, db, sessionID)
+	local open, zone = Open(db)
+	if open and (not sessionID or open.session == sessionID) then
+		Insert(list, open)
+	end
+	if zone and (not sessionID or zone.session == sessionID) then
+		Insert(list, zone)
+	end
+	return list
+end
+
+-- Every dungeon run and zone entry in `db`, the open ones included, oldest first.
+-- With `sessionID`, only that session's. Stats.DungeonRuns leaves the entries out.
 function Stats.Runs(db, sessionID)
 	local list = {}
-	for _, run in ipairs(db.runs) do
+	for _, run in ipairs(Stats.Closed(db)) do
 		if not sessionID or run.session == sessionID then
 			list[#list + 1] = run
 		end
 	end
-	local open = db.open
-	if open and (not sessionID or open.session == sessionID) then
-		list[#list + 1] = open
-	end
-	return list
+	return InsertOpen(list, db, sessionID)
 end
 
 -- The breakdown the player asked for: what bosses dropped, what mobs dropped,
@@ -235,11 +308,15 @@ end
 --   and their items are all in buckets.other)
 --   market (gold with auction prices where better), marketPerHour, destroyed
 --   gather[key] = { [name] = count }, gathered[key] = totals, casts[key] (key per Data.gathering)
---   runs, clears, gold, coin, itemValue, vendored, spent, repairs, itemCount
+--   runs (dungeon runs), zones (zone entries), clears, gold, coin, itemValue, vendored,
+--   spent, repairs, itemCount
 --   killTime (run times: entry to last route boss), inside (seconds spent in
---   the instance), elapsed (seconds of the sessions,
+--   the instance), both with the zone entries' stays; elapsed (seconds of the sessions,
 --   vendor trips and resets included), perHour (gold over elapsed), insidePerHour, killPerHour
 --   bestClear / bestClearRun, avgClear, lastClear, avgDuration, avgCycle
+--   world = { gold, market, trash, gathered, buckets }, worldTime: the zone entries'
+--   part of the totals. Every per-run average (avgGold, avgTime, avgGathered[key], ...)
+--   is without it, and nil with no dungeon run.
 --   trashTotal, pulls, combat, deaths
 --   bosses[id] = { name, kills, sumAt, bestAt, fights, sumFight, bestFight }
 --   avgMarket; loot[id] = { name, q, n, v, w, wt, b, k, times } over the runs,
@@ -258,27 +335,30 @@ end
 --     still inside with no endAt (the open run) adds its time there; so does the
 --     live session's span.
 --   * The closed runs' sums (all time, or one session's) are kept until
---     db.closedRev, db.runs or its length changes: a run filed, a new session,
---     a reload's Migrate. The open run is added on top of a copy of them, kept
---     until db.rev changes (any change at all, ns.Changed) or the open run does.
+--     db.closedRev changes, or db.runs or db.worldRuns or the length of either: a
+--     run or zone entry filed or reopened, a new session, a reload's Migrate. The
+--     open run and the open zone entry are added on top of a copy of them, kept
+--     until db.rev changes (any change at all, ns.Changed) or either of those does.
 --   * Stats.Fresh is the same sum without any cache, for the specs to compare.
 -- A writer that skips ns.Changed leaves stale figures: everything in src/Run.lua
 -- marks it for itself; anything else that edits a run must call it.
 
 local function NewSum(withLoot)
 	local s = {
-		runs = 0, clears = 0,
+		runs = 0, zones = 0, clears = 0,
 		gold = 0, market = 0, destroyed = 0, splitRuns = 0,
 		buckets = Stats.NewBuckets(),
 		gather = {}, gathered = {}, casts = {},
 		coin = 0, itemValue = 0, vendored = 0, spent = 0, repairs = 0, itemCount = 0,
 		inside = 0, killTime = 0, elapsed = 0,
+		world = { gold = 0, market = 0, trash = 0, gathered = {}, buckets = Stats.NewBuckets() }, worldTime = 0,
 		trashTotal = 0, pulls = 0, combat = 0, deaths = 0,
 		bosses = {}, trash = {}, items = {}, quality = {},
 		loot = {},
 	}
 	for _, entry in ipairs(ns.Data.gathering) do
 		s.gather[entry.key], s.gathered[entry.key], s.casts[entry.key] = {}, 0, 0
+		s.world.gathered[entry.key] = 0
 	end
 	-- spans[session] = { from, to }; dyn = runs whose time runs on with the clock.
 	return {
@@ -294,12 +374,21 @@ end
 
 local function AddRun(sum, run)
 	local s = sum.s
-	s.runs = s.runs + 1
+	if run.world then
+		local world = s.world
+		s.zones = s.zones + 1
+		world.gold = world.gold + Run.Gold(run)
+		world.market = world.market + Run.Market(run)
+		world.trash = world.trash + run.trashTotal
+		Stats.AddRunBuckets(world.buckets, run)
+	else
+		s.runs = s.runs + 1
+		if run.by then
+			s.splitRuns = s.splitRuns + 1
+		end
+	end
 	s.gold = s.gold + Run.Gold(run)
 	Stats.AddRunBuckets(s.buckets, run)
-	if run.by then
-		s.splitRuns = s.splitRuns + 1
-	end
 	s.market = s.market + Run.Market(run)
 	s.destroyed = s.destroyed + (run.destroyed or 0)
 	if run.casts then
@@ -314,6 +403,9 @@ local function AddRun(sum, run)
 				for name, count in pairs(tally) do
 					totals[name] = (totals[name] or 0) + count
 					s.gathered[kind] = s.gathered[kind] + count
+					if run.world then
+						s.world.gathered[kind] = s.world.gathered[kind] + count
+					end
 				end
 			end
 		end
@@ -333,6 +425,9 @@ local function AddRun(sum, run)
 		-- Not dynamic, so Duration and Time do not read `now`.
 		s.inside = s.inside + Run.Duration(run)
 		s.killTime = s.killTime + Run.Time(run)
+		if run.world then
+			s.worldTime = s.worldTime + Run.Duration(run)
+		end
 		stop = RunEnd(run)
 	end
 	s.trashTotal = s.trashTotal + run.trashTotal
@@ -349,12 +444,14 @@ local function AddRun(sum, run)
 		end
 	end
 
-	local previous = sum.previous
-	if previous and previous.session == run.session then
-		sum.cycles = sum.cycles + 1
-		sum.sumCycle = sum.sumCycle + (run.startAt - previous.startAt)
+	if not run.world then
+		local previous = sum.previous
+		if previous and previous.session == run.session then
+			sum.cycles = sum.cycles + 1
+			sum.sumCycle = sum.sumCycle + (run.startAt - previous.startAt)
+		end
+		sum.previous = run
 	end
-	sum.previous = run
 
 	local span = sum.spans[run.session]
 	if not span then
@@ -404,7 +501,7 @@ local function AddRun(sum, run)
 	end
 end
 
--- A copy of a sum that the open run can be added to without touching the cached
+-- A copy of a sum that the open ones can be added to without touching the cached
 -- one. Every table in a sum holds plain values or tables of them (runs are only
 -- referenced from `previous` and `dyn`, which are not copied into).
 local function Deep(t)
@@ -446,10 +543,14 @@ local function Seal(sum)
 	if out.clears > 0 then
 		out.avgClear = sum.sumClear / out.clears
 	end
+	out.avgGathered = {}
 	if out.runs > 0 then
-		out.avgGold = out.gold / out.runs
-		out.avgMarket = out.market / out.runs
-		out.avgTrash = out.trashTotal / out.runs
+		for kind, count in pairs(out.gathered) do
+			out.avgGathered[kind] = (count - out.world.gathered[kind]) / out.runs
+		end
+		out.avgGold = (out.gold - out.world.gold) / out.runs
+		out.avgMarket = (out.market - out.world.market) / out.runs
+		out.avgTrash = (out.trashTotal - out.world.trash) / out.runs
 	end
 	if sum.cycles > 0 then
 		out.avgCycle = sum.sumCycle / sum.cycles
@@ -475,8 +576,11 @@ local function Result(sealed, db, now)
 	for k, v in pairs(sealed.out) do
 		s[k] = v
 	end
-	local inside, killTime, ends = s.inside, s.killTime, nil
+	local inside, killTime, worldTime, ends = s.inside, s.killTime, s.worldTime, nil
 	for _, run in ipairs(sum.dyn) do
+		if run.world then
+			worldTime = worldTime + Run.Duration(run, now)
+		end
 		inside = inside + Run.Duration(run, now)
 		killTime = killTime + Run.Time(run, now)
 		local stop = RunEnd(run, now)
@@ -520,10 +624,10 @@ local function Result(sealed, db, now)
 			elapsed = elapsed + (SpanEnd(db, id, to) - span.from)
 		end
 	end
-	s.inside, s.killTime, s.elapsed = inside, killTime, elapsed
+	s.inside, s.killTime, s.worldTime, s.elapsed = inside, killTime, worldTime, elapsed
 	if s.runs > 0 then
-		s.avgDuration = inside / s.runs
-		s.avgTime = killTime / s.runs
+		s.avgDuration = (inside - worldTime) / s.runs
+		s.avgTime = (killTime - worldTime) / s.runs
 	end
 	if elapsed > 0 then
 		s.marketPerHour = s.market / elapsed * 3600
@@ -547,18 +651,30 @@ local function Cache(db)
 		c = {}
 		caches[db] = c
 	end
-	local runs = db.runs
-	if c.runs ~= runs or c.count ~= #runs or c.closedRev ~= db.closedRev then
-		c.runs, c.count, c.closedRev = runs, #runs, db.closedRev
-		c.closed, c.groups = { [true] = {}, [false] = {} }, nil
+	local runs, worldRuns = db.runs, db.worldRuns
+	local zones = worldRuns and #worldRuns
+	if c.runs ~= runs or c.count ~= #runs or c.worldRuns ~= worldRuns or c.zones ~= zones
+		or c.closedRev ~= db.closedRev then
+		c.runs, c.count, c.worldRuns, c.zones, c.closedRev = runs, #runs, worldRuns, zones, db.closedRev
+		c.closed, c.groups, c.merged = { [true] = {}, [false] = {} }, nil, nil
 		c.rev = -1 -- and everything built on them
 	end
-	local open = db.open
-	if c.rev ~= (db.rev or 0) or c.open ~= open or c.openAt ~= (open and open.lastAt) then
+	local open, zone = Open(db)
+	if c.rev ~= (db.rev or 0) or c.open ~= open or c.openAt ~= (open and open.lastAt)
+		or c.zone ~= zone or c.zoneAt ~= (zone and zone.lastAt) then
 		c.rev, c.open, c.openAt = db.rev or 0, open, open and open.lastAt
-		c.full, c.memo, c.lists = { [true] = {}, [false] = {} }, {}, {}
+		c.zone, c.zoneAt = zone, zone and zone.lastAt
+		c.full, c.memo, c.lists, c.dungeonLists = { [true] = {}, [false] = {} }, {}, {}, {}
 	end
 	return c
+end
+
+-- The closed dungeon runs and zone entries, oldest first, kept until one is filed or
+-- reopened: READ ONLY (it can be db.runs itself).
+function Stats.Closed(db)
+	local c = Cache(db)
+	c.merged = c.merged or Merge(db)
+	return c.merged
 end
 
 -- The closed runs by session, oldest first: { lists = { [id] = runs }, ids }.
@@ -566,7 +682,7 @@ local function Groups(c, db)
 	local g = c.groups
 	if not g then
 		g = { lists = {}, ids = {} }
-		for _, run in ipairs(db.runs) do
+		for _, run in ipairs(Stats.Closed(db)) do
 			local id = run.session
 			if id ~= nil then
 				local list = g.lists[id]
@@ -592,7 +708,7 @@ local function Closed(c, db, sessionID, withLoot)
 	local hit = c.closed[withLoot][scope]
 	if not hit then
 		local sum = NewSum(withLoot)
-		for _, run in ipairs(sessionID == nil and db.runs or Groups(c, db).lists[sessionID] or NONE) do
+		for _, run in ipairs(sessionID == nil and Stats.Closed(db) or Groups(c, db).lists[sessionID] or NONE) do
 			AddRun(sum, run)
 		end
 		hit = Seal(sum)
@@ -601,17 +717,26 @@ local function Closed(c, db, sessionID, withLoot)
 	return hit
 end
 
--- The sealed sum of every run in scope, the open one included.
+-- The sealed sum of every run in scope, the open ones included.
 local function Sealed(c, db, sessionID, withLoot)
-	local open = db.open
-	if not open or (sessionID ~= nil and open.session ~= sessionID) then
+	local open, zone = Open(db)
+	if sessionID ~= nil then
+		open = open and open.session == sessionID and open or nil
+		zone = zone and zone.session == sessionID and zone or nil
+	end
+	if not open and not zone then
 		return Closed(c, db, sessionID, withLoot)
 	end
 	local scope = sessionID == nil and ALL or sessionID
 	local hit = c.full[withLoot][scope]
 	if not hit then
 		local sum = CopySum(Closed(c, db, sessionID, withLoot).sum)
-		AddRun(sum, open)
+		if open then
+			AddRun(sum, open)
+		end
+		if zone then
+			AddRun(sum, zone)
+		end
 		hit = Seal(sum)
 		c.full[withLoot][scope] = hit
 	end
@@ -626,9 +751,17 @@ end
 -- Stats.Compute worked out from scratch, with no cache (for the specs).
 function Stats.Fresh(db, now, sessionID, opts)
 	local sum = NewSum(not (opts and opts.noLoot))
-	for _, run in ipairs(Stats.Runs(db, sessionID)) do
-		AddRun(sum, run)
+	local open, zone = Open(db)
+	local function Add(run)
+		if run and (sessionID == nil or run.session == sessionID) then
+			AddRun(sum, run)
+		end
 	end
+	for _, run in ipairs(Merge(db)) do
+		Add(run)
+	end
+	Add(open)
+	Add(zone) -- last, as in Sealed: an item's worth is the latest pickup's
 	return Result(Seal(sum), db, now)
 end
 
@@ -646,12 +779,27 @@ function Stats.List(db, sessionID)
 			for i, run in ipairs(Groups(c, db).lists[sessionID] or NONE) do
 				list[i] = run
 			end
-			local open = db.open
-			if open and open.session == sessionID then
-				list[#list + 1] = open
-			end
+			InsertOpen(list, db, sessionID)
 		end
 		c.lists[scope] = list
+	end
+	return list
+end
+
+-- Stats.List without the zone entries, for whatever counts, numbers or compares
+-- runs. Cached the same way: READ ONLY.
+function Stats.DungeonRuns(db, sessionID)
+	local c = Cache(db)
+	local scope = sessionID == nil and ALL or sessionID
+	local list = c.dungeonLists[scope]
+	if not list then
+		list = {}
+		for _, run in ipairs(Stats.List(db, sessionID)) do
+			if not run.world then
+				list[#list + 1] = run
+			end
+		end
+		c.dungeonLists[scope] = list
 	end
 	return list
 end
@@ -669,7 +817,35 @@ function Stats.Memo(db, key, build)
 	return value
 end
 
--- Every session that has runs, newest first:
+-- The zone entries of all time, without the dungeon runs.
+local function ZoneEntries(db)
+	local list = {}
+	for _, run in ipairs(Stats.List(db)) do
+		if run.world then
+			list[#list + 1] = run
+		end
+	end
+	return list
+end
+
+local function LootOf(runs)
+	local loot, names = {}, { any = {}, only = {} }
+	for _, run in ipairs(runs) do
+		AddLoot(loot, names, run)
+	end
+	return loot
+end
+
+local function AddDungeonLoot(db)
+	return LootOf(Stats.DungeonRuns(db))
+end
+
+-- The all-time loot (as Stats.Compute's) of the dungeon runs alone. READ ONLY.
+function Stats.DungeonLoot(db)
+	return Stats.Memo(db, "dungeonLoot", AddDungeonLoot)
+end
+
+-- Every session that has runs or zone entries, newest first:
 -- { { id, startAt, endAt, live, char (of its first run), stats = Stats.Compute
 -- for that session } }. opts as Stats.Compute's (noLoot for callers that only
 -- read runs, elapsed and market). The runs are grouped in one pass.
@@ -682,11 +858,21 @@ function Stats.Sessions(db, now, opts)
 		ids[i] = id
 		first[id] = g.lists[id][1]
 	end
-	local open = db.open
-	if open and open.session ~= nil and not first[open.session] then
-		ids[#ids + 1] = open.session
-		first[open.session] = open
+	local function See(run)
+		if not run or run.session == nil then
+			return
+		end
+		local known = first[run.session]
+		if not known then
+			ids[#ids + 1] = run.session
+		end
+		if not known or Later(known, run) then
+			first[run.session] = run
+		end
 	end
+	local open, zone = Open(db)
+	See(open)
+	See(zone)
 	table.sort(ids, function(a, b)
 		return a > b
 	end)
@@ -725,12 +911,15 @@ end
 Stats.RECORD_MIN_TIME = 1800
 Stats.RECORD_MIN_RUNS = 3
 
--- All-time bests over every saved run. Gold figures are best-of (Run.Market).
+-- All-time bests over every saved dungeon run. Gold figures are best-of (Run.Market).
 -- Entries are nil when there is nothing to record. With `dungeon`, the fastest
--- clear is that dungeon's (a clear only compares with its own route).
+-- clear is that dungeon's (a clear only compares with its own route). For open world
+-- (Farm.WORLD) the bests are over the zone entries instead, never against a dungeon
+-- run, with no clear and no fight. The lifetime gold and time, and a session's gold
+-- per hour, include both whatever `dungeon` is.
 function Stats.Records(db, now, dungeon)
 	local rec = { fastestFight = {}, lifetime = { gold = 0, runs = 0, elapsed = 0 } }
-	local all = Stats.Compute(db, now)
+	local all = Stats.Compute(db, now, nil, { noLoot = true })
 	rec.lifetime = { gold = all.market, runs = all.runs, elapsed = all.elapsed }
 
 	for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do
@@ -746,8 +935,10 @@ function Stats.Records(db, now, dungeon)
 		end
 	end
 
-	for _, run in ipairs(Stats.List(db)) do
-		local here = not dungeon or Run.Dungeon(run) == dungeon
+	local outdoors = dungeon == ns.Farm.WORLD
+	local runs = outdoors and ZoneEntries(db) or Stats.DungeonRuns(db)
+	for _, run in ipairs(runs) do
+		local here = not outdoors and (not dungeon or Run.In(run, dungeon))
 		if here and run.clearAt and (not rec.fastestClear or run.clearAt < rec.fastestClear.time) then
 			rec.fastestClear = { time = run.clearAt, runID = run.id, char = run.char }
 		end
@@ -757,7 +948,7 @@ function Stats.Records(db, now, dungeon)
 		end
 		for _, kill in ipairs(run.kills) do
 			local best = rec.fastestFight[kill.id]
-			if kill.fight and (not best or kill.fight < best.fight) then
+			if kill.fight and not outdoors and (not best or kill.fight < best.fight) then
 				rec.fastestFight[kill.id] = { fight = kill.fight, char = run.char }
 			end
 		end
@@ -776,7 +967,7 @@ function Stats.Records(db, now, dungeon)
 		end
 	end
 
-	for id, entry in pairs(all.loot) do
+	for id, entry in pairs(outdoors and LootOf(runs) or Stats.DungeonLoot(db)) do
 		if not entry.countOnly and (not rec.bestDrop or entry.w > rec.bestDrop.w) then
 			rec.bestDrop = { id = id, name = entry.name, q = entry.q, w = entry.w, times = entry.times }
 		end
