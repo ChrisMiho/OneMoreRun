@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fixed one instance being counted as several runs in Dire Maul: a corpse run or a `/reload` inside no longer starts a new run there.
+
 ## [0.3.0] - 2026-12-31
 
 The first full release of Stackin', a gold farming companion for WoW: Forever.

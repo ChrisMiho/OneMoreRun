@@ -122,7 +122,15 @@ local function SawCopy(guid, source)
 	end
 	local maybe = db.open.maybe
 	local had = db.open[source == "cast" and "castCopy" or "copy"]
+	local key = Run.Dungeon(db.open)
+	local loose = Run.Loose(db, key)
 	local run, closed, joined = Run.Copy(db, ns.Now(), copy, source, map)
+	if Run.Loose(db, key) then
+		if not loose then
+			ns.Debug("copy", copy, "differs from", had, "in one stay: copies say nothing in", key)
+		end
+		return
+	end
 	if closed then
 		AnnounceSplit(closed, "a new copy")
 	elseif joined then
@@ -142,7 +150,10 @@ end
 
 -- The copy-like field of a cast inside the run's dungeon, logged when it changes
 -- (with the spell and the run's own copy) to learn whether casts can be trusted.
-local lastCast
+-- Only the first few of a run: on Jan 1 2027 every cast had its own, and a note
+-- per cast pushed the run's entries and splits out of the saved log.
+local CAST_NOTES = 5
+local lastCast, castRun, castNotes
 local function NoteCast(guid, spellID)
 	local run = ns.db.open
 	local copy, map = ns.CopyID(guid)
@@ -150,6 +161,13 @@ local function NoteCast(guid, spellID)
 		return
 	end
 	lastCast = copy
+	if castRun ~= run.id then
+		castRun, castNotes = run.id, 0
+	end
+	if castNotes >= CAST_NOTES then
+		return
+	end
+	castNotes = castNotes + 1
 	ns.Debug("cast copy", copy, "map", map, "spell", spellID, "run", run.id, "copy", run.copy)
 end
 
