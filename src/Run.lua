@@ -29,7 +29,8 @@ local _, ns = ...
 --   * a creature from a different instance copy (Run.Copy) after walking in
 --     again, or after logging in inside (a party member can reset the instance
 --     while the player is logged out in it; Run.Enter's `login`): the copy id in
---     a creature's GUID changes when the instance is reset.
+--     a creature's GUID changes when the instance is reset. Not in a dungeon where
+--     every creature has its own (Run.Loose): there the id is ignored.
 --     This is what splits a farm with no bosses (pickpocket, trash) when the
 --     reset message was missed; walking back into the same copy resumes the run.
 --
@@ -47,6 +48,8 @@ local _, ns = ...
 -- db.cashAhead { vendored, spent, repairs, at }: vendor money while no session was
 --              live, waiting for the next run to start (Run.Money)
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
+-- db.loose     { [dungeon] = true }: dungeons whose creatures do not share a copy id
+--              (Run.Loose; nil on older saves: none)
 -- db.rev, db.closedRev  change counters for the stats caches (ns.Changed; nil on
 --              older saves, read as 0)
 --
@@ -300,6 +303,21 @@ function Run.Migrate(db)
 		db.routes[ns.Data.DEFAULT] = db.routes[ns.Data.DEFAULT] or db.route
 	end
 	db.route, db.instanceName = nil, nil
+	-- An open run saved before Run.Loose: the corpses it looted (run.seen) already
+	-- say whether its dungeon's creatures share a copy id. Two that differ were never
+	-- a reset, which would have split the run; known now, the reload that brought
+	-- this (an entry) does not split it on the next corpse.
+	local open = db.open
+	local first
+	for guid in pairs(open and type(open.seen) == "table" and open.seen or {}) do
+		local copy = ns.CopyID(guid)
+		first = first or copy
+		if copy and copy ~= first then
+			db.loose = type(db.loose) == "table" and db.loose or {}
+			db.loose[Run.Dungeon(open)] = true
+			break
+		end
+	end
 end
 
 -- Closes an open run nobody has touched for a long time (logged out mid-run).
@@ -516,7 +534,7 @@ local NOT_COUNTS = {
 	clearAt = true, items = true, loot = true, copy = true, seen = true, fights = true,
 	combatSince = true, landed = true, maybe = true, instanceName = true, bossLoot = true,
 	marketValue = true, entries = true, loginAt = true, awayAt = true, castCopy = true,
-	entryAt = true, stale = true,
+	entryAt = true, stale = true, copyAt = true,
 }
 
 -- Joins the open run to the saved run it was started after (it must be a "maybe"
@@ -646,6 +664,15 @@ function Run.Join(db, now, route)
 	return before
 end
 
+-- Whether creatures in `dungeon` have been seen not to share a copy id: two looted
+-- in one stay, with no entry between them, gave different ones (Dire Maul, Jan 1
+-- 2027: a different value on every creature). There the id cannot tell a reset
+-- from a corpse run, so Run.Copy neither splits, joins nor settles by it; the
+-- reset message, a repeat boss and the player still do.
+function Run.Loose(db, dungeon)
+	return (db.loose and db.loose[dungeon]) == true
+end
+
 -- A creature from instance copy `copy` was seen (a loot window's GUID), or, with
 -- `source` "cast", a spell the player cast (its cast GUID). The run keeps the first
 -- copy of each kind it sees. A different copy after the player walked in
@@ -666,6 +693,20 @@ function Run.Copy(db, now, copy, source, map)
 	-- Casts and creatures each keep their own copy, compared only with their own
 	-- kind: the two are read from different GUIDs (src/Util.lua, ns.CopyID).
 	local field = source == "cast" and "castCopy" or "copy"
+	local key = Run.Dungeon(run)
+	if field == "copy" then
+		-- Two creatures of one stay with different copies: here the field is not the
+		-- copy at all, and says nothing from now on (Run.Loose).
+		local readAt = run.copyAt
+		run.copyAt = now
+		if not Run.Loose(db, key) and run.copy and run.copy ~= copy and readAt and readAt >= run.lastEntryAt then
+			db.loose = db.loose or {}
+			db.loose[key] = true
+		end
+		if Run.Loose(db, key) then
+			return run
+		end
+	end
 	-- A "maybe" run (walked back in alive, or back after a long break) is settled by
 	-- its first copy: the copy the run before saw means the same instance, and the
 	-- two are one run again; another copy means the instance was reset.
@@ -690,6 +731,9 @@ function Run.Copy(db, now, copy, source, map)
 	local closed
 	run, closed = Split(db, now)
 	run[field] = copy
+	if field == "copy" then
+		run.copyAt = now
+	end
 	return run, closed
 end
 

@@ -81,7 +81,10 @@ but not yet played.
 - The copy id is read from looted creatures (`run.copy`). A cast GUID's fifth field looked
   like a copy too (Nova reads it), but two casts in one instance gave different values on
   Dec 30, so casts are only logged (`NoteCast`); `Run.Copy`'s "cast" source stays unused
-  until the log shows which casts are stable. A run closed idle while inside is `stale`, and the
+  until the log shows which casts are stable (Jan 1: none were, so only a run's first
+  five are logged). In Dire Maul every creature has its own fifth field too: two
+  different ones in one stay mark the dungeon in `db.loose`, and `Run.Copy` ignores
+  copies there (`Run.Loose`). A run closed idle while inside is `stale`, and the
   same copy rejoins it after any break, with the break taken out (`Run.Join`).
 - A Pick Pocket loot window is a living creature: it must never count a corpse or a
   boss kill. A loot window from an `Item-` GUID is a box opened from the bags, and is
