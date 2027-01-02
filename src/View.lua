@@ -281,10 +281,9 @@ local function PanelSplit(db, run)
 	return nil
 end
 
--- The run's gold split the way the chosen flavor splits it (src/Flavor.lua),
--- adding up to Run.Market(run).
-local function Bar(run, flavor)
-	local total, bar = Run.Market(run), ns.Flavor.Bar(run, flavor)
+-- A bar's segments (src/Flavor.lua) with their figures as text, each share out of
+-- `total`, the copper they add up to.
+local function Bar(bar, total)
 	for _, seg in ipairs(bar) do
 		local share = total > 0 and seg.value / total or 0
 		seg.gold, seg.share, seg.pct = Money(seg.value), share, Percent(share)
@@ -559,7 +558,9 @@ end
 -- `char` (optional) is the logged-in character, whose cap is shown when no run
 -- is open; an open run's character always wins.
 -- bar is the run's gold as the chosen view (flavor, barTitle) splits it: segments, each
--- with its gold, share and pct as text. The heat view is no split: bar is {} and heat has it.
+-- with its gold and pct as text and its share; barVendor and barEst are its vendor-only
+-- total and whether auction prices raised it. The by-place view splits the session the panel
+-- is about instead of the run. The heat view is no split: bar is {} and heat has it.
 -- While the open run is its session's only run: ghost (View.Kickoff's, the strip's
 -- faint "last session" line, until the session's own graph has two points), and
 -- until that run lands also kickoff (View.Kickoff), shown in place of the rate, with
@@ -638,7 +639,14 @@ function View.Panel(db, now, char, outdoors)
 	if run.world then
 		p.barTitle = p.barTitle:gsub("([Tt])his run", "%1his zone")
 	end
-	p.bar = Bar(run, p.flavor)
+	p.barVendor, p.barEst = p.vendorOnly, p.est
+	if p.flavor == "zones" then
+		-- The session's gold, not the run's, and so are its tooltip's totals.
+		p.bar = Bar(ns.Flavor.Zones(db, default), s.market)
+		p.barVendor, p.barEst = Money(s.gold), s.market > s.gold
+	else
+		p.bar = Bar(ns.Flavor.Bar(run, p.flavor), Run.Market(run))
+	end
 	p.heat = p.flavor == "heat" and Heat(run) or nil
 	if #sessionRuns == 1 and not run.world then
 		local k = View.Kickoff(db, now)

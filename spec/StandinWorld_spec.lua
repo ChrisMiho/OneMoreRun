@@ -200,7 +200,7 @@ describe("stand-in world", function()
 		local bar = world:Find(function(obj)
 			return obj._kind == "Button" and obj:GetHeight() == 7
 		end, hud)
-		local function Round()
+		local function Round(place)
 			ns.db.hud.flavor = nil
 			ns.UI.Refresh()
 			world:Advance(1)
@@ -214,10 +214,14 @@ describe("stand-in world", function()
 				assert.are.equal(heat, world:FindText("^1s$", hud) ~= nil, flavor)
 				assert.are.equal(heat, world:FindText("^avg %d", hud) ~= nil, flavor)
 				assert.are.equal(heat, world:FindText("^10g or more each$", world.env.GameTooltip) ~= nil, flavor)
+				-- The places are in the legend and the tooltip, by place only.
+				local zones = flavor == "zones"
+				assert.are.equal(zones, world:FindText("^" .. place, world.env.GameTooltip) ~= nil, flavor)
+				assert.are.equal(zones, world:FindText("^" .. place, hud) ~= nil, flavor)
 			end
 			assert.are.equal("source", ns.db.hud.flavor)
 		end
-		Round()
+		Round("Maraudon")
 		world.state.instance, world.state.zone = nil, "Un'Goro Crater"
 		world:Fire("PLAYER_ENTERING_WORLD", false, false)
 		world:Advance(5)
@@ -225,7 +229,7 @@ describe("stand-in world", function()
 		ns.Farm.Do(ns.db, ns.Now(), ns.Run.Loot, {
 			id = 8846, name = "Gromsblood", quality = 1, count = 2, value = 250, source = "herb", kind = "herb",
 		})
-		Round()
+		Round("Un'Goro")
 		assert.is_not_nil(world:FindText("^Zone$", hud))
 		-- A run with no items: the scale alone.
 		ns.db.farm.run.loot = {}

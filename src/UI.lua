@@ -17,7 +17,8 @@ local _, ns = ...
 --      run?" while walking back in alive has not yet said whether it is a new run;
 --   4. a bar of this run's gold by source, with a legend; hovering it lists each source, and
 --      a click moves to the next view (src/Flavor.lua). The heat view is cells on a fixed
---      value scale, coloured by how many pickups landed there, with the average marked;
+--      value scale, coloured by how many pickups landed there, with the average marked; the
+--      by-place view is the session's gold, not the run's;
 --   5. a 46 px strip of gold per run (View.Graph, drawn by src/Chart.lua's "mini" style):
 --      the last 12 runs, or the whole session through the small switch at its top-left,
 --      and under it a 12 px tab that folds the strip away. Both choices are saved
@@ -1925,9 +1926,9 @@ function UI.BarTooltip(owner)
 		GameTooltip:AddDoubleLine("Right end", heat.high .. " or more each", m[1], m[2], m[3], 1, 1, 1)
 		GameTooltip:AddDoubleLine("Few pickups", "Most pickups", cool[1], cool[2], cool[3], hot[1], hot[2], hot[3])
 	else
-		GameTooltip:AddDoubleLine("Vendor only", p.vendorOnly, m[1], m[2], m[3], 1, 1, 1)
+		GameTooltip:AddDoubleLine("Vendor only", p.barVendor, m[1], m[2], m[3], 1, 1, 1)
 	end
-	if p.est then
+	if p.barEst then
 		GameTooltip:AddLine("Includes auction prices (est)", m[1], m[2], m[3])
 	end
 	GameTooltip:AddLine("Click for the next view", m[1], m[2], m[3])
