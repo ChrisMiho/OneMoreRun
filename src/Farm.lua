@@ -217,6 +217,8 @@ function Farm.Idle(db, now)
 		return nil
 	end
 	local at = db.lastAt
+	-- First, so that a dungeon run idled in is marked stale and can be rejoined.
+	Run.CloseStale(db, now)
 	local entries = Farm.Stop(db, at)
 	Run.EndSession(db, at)
 	return entries
@@ -245,9 +247,11 @@ function Farm.EndSession(db, now)
 	return Run.EndSession(db, now), entries
 end
 
--- What the flag button does: "end" the live session, "start" a farm, or "none".
-function Farm.Flag(db, outdoors)
-	if db.session then
+-- What the flag button does: "end" a farm or a live session, "start" a farm, or
+-- "none". A session quiet longer than Run.SESSION_GAP is not live, though db.session
+-- is still set.
+function Farm.Flag(db, now, outdoors)
+	if db.farm or (db.session and now - (db.lastAt or 0) <= Run.SESSION_GAP) then
 		return "end"
 	end
 	return outdoors and "start" or "none"
