@@ -200,6 +200,19 @@ describe("stand-in world", function()
 		local bar = world:Find(function(obj)
 			return obj._kind == "Button" and obj:GetHeight() == 7
 		end, hud)
+		-- What the bar has on show: the average's line, and every fill (cells or segments).
+		local function Drawn()
+			local mark, fills = false, {}
+			for _, region in ipairs(bar._regions) do
+				if region:IsVisible() and region._layer == "OVERLAY" and region:GetWidth() == 2 then
+					mark = true
+				elseif region:IsVisible() and region._layer == "ARTWORK" then
+					fills[#fills + 1] = region
+				end
+			end
+			return mark, fills
+		end
+		local cells = {} -- the fills seen on the heat view
 		local function Round(place)
 			ns.db.hud.flavor = nil
 			ns.UI.Refresh()
@@ -214,6 +227,23 @@ describe("stand-in world", function()
 				assert.are.equal(heat, world:FindText("^1s$", hud) ~= nil, flavor)
 				assert.are.equal(heat, world:FindText("^avg %d", hud) ~= nil, flavor)
 				assert.are.equal(heat, world:FindText("^10g or more each$", world.env.GameTooltip) ~= nil, flavor)
+				-- Its line and cells too, and no segment is left showing under them.
+				local mark, fills = Drawn()
+				assert.are.equal(heat, mark, flavor)
+				assert.is_true(#fills > 0, flavor)
+				if heat then
+					local heated = 0
+					for _, share in ipairs(ns.Flavor.Heat(ns.Farm.Focus(ns.db, ns.Tracker.Outdoors())).cells) do
+						heated = heated + (share > 0 and 1 or 0)
+					end
+					assert.are.equal(heated, #fills)
+				end
+				for _, fill in ipairs(fills) do
+					if heat then
+						cells[fill] = true
+					end
+					assert.are.equal(heat, cells[fill] == true, flavor)
+				end
 				-- The places are in the legend and the tooltip, by place only.
 				local zones = flavor == "zones"
 				assert.are.equal(zones, world:FindText("^" .. place, world.env.GameTooltip) ~= nil, flavor)
@@ -238,6 +268,9 @@ describe("stand-in world", function()
 		world:Advance(1)
 		assert.is_not_nil(world:FindText("^10g$", hud))
 		assert.is_nil(world:FindText("^avg", hud))
+		local mark, fills = Drawn()
+		assert.is_false(mark)
+		assert.are.equal(0, #fills)
 		NoErrors(world)
 	end)
 

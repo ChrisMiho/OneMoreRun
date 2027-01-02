@@ -479,7 +479,7 @@ describe("Farm screens", function()
 			assert.equal(T + 1000, p.zoneAt)
 			assert.is_nil(p.runID)
 			assert.is_nil(p.runValue)
-			assert.is_nil(p.perHourValue)
+			assert.equal(1500 / (1000 + wait) * 3600, p.perHourValue) -- the session's, as ever
 			assert.is_nil(p.delta)
 			assert.is_nil(p.cheer)
 		end

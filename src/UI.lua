@@ -1510,14 +1510,13 @@ local function FitDelta(p, kickoff)
 	w.delta:SetWidth(math.max(1, math.min(w.delta:GetStringWidth() + 1, room)))
 end
 
--- Counts a money figure from what was shown to the new value; with none, `still` (a
--- dash when nil) is shown as it is.
-local function CountUp(fs, key, value, still)
+-- Counts a money figure from what was shown to the new value.
+local function CountUp(fs, key, value)
 	if value == nil then
 		last[key] = nil
-		-- Through Anim.Tween so a count still running cannot overwrite it.
+		-- Through Anim.Tween so a count still running cannot overwrite the dash.
 		Anim.Tween(fs, 0, 0, 0, function()
-			return still or "-"
+			return "-"
 		end)
 		return
 	end
@@ -1740,7 +1739,7 @@ local function Draw(p, now)
 		-- The live rate counts up from nothing when it takes over.
 		last.rate = 0
 	else
-		CountUp(w.rate, "rate", p.perHourValue, p.rateText)
+		CountUp(w.rate, "rate", p.perHourValue)
 	end
 	if p.delta and p.delta.flat then
 		w.delta:SetText(p.delta.pct .. " vs all-time")
