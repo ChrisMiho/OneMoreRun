@@ -12,6 +12,7 @@
 src\Util.lua
 src\Data.lua
 src\Run.lua
+src\Farm.lua
 src\Source.lua
 src\Card.lua
 src\Stats.lua

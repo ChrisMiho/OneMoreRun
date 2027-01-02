@@ -1,0 +1,192 @@
+local _, ns = ...
+
+-- Open world farming: whether a farm is on, and one run per zone farmed. Like the
+-- run model (src/Run.lua) it makes no game calls and takes `db` and the time
+-- (spec/Farm_spec.lua). A farm starts only when the player says so.
+--
+-- A zone entry is a run with `world = true`, `dungeon = "zone:<id>"` and `stays`
+-- (see the end of the shape in src/Run.lua). There is one per zone per session: it is
+-- made on the first pickup in the zone, timed from the arrival, so a zone only
+-- passed through makes nothing, and coming back to the zone carries it on.
+--
+-- Zone entries never sit in db.open or db.runs. How a dungeon run is resumed, split
+-- or joined (Run.Enter, Run.Copy, Run.Join) is read from those two: with a zone entry
+-- in them, stepping out of a dungeon, picking a herb at the entrance and walking back
+-- in would close the dungeon run, or leave it no longer the last one and so never
+-- joined again. They live beside them instead, and Farm.Do puts the entry in db.open
+-- only for the length of one Run.* call, so loot and money are counted by the same code.
+--
+-- db.farm       { startAt, char, zone, zoneAt, run }, nil when off (and on older saves):
+--               zone is the key the player is in (nil in an instance), zoneAt when they
+--               arrived, run the open zone entry or nil
+-- db.worldRuns  closed zone entries, in the order they were closed (nil on older saves)
+
+local Run, Data = ns.Run, ns.Data
+
+local Farm = {}
+ns.Farm = Farm
+
+Farm.UNKNOWN = Data.UNKNOWN_ZONE -- outdoors where the game gives no zone
+
+function Farm.IsZone(key)
+	return type(key) == "string" and key:sub(1, 5) == "zone:"
+end
+
+function Farm.On(db)
+	return db.farm ~= nil
+end
+
+-- The player left the entry's zone at `now`: its current stay is added up.
+local function EndStay(run, now)
+	if not run or not run.inside then
+		return
+	end
+	local at = math.max(now, run.lastEntryAt)
+	if run.combatSince then
+		run.combat = run.combat + math.max(0, at - run.combatSince)
+		run.combatSince = nil
+	end
+	run.stays = (run.stays or 0) + (at - run.lastEntryAt)
+	run.inside = false
+	run.exitAt = at
+end
+
+-- Closes the open entry and files it; one that made nothing is dropped.
+local function Park(db, now)
+	local run = db.farm.run
+	if not run then
+		return
+	end
+	db.farm.run = nil
+	EndStay(run, now)
+	run.endAt = run.exitAt
+	run.inside, run.seen = nil, nil
+	if Run.Market(run) > 0 then
+		db.worldRuns = db.worldRuns or {}
+		db.worldRuns[#db.worldRuns + 1] = run
+	end
+	ns.Changed(db, true)
+end
+
+-- Takes this session's closed entry for `zone` out of the closed ones, or nil.
+local function Reopen(db, zone)
+	local closed = db.worldRuns or {}
+	for i = #closed, 1, -1 do
+		local run = closed[i]
+		if db.session and run.session == db.session.id and run.dungeon == zone then
+			table.remove(closed, i)
+			run.endAt = nil
+			ns.Changed(db, true)
+			return run
+		end
+	end
+	return nil
+end
+
+-- Starts a farm in zone `key`, in the live session or a new one. Returns true, or
+-- nil when one is already on.
+function Farm.Start(db, now, char, key, name)
+	if db.farm then
+		return nil
+	end
+	Run.Session(db, now)
+	db.lastAt = now
+	db.farm = { startAt = now, char = char }
+	Farm.Arrive(db, now, key, name)
+	return true
+end
+
+-- The player is outdoors in zone `key` (Farm.UNKNOWN when nil). Said again for the
+-- same zone (a /reload, a sub-area) it changes nothing, so the stay runs on.
+function Farm.Arrive(db, now, key, name)
+	local farm = db.farm
+	local zone = key or Farm.UNKNOWN
+	if not farm or farm.zone == zone then
+		return
+	end
+	EndStay(farm.run, now)
+	farm.zone, farm.zoneAt = zone, now
+	Data.LearnName(db, key, name)
+	ns.Changed(db)
+end
+
+-- The player is in an instance: the stay is over, the entry waits for them.
+function Farm.Away(db, now)
+	local farm = db.farm
+	if not farm then
+		return
+	end
+	EndStay(farm.run, now)
+	farm.zone, farm.zoneAt = nil, nil
+	ns.Changed(db)
+end
+
+-- The entry for the zone the player is in, made or carried on when needed; nil with
+-- no farm on or inside an instance.
+function Farm.Entry(db, now)
+	local farm = db.farm
+	if not farm or not farm.zone then
+		return nil
+	end
+	if farm.run and farm.run.dungeon ~= farm.zone then
+		Park(db, now)
+	end
+	local run = farm.run or Reopen(db, farm.zone)
+	if not run then
+		run = Run.Blank(db, farm.zoneAt, farm.char, farm.zone)
+		run.world, run.stays = true, 0
+	elseif not run.inside then
+		run.inside = true
+		run.lastEntryAt = farm.zoneAt
+		run.entries = run.entries + 1
+	end
+	farm.run = run
+	return run
+end
+
+-- Puts things back after Farm.Do's call, whether it returned or threw.
+local function Restore(db, farm, open, ok, ...)
+	farm.run, db.open = db.open, open
+	if not ok then
+		error((...), 0)
+	end
+	return ...
+end
+
+-- Calls fn(db, now, ...), a Run function, with the zone entry as the open run.
+-- Returns what it returns; nil, without calling it, when there is no entry.
+function Farm.Do(db, now, fn, ...)
+	local run = Farm.Entry(db, now)
+	if not run then
+		return nil
+	end
+	local farm, open = db.farm, db.open
+	db.open = run
+	return Restore(db, farm, open, pcall(fn, db, now, ...))
+end
+
+-- Stops the farm; the session stays live. Returns the zone entries it touched, the
+-- one worth most first, or nil when none was on.
+function Farm.Stop(db, now)
+	local farm = db.farm
+	if not farm then
+		return nil
+	end
+	Park(db, now)
+	db.farm = nil
+	ns.Changed(db)
+	local entries = {}
+	for _, run in ipairs(db.worldRuns or {}) do
+		if run.lastAt >= farm.startAt then
+			entries[#entries + 1] = run
+		end
+	end
+	table.sort(entries, function(a, b)
+		local worthA, worthB = Run.Market(a), Run.Market(b)
+		if worthA ~= worthB then
+			return worthA > worthB
+		end
+		return a.id < b.id
+	end)
+	return entries
+end

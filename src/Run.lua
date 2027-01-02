@@ -50,6 +50,7 @@ local _, ns = ...
 -- db.career    { milestones = { [key] = last round number cheered } } (src/Career.lua)
 -- db.loose     { [dungeon] = true }: dungeons whose creatures do not share a copy id
 --              (Run.Loose; nil on older saves: none)
+-- db.farm, db.worldRuns  the open world farm and its closed zone entries (src/Farm.lua)
 -- db.rev, db.closedRev  change counters for the stats caches (ns.Changed; nil on
 --              older saves, read as 0)
 --
@@ -497,7 +498,7 @@ local function Split(db, now)
 		end
 	end
 	local closed = Run.Finish(db, endAt or startAt)
-	if not closed then
+	if not closed and db.runSeq == old.id then -- a zone entry may have a later number (src/Farm.lua)
 		db.runSeq = old.id - 1 -- dropped (nothing in it): the new run takes its number
 	end
 	local run = Start(db, startAt, old.char, old.dungeon)

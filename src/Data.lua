@@ -251,6 +251,7 @@ end
 
 -- The dungeon of every saved run that has no `dungeon` field.
 Data.DEFAULT = "maraudon"
+Data.UNKNOWN_ZONE = "zone:unknown" -- open world, where the game gives no zone (src/Farm.lua)
 
 -- The gathering professions, in display order. `spell` is the cast the client
 -- reports (any rank has the same name), `unit` what one cast yields a count of.
@@ -407,6 +408,9 @@ function Data.Name(key, db)
 	local base = Data.byKey[key]
 	if base then
 		return base.name
+	end
+	if key == Data.UNKNOWN_ZONE then
+		return "Unknown zone"
 	end
 	local learned = db and type(db.learned) == "table" and db.learned[key]
 	return learned and learned.name or "Dungeon"
