@@ -185,6 +185,16 @@ function Farm.Do(db, now, fn, ...)
 	return Restore(db, farm, open, pcall(fn, db, now, ...))
 end
 
+-- The copper in `split` (Source.ClaimCoin's: looted coin by source), 0 for nil. Outdoors
+-- this is what a gain counts for, not the gain itself: a quest or the mail pays too.
+function Farm.Coin(split)
+	local copper = 0
+	for _, amount in pairs(split or {}) do
+		copper = copper + amount
+	end
+	return copper
+end
+
 -- Stops the farm; the session stays live. Returns the zone entries it touched, the
 -- one worth most first, or nil when none was on.
 function Farm.Stop(db, now)

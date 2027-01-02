@@ -101,6 +101,7 @@ Run.BOX_AFTER = 15 * 60   -- a box opened this long after walking out still coun
 local function BoxTime(run, now)
 	return not run.inside and run.exitAt ~= nil and now - run.exitAt <= Run.BOX_AFTER
 end
+Run.BoxTime = BoxTime
 
 local function Touch(db, now)
 	db.lastAt = now
@@ -1229,6 +1230,7 @@ end
 local READERS = {
 	Gold = true, Market = true, Duration = true, Focus = true, Killed = true, Dungeon = true,
 	SameDungeon = true, LastDungeon = true, In = true, Time = true, Worth = true, CloseStale = true,
+	BoxTime = true,
 }
 
 local function After(db, ...)

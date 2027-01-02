@@ -83,6 +83,7 @@ local function LoadSaved()
 	ns.db = db
 	ns.Protect(Run.Migrate, db)
 	ns.Protect(Run.CloseStale, db, ns.Now())
+	ns.Protect(ns.Tracker.FarmLogin) -- before any event can credit a farm left on
 end
 
 --------------------------------------------------------------------------
@@ -144,8 +145,10 @@ local function PrintStats(sessionOnly)
 	end
 	print("  Average run " .. ns.Duration(s.avgTime) .. ", " .. ns.Duration(s.avgDuration) .. " inside"
 		.. (s.avgCycle and (", " .. ns.Duration(s.avgCycle) .. " from one entry to the next") or "") .. ".")
-	print(string.format("  Extra mobs looted: %d (%.1f a run). Pulls: %d, in combat %s, deaths %d.",
-		s.trashTotal, s.avgTrash, s.pulls, ns.Duration(s.combat), s.deaths))
+	print(string.format("  Extra mobs looted: %d (%.1f a run)%s. Pulls: %d, in combat %s, deaths %d.",
+		s.trashTotal - s.world.trash, s.avgTrash,
+		s.world.trash > 0 and (", and " .. s.world.trash .. " in the open world") or "",
+		s.pulls, ns.Duration(s.combat), s.deaths))
 end
 
 local function PrintRuns(count)
@@ -283,6 +286,7 @@ local function Help()
 	ns.Print("version " .. ns.Version())
 	print("  /stackin - show or hide the tracker panel;  /stackin full - open the window")
 	print("  /stackin reset - reset the instance (from outside the dungeon)")
+	print("  /stackin farm - start or stop open world farming: counts what you pick up outdoors, by zone")
 	print("  /stackin stats - all-time numbers;  /stackin session - this session's")
 	print("  /stackin runs [n] - the last n runs (10 by default)")
 	print("  /stackin bosses,  /stackin mobs,  /stackin loot - the breakdowns")
@@ -292,7 +296,7 @@ local function Help()
 	print("  /stackin junk - destroy the next grey item you looted in a dungeon")
 	print("  /stackin kit - at the bank, refill your farm kit;  /stackin kit preview - what it would do")
 	print("  /stackin sound - turn sounds on or off;  /stackin sound test - hear each one")
-	print("  /stackin end - close the current run now;  /stackin pos - put the panel back")
+	print("  /stackin end - close the current run now and stop open world farming;  /stackin pos - put the panel back")
 	print("  /stackin same - walked back into the same instance: join this run to the one before")
 	print("  /stackin split - a reset was missed: this instance is a new run from when you came in")
 	print("  /stackin debug - print each tracked event;  /stackin wipe confirm - delete all saved runs")
@@ -325,6 +329,8 @@ local function Command(msg)
 		Route(rest)
 	elseif command == "new" then
 		ns.Tracker.NewSession()
+	elseif command == "farm" then
+		ns.Tracker.ToggleFarm()
 	elseif command == "same" then
 		ns.Tracker.SameRun()
 	elseif command == "split" then
@@ -348,7 +354,10 @@ local function Command(msg)
 		end
 	elseif command == "end" then
 		local closed = Run.Finish(db)
-		ns.Print(closed and ("Run #" .. closed.id .. " closed.") or "No run with anything in it to close.")
+		if closed or not ns.Farm.On(db) then
+			ns.Print(closed and ("Run #" .. closed.id .. " closed.") or "No run with anything in it to close.")
+		end
+		ns.Tracker.StopFarm()
 		ns.Tracker.CheckZone()
 	elseif command == "pos" then
 		ns.UI.ResetPosition()
@@ -363,6 +372,7 @@ local function Command(msg)
 		if rest == "confirm" then
 			db.runs, db.open, db.session, db.lastAt = {}, nil, nil, nil
 			db.runSeq, db.sessionSeq, db.resetSeen, db.sessions = nil, nil, nil, {}
+			db.farm, db.worldRuns = nil, nil
 			ns.Changed(db, true)
 			ns.Print("All saved runs deleted.")
 			ns.Tracker.CheckZone()

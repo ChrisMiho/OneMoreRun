@@ -67,6 +67,7 @@ read_globals = {
 	"GetLootSourceInfo",
 	"GetLootRollItemLink",
 	"GetMoney",
+	"GetRealZoneText",
 	"GetRepairAllCost",
 	"hooksecurefunc",
 	"RepairAllItems",

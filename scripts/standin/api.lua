@@ -9,6 +9,7 @@
 --   party     { { name, leader, connected } } -> party1..4 (connected unless false)
 --   instance  nil outside; { name, type, mapID, difficulty, uiMapID }. mapID is
 --             the instance's (GetInstanceInfo), uiMapID the map C_Map reports
+--   zone      the zone's name (GetRealZoneText), "" when unset
 --   bags      [bag] = { size, family, [slot] = { id, count, quality, bound, locked } }
 --   bank      as bags, by bank tab id;  bankOpen  shows BankFrame
 --   worn      [inventory slot] = item id
@@ -403,6 +404,10 @@ function Api.Install(world)
 		end
 		local difficulty = at.difficulty or 1
 		return at.name, at.type or "party", difficulty, "Normal", 5, 0, false, at.mapID
+	end
+
+	function env.GetRealZoneText()
+		return world.state.zone or ""
 	end
 
 	env.C_Map = {
