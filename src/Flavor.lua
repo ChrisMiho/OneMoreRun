@@ -9,12 +9,14 @@ local _, ns = ...
 --   sells    what goes to the auction house and what to a vendor
 --   hitters  the three items worth the most, each on its own, against the rest
 --   heat     not a split: how many pickups landed at each value (Flavor.Heat)
+--   zones    not this run: the session split by place (Flavor.Zones)
 --
 -- The views in Flavor.SEGMENTED add up to Run.Market(run), so the bar's length
--- always means the same thing there; there is a test for it. Source reads the run's source tallies. The
--- others read the run's saved items (run.loot), where all coin is one segment and
--- whatever the items do not explain (a run saved before items were kept, or open
--- across an upgrade) is "other".
+-- always means the same thing there; there is a test for it. Source reads the run's
+-- source tallies. The others read the run's saved items (run.loot), where all coin is
+-- one segment and whatever the items do not explain (a run saved before items were
+-- kept, or open across an upgrade) is "other". The zones view's segments add up to
+-- the session's worth instead.
 --
 -- A segment is { key, label, colourKey, value }. colourKey is a token the drawing
 -- code resolves: "q0" .. "q5" is an item quality colour, anything else a Theme.bar
@@ -25,7 +27,7 @@ ns.Flavor = Flavor
 
 local Run, Stats, Data = ns.Run, ns.Stats, ns.Data
 
-Flavor.ORDER = { "source", "rarity", "type", "sells", "hitters", "heat" }
+Flavor.ORDER = { "source", "rarity", "type", "sells", "hitters", "heat", "zones" }
 Flavor.TITLES = {
 	source = "This run by source",
 	rarity = "This run by rarity",
@@ -33,6 +35,7 @@ Flavor.TITLES = {
 	sells = "Where this run sells",
 	hitters = "This run's big hitters",
 	heat = "This run's pickups by value",
+	zones = "This session by place",
 }
 -- The views drawn as segments that add up to the run's worth. The rest have no
 -- segments: Flavor.Bar gives {} for them and they are drawn from their own figures.
@@ -42,6 +45,7 @@ Flavor.SEGMENTED = { source = true, rarity = true, type = true, sells = true, hi
 Flavor.HEAT = { min = 100, max = 100000, cells = 24 }
 Flavor.HITTERS = 3 -- items that get a segment of their own
 Flavor.EPIC = 4    -- this quality and better is one segment
+Flavor.ZONES = 4   -- places that get a segment of their own
 
 local INDEX = {}
 for i, key in ipairs(Flavor.ORDER) do
@@ -202,6 +206,39 @@ function Flavor.Heat(run)
 	end
 	local average = count > 0 and total / count or nil
 	return { cells = cells, average = average, at = average and Flavor.HeatAt(average), count = count }
+end
+
+-- The session's worth by place (a zone or a dungeon, by Run.Dungeon), as segments,
+-- largest first: the first Flavor.ZONES on their own ("place1" ..), the rest as
+-- "other". They add up to the worth of the session's runs and zone entries.
+function Flavor.Zones(db, sessionID)
+	local places, byKey = {}, {}
+	for _, run in ipairs(Stats.Runs(db, sessionID)) do
+		local key = Run.Dungeon(run)
+		local place = byKey[key]
+		if not place then
+			place = { key = key, value = 0 }
+			byKey[key] = place
+			places[#places + 1] = place
+		end
+		place.value = place.value + Run.Market(run)
+	end
+	table.sort(places, function(a, b)
+		if a.value ~= b.value then
+			return a.value > b.value
+		end
+		return a.key < b.key
+	end)
+	local bar, rest = {}, 0
+	for i, place in ipairs(places) do
+		if i <= Flavor.ZONES then
+			Add(bar, place.key, Data.Name(place.key, db), "place" .. i, place.value)
+		else
+			rest = rest + place.value
+		end
+	end
+	Add(bar, "other", "Other", "other", rest)
+	return bar
 end
 
 -- The colourKey for a pickup's "+gold" chip: the segment it lands in under the
