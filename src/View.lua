@@ -550,8 +550,9 @@ end
 -- shown is the entry of the zone they are in (Farm.Focus): `world` is set, the title is
 -- the zone's name, and there is no split, rhythm or kickoff. Before the first pickup in a
 -- zone an open dungeon run is shown, as ever; with none, only the zone's name and the time
--- since the arrival (timer, and zoneAt for it to tick from), with no rate. Both zone
--- views set hidePips: the name needs the room the cap's pips take.
+-- since the arrival (timer, and zoneAt for it to tick from), over the session's rate as it
+-- stands: rateText, with no perHourValue to count up and no comparison. Both zone views set
+-- hidePips (the name needs the room the cap's pips take) and never countdown.
 function View.Panel(db, now, char, outdoors)
 	if Nothing(db) and not db.farm then
 		return { empty = true }
@@ -585,10 +586,12 @@ function View.Panel(db, now, char, outdoors)
 		local farm = db.farm
 		p.title, p.zoneAt, p.hidePips = ZoneTitle(db, farm.zone), farm.zoneAt, true
 		p.timer = farm.zoneAt and ns.Duration(now - farm.zoneAt) or nil
-		p.perHour, p.perHourValue, p.delta, p.cheer = PerHour(nil), nil, nil, nil
+		p.rateText = Money(s.marketPerHour)
+		p.perHourValue, p.delta, p.cheer = nil, nil, nil
 		return p
 	end
-	p.countdown = p.lockout and p.lockout.capped and (not run or not run.inside or run.clearAt ~= nil) or nil
+	local waiting = not run or (not run.world and (not run.inside or run.clearAt ~= nil))
+	p.countdown = p.lockout and p.lockout.capped and waiting or nil
 	if not run then
 		return p
 	end

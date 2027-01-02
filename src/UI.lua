@@ -48,7 +48,7 @@ local _, ns = ...
 -- While an open world farm is on and the player is outdoors the panel shows the entry of
 -- the zone they are in (src/Farm.lua) as it shows a run with no route: the zone's name for
 -- "RUN n", its time and gold, no split, no rhythm bar and no pips (p.hidePips). Before the
--- first pickup there, only the name and the time since they arrived.
+-- first pickup there, only the name, the time since they arrived and the session's rate.
 -- The flag starts a farm, with one click, when nothing is running and the player is
 -- outdoors; else it is the end-session flag, two clicks (Farm.Flag).
 -- Ribbons (UI.Ribbon, queued by src/Ribbon.lua) are a band across the rate and run lines
@@ -1445,13 +1445,14 @@ local function FitDelta(p, kickoff)
 	w.delta:SetWidth(math.max(1, math.min(w.delta:GetStringWidth() + 1, room)))
 end
 
--- Counts a money figure from what was shown to the new value.
-local function CountUp(fs, key, value)
+-- Counts a money figure from what was shown to the new value; with none, `still` (a
+-- dash when nil) is shown as it is.
+local function CountUp(fs, key, value, still)
 	if value == nil then
 		last[key] = nil
-		-- Through Anim.Tween so a count still running cannot overwrite the dash.
+		-- Through Anim.Tween so a count still running cannot overwrite it.
 		Anim.Tween(fs, 0, 0, 0, function()
-			return "-"
+			return still or "-"
 		end)
 		return
 	end
@@ -1674,7 +1675,7 @@ local function Draw(p, now)
 		-- The live rate counts up from nothing when it takes over.
 		last.rate = 0
 	else
-		CountUp(w.rate, "rate", p.perHourValue)
+		CountUp(w.rate, "rate", p.perHourValue, p.rateText)
 	end
 	if p.delta and p.delta.flat then
 		w.delta:SetText(p.delta.pct .. " vs all-time")
