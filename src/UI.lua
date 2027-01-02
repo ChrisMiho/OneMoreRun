@@ -45,9 +45,10 @@ local _, ns = ...
 -- a session behind all time shows View.Panel's cheer, its runs and best run, muted,
 -- in place of the change; a slower split shows no delta; the strip's below-average
 -- marks are the theme's second colour, not red (src/Chart.lua, mini style only).
--- While an open world farm is on and the player is outdoors the panel shows the zone entry
--- (src/Farm.lua) as it shows a run with no route: the zone's name for "RUN n", its time
--- and gold, no split and no rhythm bar.
+-- While an open world farm is on and the player is outdoors the panel shows the entry of
+-- the zone they are in (src/Farm.lua) as it shows a run with no route: the zone's name for
+-- "RUN n", its time and gold, no split, no rhythm bar and no pips (p.hidePips). Before the
+-- first pickup there, only the name and the time since they arrived.
 -- The flag starts a farm, with one click, when nothing is running and the player is
 -- outdoors; else it is the end-session flag, two clicks (Farm.Flag).
 -- Ribbons (UI.Ribbon, queued by src/Ribbon.lua) are a band across the rate and run lines
@@ -1533,10 +1534,11 @@ end
 -- The five pips from View.Panel's lockout: filled for a used slot, a faint disc
 -- for a free one, filled to `fill` for the draining one; all amber when capped.
 -- Saves when the draining slot frees, so the tick can drain it.
-local function DrawPips(lockout, now)
+-- `hide` leaves them out (View.Panel's hidePips).
+local function DrawPips(lockout, now, hide)
 	drainAt = nil
-	w.pips:SetShown(lockout ~= nil)
-	if not lockout then
+	w.pips:SetShown(lockout ~= nil and not hide)
+	if not lockout or hide then
 		return
 	end
 	local c = lockout.capped and AMBER or theme.accent2
@@ -1643,7 +1645,7 @@ local function DrawIdle(p, now)
 end
 
 local function Draw(p, now)
-	DrawPips(p.lockout, now)
+	DrawPips(p.lockout, now, p.hidePips)
 	DrawRule(p)
 	if p.empty then
 		w.title:SetText("Waiting for a run")
@@ -1700,11 +1702,11 @@ local function Draw(p, now)
 	FitDelta(p, k)
 
 	if not p.runID then
-		w.title:SetText(p.title or "SESSION") -- a farm with nothing picked up yet has a title
+		w.title:SetText(p.title or "SESSION") -- a zone with nothing picked up yet has a title and a time
 		if p.countdown then
 			DrawCountdown(p.lockout.nextAt, now)
 		else
-			SetTimer("")
+			SetTimer(p.timer or "", theme.text)
 		end
 		SetTick(false)
 		w.run:Hide()
@@ -1900,9 +1902,9 @@ end
 
 -- The same merged amount on the graph strip: sparks and a "+gold" tag at the live
 -- tip (with reduce motion only the tag, which ShowChip's chip does not cover then). Not
--- for a zone entry's gold: the strip's tip is a dungeon run.
+-- for what a farm picks up, its first pickup included: the strip's tip is a dungeon run.
 local function GraphGain(amount)
-	if model and model.world then
+	if Farm.On(ns.db) and ns.Tracker.Outdoors() then
 		return
 	end
 	if w.chart and w.graph and w.graph:IsShown() then
@@ -2647,6 +2649,8 @@ local function Second(now)
 		DrawCountdown(p.lockout.nextAt, now)
 	elseif run and p.runID == run.id then
 		SetTimer(ns.Duration(Run.Time(run, now)))
+	elseif p.zoneAt then
+		SetTimer(ns.Duration(now - p.zoneAt))
 	end
 	if run and p.runID == run.id and p.rhythm and type(run.startAt) == "number"
 		and not (p.lockout and p.lockout.capped) then

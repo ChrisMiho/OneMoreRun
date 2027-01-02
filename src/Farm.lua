@@ -289,10 +289,11 @@ function Farm.EndSession(db, now)
 	return Run.EndSession(db, now), entries
 end
 
--- The run the panel draws: while a farm is on and the player is `outdoors`, the zone
--- entry when there is one; else the open dungeon run, or nil.
+-- The run the panel draws: while a farm is on and the player is `outdoors`, the entry of
+-- the zone they are in (Farm.Has: never the one of the zone before, which stays open until
+-- the first pickup here); else the open dungeon run, or nil.
 function Farm.Focus(db, outdoors)
-	return outdoors and db.farm and db.farm.run or db.open
+	return outdoors and Farm.Has(db) and db.farm.run or db.open
 end
 
 -- Open world as a whole, over every zone entry (one session's with `sessionID`):

@@ -167,13 +167,15 @@ describe("stand-in world", function()
 		assert.is_true(ns.Farm.On(ns.db))
 		assert.is_not_nil(world:FindText("^End session$", world.env.GameTooltip))
 		world:Advance(1)
-		assert.is_not_nil(world:FindText("^OPEN WORLD$"))
+		assert.is_not_nil(world:FindText("^UN'GORO CRATER$"))
+		assert.is_not_nil(world:FindText("^0:0%d$", world.env.StackinHUD)) -- since the start
 		ns.Farm.Do(ns.db, ns.Now(), ns.Run.Loot, {
 			id = 8846, name = "Gromsblood", quality = 1, count = 2, value = 250, source = "herb", kind = "herb",
 		})
 		ns.UI.Refresh()
 		world:Advance(1)
 		assert.is_not_nil(world:FindText("^UN'GORO CRATER$"))
+		assert.is_not_nil(world:FindText("^Zone$", world.env.StackinHUD))
 		-- Every tab draws with it, and Career's chip opens the Open World page.
 		world:Slash("full")
 		local window = world.env.StackinWindow

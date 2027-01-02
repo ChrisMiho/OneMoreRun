@@ -24,7 +24,7 @@ local _, ns = ...
 -- source, top items); Runs holds the per-run table plus the kill-times timeline
 -- and the gold-per-run chart; Graph (View.Graph) formats the gold-per-run graph
 -- for the Overview tab and the panel; Loot and Records are as named.
-
+--
 -- An open world zone entry (run.world, src/Farm.lua) is never a "run" in a count: where
 -- runs are counted, the zones farmed are said beside them (Counted).
 
@@ -526,6 +526,12 @@ local function Cheer(db, s, sessionID)
 	return what .. DOT .. "best " .. Money(best)
 end
 
+-- A zone's name as the panel's title; "OPEN WORLD" where the game gave none.
+local function ZoneTitle(db, key)
+	local learned = type(db.learned) == "table" and db.learned[key or Farm.UNKNOWN]
+	return string.upper(learned and learned.name or Data.Name(Farm.WORLD, db))
+end
+
 -- The glance panel. { empty = true } with no runs; with no session live,
 -- { idle = View.Idle, lockout, countdown } and nothing of the last session; outside a run only perHour
 -- (and perHourValue, copper, for counting it up), delta and lockout. split.best
@@ -541,8 +547,11 @@ end
 -- no delta then. A session behind all time has cheer (Cheer) and no delta; a
 -- split slower than the best has no delta.
 -- While an open world farm is on and the player is `outdoors` (default false) the run
--- shown is the zone entry (Farm.Focus): `world` is set, the title is the zone's name, and
--- there is no split, rhythm or kickoff. Before the first pickup there is only the title.
+-- shown is the entry of the zone they are in (Farm.Focus): `world` is set, the title is
+-- the zone's name, and there is no split, rhythm or kickoff. Before the first pickup in a
+-- zone an open dungeon run is shown, as ever; with none, only the zone's name and the time
+-- since the arrival (timer, and zoneAt for it to tick from), with no rate. Both zone
+-- views set hidePips: the name needs the room the cap's pips take.
 function View.Panel(db, now, char, outdoors)
 	if Nothing(db) and not db.farm then
 		return { empty = true }
@@ -572,9 +581,15 @@ function View.Panel(db, now, char, outdoors)
 		p.lockout = PanelLockout(db, now, char)
 	end
 	local run = Farm.Focus(db, outdoors)
+	if not run and outdoors and db.farm then
+		local farm = db.farm
+		p.title, p.zoneAt, p.hidePips = ZoneTitle(db, farm.zone), farm.zoneAt, true
+		p.timer = farm.zoneAt and ns.Duration(now - farm.zoneAt) or nil
+		p.perHour, p.perHourValue, p.delta, p.cheer = PerHour(nil), nil, nil, nil
+		return p
+	end
 	p.countdown = p.lockout and p.lockout.capped and (not run or not run.inside or run.clearAt ~= nil) or nil
 	if not run then
-		p.title = outdoors and db.farm and string.upper(Data.Name(Farm.WORLD, db)) or nil
 		return p
 	end
 	local number = 0
@@ -586,7 +601,7 @@ function View.Panel(db, now, char, outdoors)
 	end
 	p.runID, p.world = run.id, run.world
 	if run.world then
-		p.title = string.upper(Data.Name(run.dungeon, db))
+		p.title, p.hidePips = ZoneTitle(db, run.dungeon), true
 	else
 		p.title, p.rhythm = "RUN " .. number, (now - run.startAt) / Lockout.RHYTHM
 	end
@@ -621,7 +636,8 @@ local function VsBest(db, run)
 	for _, id in ipairs(Route(db, key)) do
 		local mine, theirs = Run.Killed(run, id), best and Run.Killed(best, id)
 		local row = {
-			name = Short(id, nil, db), this = ns.Duration(mine and mine.at), best = ns.Duration(theirs and theirs.at),
+			name = SHORT[id] or Data.BossName(id, key, db),
+			this = ns.Duration(mine and mine.at), best = ns.Duration(theirs and theirs.at),
 			thisValue = mine and mine.at, bestValue = theirs and theirs.at,
 		}
 		if mine and theirs then
@@ -999,12 +1015,12 @@ end
 -- Runs: title ("Runs", "Zones" or "Runs and zones": what the rows are), columns (the
 -- focus dungeon's route boss names, none for open world), count (the rows) and rows =
 -- { id, number, char, started,
--- dungeon (name), elsewhere (another dungeon's run: its splits are "-"), routed (its
--- dungeon has a route), time,
+-- dungeon (name), elsewhere (another dungeon's run, when there are columns: its splits
+-- are "-"), routed (its dungeon has a route), time,
 -- cleared, splits (one per column), gold, est, deaths, best (fastest clear), open,
 -- cycle / waited (text) and cycleValue / timeValue (seconds, nil when unknown) },
--- killTimes (the latest run against the fastest clear, see VsBest; none for open world)
--- and chart. An open world zone entry's row has `zone` (its name) set, number and cycle
+-- killTimes (the latest run against the fastest clear, see VsBest) and chart.
+-- An open world zone entry's row has `zone` (its name) set, number and cycle
 -- "" and no splits: it is no run, and has nothing to clear.
 -- All time can hold hundreds of runs and the window shows a screenful, so rows is
 -- lazy: rows[i] is formatted the first time it is read, then kept. Its length is
@@ -1018,7 +1034,7 @@ function View.Runs(db, now, sessionID)
 	end
 	local v = { columns = {}, chart = Chart(db, dungeonRuns), count = #runs, empty = #runs == 0 or nil }
 	v.title = #dungeonRuns == #runs and "Runs" or (#dungeonRuns == 0 and "Zones" or "Runs and zones")
-	v.killTimes = focus ~= Farm.WORLD and #dungeonRuns > 0 and VsBest(db, dungeonRuns[#dungeonRuns]) or nil
+	v.killTimes = #dungeonRuns > 0 and VsBest(db, dungeonRuns[#dungeonRuns]) or nil
 	for i, id in ipairs(route) do
 		v.columns[i] = Short(id, nil, db)
 	end
@@ -1044,7 +1060,7 @@ function View.Runs(db, now, sessionID)
 		end
 		return {
 			id = run.id, number = numbers[run], char = run.char, started = Date(stamp, run.startAt),
-			dungeon = Data.Name(Run.Dungeon(run), db), elsewhere = not here or nil,
+			dungeon = Data.Name(Run.Dungeon(run), db), elsewhere = not here and #route > 0 or nil,
 			routed = next(Data.Route(db, Run.Dungeon(run))) ~= nil,
 			time = ns.Duration(Run.Time(run, now)), cleared = run.clearAt ~= nil, splits = splits,
 			gold = Money(Run.Market(run)), est = Run.Market(run) > Run.Gold(run), deaths = tostring(run.deaths),
@@ -1100,7 +1116,7 @@ function View.Records(db, now)
 		rows = {
 			{
 				key = "bestSession", label = "Best session", value = b and PerHour(b.perHour) or "-",
-				sub = b and BestSessionSub(db, b, now) or "Needs 30 minutes and 3 runs",
+				sub = b and BestSessionSub(db, b, now) or not outdoors and "Needs 30 minutes and 3 runs" or nil,
 			},
 			{
 				key = "fastestClear", label = "Fastest clear (" .. Data.Name(Run.Focus(db), db) .. ")",
