@@ -45,6 +45,11 @@ local _, ns = ...
 -- a session behind all time shows View.Panel's cheer, its runs and best run, muted,
 -- in place of the change; a slower split shows no delta; the strip's below-average
 -- marks are the theme's second colour, not red (src/Chart.lua, mini style only).
+-- While an open world farm is on and the player is outdoors the panel shows the zone entry
+-- (src/Farm.lua) as it shows a run with no route: the zone's name for "RUN n", its time
+-- and gold, no split and no rhythm bar.
+-- The flag starts a farm, with one click, when nothing is running and the player is
+-- outdoors; else it is the end-session flag, two clicks (Farm.Flag).
 -- Ribbons (UI.Ribbon, queued by src/Ribbon.lua) are a band across the rate and run lines
 -- for a rare moment, opened and faded from the once-a-second tick; "Ribbons" switch
 -- (db.hud.ribbons).
@@ -62,7 +67,7 @@ local _, ns = ...
 -- its point count or the switch changed (last.graphKey); every other draw is instant.
 
 local Run, View, Theme, Anim, Stats, Lockout, Card = ns.Run, ns.View, ns.Theme, ns.Anim, ns.Stats, ns.Lockout, ns.Card
-local Ribbon = ns.Ribbon
+local Ribbon, Farm = ns.Ribbon, ns.Farm
 
 local UI = {}
 ns.UI = UI
@@ -659,10 +664,38 @@ local function BuildHeader()
 			ns.Tracker.ResetInstance()
 		end)
 	w.reset:SetPoint("RIGHT", w.window, "LEFT", -4, 0)
-	-- The end-session flag, the window's "End session": the first click arms it
-	-- (lit, and the tooltip says so), a second within ARM_TIME seconds ends the session,
-	-- so a stray click mid-farm does nothing.
+	-- The flag. With nothing running and outdoors, one click starts an open world farm.
+	-- Else it is the window's "End session": the first click arms it (lit, and the
+	-- tooltip says so), a second within ARM_TIME seconds ends the session, so a stray
+	-- click mid-farm does nothing.
 	local armedUntil = 0
+	local function FlagDoes()
+		return Farm.Flag(ns.db, ns.Now(), ns.Tracker.Outdoors())
+	end
+	local function FlagTip(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		local does = FlagDoes()
+		if GetTime() < armedUntil then
+			GameTooltip:SetText("Click again to end the session", AMBER[1], AMBER[2], AMBER[3])
+		elseif does == "start" then
+			GameTooltip:SetText("Start open world farming", 1, 1, 1)
+			GameTooltip:AddLine("Counts what you pick up out here, by zone.", nil, nil, nil, true)
+		elseif does == "none" then
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("No session running.", theme.muted[1], theme.muted[2], theme.muted[3])
+		else
+			GameTooltip:SetText("End session", 1, 1, 1)
+			GameTooltip:AddLine("Wraps up this session and prints its summary. Nothing is deleted.",
+				nil, nil, nil, true)
+			GameTooltip:AddLine("Click twice to confirm.", 1, 0.82, 0)
+		end
+		GameTooltip:Show()
+	end
+	local function FollowTip() -- after a click: what the next one does
+		if GameTooltip:IsOwned(w.newSession) then
+			FlagTip(w.newSession)
+		end
+	end
 	local function Arm(on)
 		local flag = w.newSession
 		armedUntil = on and GetTime() + ARM_TIME or 0
@@ -671,14 +704,18 @@ local function BuildHeader()
 		else
 			flag.icon:SetVertexColor(1, 1, 1)
 		end
-		if GameTooltip:IsOwned(flag) then
-			flag:GetScript("OnEnter")(flag) -- the tooltip follows
-		end
+		FollowTip()
 	end
 	w.newSession = IconButton(FLAG, "", function()
 		if GetTime() < armedUntil then
 			Arm(false)
 			ns.Window.NewSession()
+			FollowTip()
+			return
+		end
+		if FlagDoes() == "start" then
+			ns.Tracker.StartFarm()
+			FollowTip()
 			return
 		end
 		Arm(true)
@@ -690,21 +727,7 @@ local function BuildHeader()
 		end)
 	end)
 	w.newSession:SetPoint("RIGHT", w.reset, "LEFT", -4, 0)
-	w.newSession:HookScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		if GetTime() < armedUntil then
-			GameTooltip:SetText("Click again to end the session", AMBER[1], AMBER[2], AMBER[3])
-		elseif not ns.db.session then
-			GameTooltip:SetText("End session", 1, 1, 1)
-			GameTooltip:AddLine("No session running.", theme.muted[1], theme.muted[2], theme.muted[3])
-		else
-			GameTooltip:SetText("End session", 1, 1, 1)
-			GameTooltip:AddLine("Wraps up this session and prints its summary. Nothing is deleted.",
-				nil, nil, nil, true)
-			GameTooltip:AddLine("Click twice to confirm.", 1, 0.82, 0)
-		end
-		GameTooltip:Show()
-	end)
+	w.newSession:HookScript("OnEnter", FlagTip)
 	-- The trash can, shown only when turned on in settings (db.hud.trash): one click
 	-- destroys one grey, under the same rules as the settings' button (src/Junk.lua).
 	w.trash = IconButton(TRASH, "", function()
@@ -1677,7 +1700,7 @@ local function Draw(p, now)
 	FitDelta(p, k)
 
 	if not p.runID then
-		w.title:SetText("SESSION")
+		w.title:SetText(p.title or "SESSION") -- a farm with nothing picked up yet has a title
 		if p.countdown then
 			DrawCountdown(p.lockout.nextAt, now)
 		else
@@ -1698,6 +1721,7 @@ local function Draw(p, now)
 	w.run:Show()
 	w.bar:Show()
 	w.title:SetText(p.title)
+	w.runLabel:SetText(p.world and "Zone" or "Run")
 	if p.countdown then
 		DrawCountdown(p.lockout.nextAt, now)
 		SetTick(false)
@@ -1875,8 +1899,12 @@ local function ShowChip(shown)
 end
 
 -- The same merged amount on the graph strip: sparks and a "+gold" tag at the live
--- tip (with reduce motion only the tag, which ShowChip's chip does not cover then).
+-- tip (with reduce motion only the tag, which ShowChip's chip does not cover then). Not
+-- for a zone entry's gold: the strip's tip is a dungeon run.
 local function GraphGain(amount)
+	if model and model.world then
+		return
+	end
 	if w.chart and w.graph and w.graph:IsShown() then
 		w.chart:Gain(amount, "+" .. Money(amount))
 	end
@@ -2586,7 +2614,7 @@ local function Rebuild(now)
 	-- Before the graph's model, which stars the landed run (point.best).
 	local landing = CheckLanding(now)
 	-- With no run open, the cap shown is the logged-in character's.
-	model = View.Panel(ns.db, now, ns.Call(UnitName, "player"))
+	model = View.Panel(ns.db, now, ns.Call(UnitName, "player"), ns.Tracker.Outdoors())
 	graph = View.Graph(ns.db, now, nil, true, ns.db.hud.graphAll)
 	if model.ghost and not graph.empty then
 		graph.ghost = model.ghost
@@ -2611,7 +2639,7 @@ end
 -- The once-a-second rewrite: the timer or the countdown, the rhythm bar and
 -- the draining pip.
 local function Second(now)
-	local run, p = ns.db.open, model
+	local run, p = Farm.Focus(ns.db, ns.Tracker.Outdoors()), model
 	if not p then
 		return
 	end

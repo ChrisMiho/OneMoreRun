@@ -25,7 +25,10 @@ local _, ns = ...
 -- and the gold-per-run chart; Graph (View.Graph) formats the gold-per-run graph
 -- for the Overview tab and the panel; Loot and Records are as named.
 
-local Run, Stats, Data, Lockout = ns.Run, ns.Stats, ns.Data, ns.Lockout
+-- An open world zone entry (run.world, src/Farm.lua) is never a "run" in a count: where
+-- runs are counted, the zones farmed are said beside them (Counted).
+
+local Run, Stats, Data, Lockout, Farm = ns.Run, ns.Stats, ns.Data, ns.Lockout, ns.Farm
 
 local View = {}
 ns.View = View
@@ -99,9 +102,37 @@ local function Scope(sessionID)
 	return sessionID
 end
 
--- How many runs there are, the open one included, without copying them.
-local function RunCount(db)
-	return #db.runs + (db.open and 1 or 0)
+-- Whether there is nothing to show: no dungeon run and no zone entry, open or closed.
+local function Nothing(db)
+	return #db.runs == 0 and not db.open and #(db.worldRuns or {}) == 0 and not (db.farm and db.farm.run)
+end
+
+-- Whether zone entry `run` is being farmed now, not waiting for the player to come back.
+local function Farming(db, run)
+	return db.farm ~= nil and run == db.farm.run and run.inside == true
+end
+
+-- "3 runs", "3 runs, 1 zone", or "2 zones" where there was only farming.
+local function CountedText(runs, zones)
+	if zones == 0 then
+		return ns.Count(runs, "run")
+	end
+	return (runs > 0 and (ns.Count(runs, "run") .. ", ") or "") .. ns.Count(zones, "zone")
+end
+
+-- CountedText for stats `s` of a session (nil for all time). Each zone once, however
+-- many evenings it was farmed on (s.zones counts its entries).
+local function Counted(db, s, sessionID)
+	local zones, seen = 0, {}
+	if s.zones > 0 then
+		for _, run in ipairs(Stats.List(db, sessionID)) do
+			if run.world and not seen[run.dungeon] then
+				seen[run.dungeon] = true
+				zones = zones + 1
+			end
+		end
+	end
+	return CountedText(s.runs, zones)
 end
 
 -- The route bosses of dungeon `key` (the focus dungeon when nil), in the order a
@@ -168,31 +199,43 @@ end
 -- One pass over every session (Stats.Sessions, the costly part) for what the
 -- window keeps between refreshes: list, the dropdown ({ { id, label } }, newest
 -- session first, then all time).
--- Each label names where the session was: the dungeon, or "2 dungeons" for a
--- session that mixed them.
+-- Each label names where the session was: the dungeon or zone, "2 dungeons" or
+-- "2 zones" for a session that mixed them, "Maraudon + 2 zones" for both kinds.
 function View.SessionInfo(db, now)
-	local places = {} -- [session id] = { n, key (of the first), [dungeon key] = true }
+	-- [session id] = { dungeons, zones (counts), dungeon, zone (first keys), [key] = true }
+	local places = {}
 	for _, run in ipairs(Stats.List(db)) do
 		if run.session ~= nil then
 			local p = places[run.session]
 			if not p then
-				p = { n = 0 }
+				p = { dungeons = 0, zones = 0, seen = {} }
 				places[run.session] = p
 			end
 			local key = Run.Dungeon(run)
-			if not p[key] then
-				p[key] = true
-				p.n = p.n + 1
-				p.key = p.key or key
+			if not p.seen[key] then
+				p.seen[key] = true
+				if run.world then
+					p.zones, p.zone = p.zones + 1, p.zone or key
+				else
+					p.dungeons, p.dungeon = p.dungeons + 1, p.dungeon or key
+				end
 			end
 		end
+	end
+	local function Place(count, key, noun)
+		return count == 1 and Data.Name(key, db) or ns.Count(count, noun)
 	end
 	local list = {}
 	for _, session in ipairs(Stats.Sessions(db, now, { noLoot = true })) do
 		local p = places[session.id]
-		local place = ""
-		if p then
-			place = (p.n > 1 and (p.n .. " dungeons") or Data.Name(p.key, db)) .. ", "
+		local parts = {}
+		if p and p.dungeons > 0 then
+			parts[1] = Place(p.dungeons, p.dungeon, "dungeon") .. (p.zones > 0 and (" + " .. ns.Count(p.zones, "zone")) or "")
+		elseif p then
+			parts[1] = Place(p.zones, p.zone, "zone")
+		end
+		if session.stats.runs > 0 then
+			parts[#parts + 1] = ns.Count(session.stats.runs, "run")
 		end
 		local rate = ""
 		if session.stats.runs >= 2 then
@@ -202,18 +245,21 @@ function View.SessionInfo(db, now)
 		end
 		list[#list + 1] = {
 			id = session.id,
-			label = Date("%b %d %H:%M", session.startAt) .. ", " .. place .. ns.Count(session.stats.runs, "run")
-				.. rate .. (session.live and " (now)" or ""),
+			label = Date("%b %d %H:%M", session.startAt) .. ", " .. table.concat(parts, ", ") .. rate
+				 .. (session.live and " (now)" or ""),
 		}
 	end
 	list[#list + 1] = { id = "all", label = "All time" }
 	return { list = list }
 end
 
--- The window's header line: session length and run count.
+-- The window's header line: session length and what it held (Counted).
 function View.Header(db, now, sessionID)
 	local s = Stats.Compute(db, now, Scope(sessionID), { noLoot = true })
-	return { length = ns.Duration(s.elapsed), runs = ns.Count(s.runs, "run"), empty = s.runs == 0 or nil }
+	return {
+		length = ns.Duration(s.elapsed), runs = Counted(db, s, Scope(sessionID)),
+		empty = s.runs + s.zones == 0 or nil,
+	}
 end
 
 -- The panel's split: the last kill against the best before this run, or,
@@ -321,6 +367,12 @@ local function PanelLockout(db, now, char)
 	}
 end
 
+-- The session the panel is about: the one being played, or, with none, the latest. A
+-- farm that has picked nothing up yet is a session of its own, not the one before it.
+local function PanelSession(db)
+	return db.farm and db.session and db.session.id or View.DefaultSession(db)
+end
+
 -- The character the panel speaks for: the open run's, else `char` (the one
 -- logged in), else the latest run's.
 local function PanelChar(db, char)
@@ -375,7 +427,7 @@ function View.Kickoff(db, now)
 	local prev = ids[n - 1]
 	if prev then
 		local s = Stats.Compute(db, now, prev, { noLoot = true })
-		k.last = (s.marketPerHour and Money(s.marketPerHour) or "-") .. "/hr" .. DOT .. ns.Count(s.runs, "run")
+		k.last = (s.marketPerHour and Money(s.marketPerHour) or "-") .. "/hr" .. DOT .. Counted(db, s, prev)
 		local ghost = ns.Graph.Points(db, now, { session = prev, panel = true })
 		k.ghost = #ghost.points > 0 and ghost or nil
 	end
@@ -421,11 +473,16 @@ function View.Idle(db, now)
 		local name = run.char or "?"
 		local c = byChar[name]
 		if not c then
-			c = { name = name, today = 0, week = 0, all = 0, runs = 0, lastAt = 0 }
+			c = { name = name, today = 0, week = 0, all = 0, runs = 0, zones = 0, seen = {}, lastAt = 0 }
 			byChar[name] = c
 			order[#order + 1] = c
 		end
-		c.runs = c.runs + (run.world and 0 or 1)
+		if not run.world then
+			c.runs = c.runs + 1
+		elseif not c.seen[run.dungeon] then
+			c.seen[run.dungeon] = true
+			c.zones = c.zones + 1
+		end
 		c.lastAt = math.max(c.lastAt, run.startAt)
 		for _, t in ipairs({ total, c }) do
 			t.all = t.all + gold
@@ -447,7 +504,7 @@ function View.Idle(db, now)
 	for i, c in ipairs(order) do
 		chars[i] = {
 			name = c.name, today = LedgerOrDash(c.today), week = LedgerOrDash(c.week), all = LedgerOrDash(c.all),
-			runs = ns.Count(c.runs, "run"),
+			runs = CountedText(c.runs, c.zones),
 		}
 	end
 	return {
@@ -458,13 +515,15 @@ end
 
 -- What the panel says in place of a fall against all time: the session's runs
 -- and its richest run, "3 runs · best 9g 40s". The panel cheers and never
--- scolds: a slower session or split is left unsaid (the window still says it).
+-- scolds: a slower session or split is left unsaid (the window still says it). A
+-- session of farming alone has its zones and its best zone: "2 zones · best 9g 40s".
 local function Cheer(db, s, sessionID)
 	local best = 0
-	for _, run in ipairs(Stats.DungeonRuns(db, sessionID)) do
+	for _, run in ipairs(s.runs > 0 and Stats.DungeonRuns(db, sessionID) or Stats.List(db, sessionID)) do
 		best = math.max(best, Run.Market(run))
 	end
-	return ns.Count(s.runs, "run") .. DOT .. "best " .. Money(best)
+	local what = s.runs > 0 and ns.Count(s.runs, "run") or Counted(db, s, sessionID)
+	return what .. DOT .. "best " .. Money(best)
 end
 
 -- The glance panel. { empty = true } with no runs; with no session live,
@@ -481,8 +540,11 @@ end
 -- until that run lands also kickoff (View.Kickoff), shown in place of the rate, with
 -- no delta then. A session behind all time has cheer (Cheer) and no delta; a
 -- split slower than the best has no delta.
-function View.Panel(db, now, char)
-	if RunCount(db) == 0 then
+-- While an open world farm is on and the player is `outdoors` (default false) the run
+-- shown is the zone entry (Farm.Focus): `world` is set, the title is the zone's name, and
+-- there is no split, rhythm or kickoff. Before the first pickup there is only the title.
+function View.Panel(db, now, char, outdoors)
+	if Nothing(db) and not db.farm then
 		return { empty = true }
 	end
 	if not Live(db, now) then
@@ -495,7 +557,7 @@ function View.Panel(db, now, char)
 		return p
 	end
 	local lean = { noLoot = true }
-	local default = View.DefaultSession(db)
+	local default = PanelSession(db)
 	local s = Stats.Compute(db, now, default, lean)
 	local all = Stats.Compute(db, now, nil, lean)
 	local p = {
@@ -509,12 +571,12 @@ function View.Panel(db, now, char)
 	if char then
 		p.lockout = PanelLockout(db, now, char)
 	end
-	local run = db.open
+	local run = Farm.Focus(db, outdoors)
 	p.countdown = p.lockout and p.lockout.capped and (not run or not run.inside or run.clearAt ~= nil) or nil
 	if not run then
+		p.title = outdoors and db.farm and string.upper(Data.Name(Farm.WORLD, db)) or nil
 		return p
 	end
-	p.rhythm = (now - run.startAt) / Lockout.RHYTHM
 	local number = 0
 	local sessionRuns = Stats.DungeonRuns(db, run.session)
 	for i, mine in ipairs(sessionRuns) do
@@ -522,17 +584,25 @@ function View.Panel(db, now, char)
 			number = i
 		end
 	end
-	p.runID, p.title = run.id, "RUN " .. number
+	p.runID, p.world = run.id, run.world
+	if run.world then
+		p.title = string.upper(Data.Name(run.dungeon, db))
+	else
+		p.title, p.rhythm = "RUN " .. number, (now - run.startAt) / Lockout.RHYTHM
+	end
 	p.timer, p.cleared = ns.Duration(Run.Time(run, now)), run.clearAt ~= nil
 	p.runGold, p.runValue, p.est = Money(Run.Market(run)), Run.Market(run), Run.Market(run) > Run.Gold(run)
 	p.vendorOnly = Money(Run.Gold(run))
-	p.split = PanelSplit(db, run)
+	p.split = not run.world and PanelSplit(db, run) or nil
 	-- Walked back in alive: the run it may be joined to (the "Same run?" link).
 	p.maybe = run.maybe
 	p.flavor = ns.Flavor.Valid(type(db.hud) == "table" and db.hud.flavor or nil)
 	p.barTitle = ns.Flavor.TITLES[p.flavor]
+	if run.world then
+		p.barTitle = p.barTitle:gsub("([Tt])his run", "%1his zone")
+	end
 	p.bar = Bar(run, p.flavor)
-	if #sessionRuns == 1 then
+	if #sessionRuns == 1 and not run.world then
 		local k = View.Kickoff(db, now)
 		p.ghost = k.ghost
 		if run.landed == nil then
@@ -620,14 +690,30 @@ local function Expand(s, key, order, db)
 	return list
 end
 
+-- Stats.Rows, without Bosses for open world alone (`outdoors`): no zone has any.
+local function SourcesOf(buckets, total, known, outdoors)
+	local rows = Stats.Rows(buckets, total, known)
+	for i = #rows, 1, -1 do
+		if outdoors and rows[i].key == "boss" and rows[i].count == 0 and rows[i].market == 0 then
+			table.remove(rows, i)
+		end
+	end
+	return rows
+end
+
+-- What one counted thing of a source is: "per herb", "per corpse".
+local function EachLabel(key)
+	local gathering = Data.Gathering(key)
+	return gathering and ("per " .. gathering.unit) or EACH[key]
+end
+
 -- One row per source, then the total, for the Overview. Rows =
 -- { key, label, colourKey, share, pct, gold, vendor, perRun, perHour, count, each,
 -- eachLabel, expand }. `known` is the professions the character has used
 -- (db.profs[char]); others show only when they hold something.
 local function SourceRows(s, known, order, db)
 	local rows = {}
-	for _, row in ipairs(Stats.Rows(s.buckets, s.market, known)) do
-		local gathering = Data.Gathering(row.key)
+	for _, row in ipairs(SourcesOf(s.buckets, s.market, known, s.runs == 0)) do
 		local fromRuns = row.market - s.world.buckets[row.key].market -- a zone entry is no run
 		rows[#rows + 1] = {
 			key = row.key, label = row.label, colourKey = row.key,
@@ -635,7 +721,7 @@ local function SourceRows(s, known, order, db)
 			gold = Money(row.market), vendor = Money(row.vendor),
 			perRun = Money(s.runs > 0 and fromRuns / s.runs or nil), perHour = Money(Rate(row.market, s.elapsed)),
 			count = tostring(row.count), each = Money(row.each),
-			eachLabel = gathering and ("per " .. gathering.unit) or EACH[row.key],
+			eachLabel = EachLabel(row.key),
 			expand = Expand(s, row.key, order, db),
 		}
 	end
@@ -671,7 +757,7 @@ end
 -- time has nothing to compare with, so no delta.
 function View.Overview(db, now, sessionID, known)
 	local s = Stats.Compute(db, now, Scope(sessionID))
-	if s.runs == 0 then
+	if s.runs + s.zones == 0 then
 		return { empty = true }
 	end
 	-- Against all time only the rate is read, so its loot is left out.
@@ -680,11 +766,14 @@ function View.Overview(db, now, sessionID, known)
 		header = {
 			perHour = PerHour(s.marketPerHour), delta = all and Delta(s, all) or nil,
 			gold = Money(s.market), est = s.market > s.gold,
-			runs = ns.Count(s.runs, "run"), length = ns.Duration(s.elapsed),
+			runs = Counted(db, s, Scope(sessionID)), length = ns.Duration(s.elapsed),
 		},
 		topItems = TopItems(s, 3),
 	}
-	v.sources, v.total = SourceRows(s, known, Data.Get(Run.Focus(db), db).order, db)
+	-- The boss list keeps its dungeon's order while the screens are about open world.
+	local focus = Run.Focus(db)
+	focus = focus == Farm.WORLD and Run.LastDungeon(db) or focus
+	v.sources, v.total = SourceRows(s, known, Data.Get(focus, db).order, db)
 	if s.runs >= 2 then
 		local pace = Lockout.Pace(db, Scope(sessionID), now)
 		v.pace = {
@@ -791,7 +880,7 @@ end
 -- the star moves with its moment, not before.
 function View.Graph(db, now, sessionID, panel, all)
 	if panel then
-		sessionID = View.DefaultSession(db)
+		sessionID = PanelSession(db)
 		if sessionID == "all" then
 			return { empty = true }
 		end
@@ -844,7 +933,7 @@ end
 -- never formatted, and count still says how many there were.
 function View.Loot(db, now, sessionID, limit)
 	local s = Stats.Compute(db, now, Scope(sessionID))
-	local v = { items = {}, quality = {}, empty = s.runs == 0 or nil }
+	local v = { items = {}, quality = {}, empty = s.runs + s.zones == 0 or nil }
 	local raw = {}
 	for id, e in pairs(s.loot) do
 		raw[#raw + 1] = { id = id, e = e, name = e.name, value = e.wt }
@@ -907,13 +996,16 @@ local function Chart(db, runs)
 	return chart
 end
 
--- Runs: columns (the focus dungeon's route boss names), count (the rows) and rows =
--- { id, number ("" for an open world zone entry, which is no run), char, started,
+-- Runs: title ("Runs", "Zones" or "Runs and zones": what the rows are), columns (the
+-- focus dungeon's route boss names, none for open world), count (the rows) and rows =
+-- { id, number, char, started,
 -- dungeon (name), elsewhere (another dungeon's run: its splits are "-"), routed (its
 -- dungeon has a route), time,
 -- cleared, splits (one per column), gold, est, deaths, best (fastest clear), open,
 -- cycle / waited (text) and cycleValue / timeValue (seconds, nil when unknown) },
--- killTimes (the latest run against the fastest clear, see VsBest) and chart.
+-- killTimes (the latest run against the fastest clear, see VsBest; none for open world)
+-- and chart. An open world zone entry's row has `zone` (its name) set, number and cycle
+-- "" and no splits: it is no run, and has nothing to clear.
 -- All time can hold hundreds of runs and the window shows a screenful, so rows is
 -- lazy: rows[i] is formatted the first time it is read, then kept. Its length is
 -- count (`#` and ipairs do not see unread rows).
@@ -925,7 +1017,8 @@ function View.Runs(db, now, sessionID)
 		numbers[run] = "#" .. i
 	end
 	local v = { columns = {}, chart = Chart(db, dungeonRuns), count = #runs, empty = #runs == 0 or nil }
-	v.killTimes = #dungeonRuns > 0 and VsBest(db, dungeonRuns[#dungeonRuns]) or nil
+	v.title = #dungeonRuns == #runs and "Runs" or (#dungeonRuns == 0 and "Zones" or "Runs and zones")
+	v.killTimes = focus ~= Farm.WORLD and #dungeonRuns > 0 and VsBest(db, dungeonRuns[#dungeonRuns]) or nil
 	for i, id in ipairs(route) do
 		v.columns[i] = Short(id, nil, db)
 	end
@@ -934,6 +1027,15 @@ function View.Runs(db, now, sessionID)
 	local stamp = sessionID == "all" and "%b %d %H:%M" or "%H:%M"
 	local function Build(i)
 		local run = runs[i]
+		if run.world then
+			local name = Data.Name(run.dungeon, db)
+			return {
+				id = run.id, zone = name, number = "", char = run.char, started = Date(stamp, run.startAt),
+				dungeon = name, time = ns.Duration(Run.Time(run, now)), cleared = false, splits = {}, cycle = "",
+				gold = Money(Run.Market(run)), est = Run.Market(run) > Run.Gold(run), deaths = tostring(run.deaths),
+				best = false, open = Farming(db, run), timeValue = Run.Time(run, now),
+			}
+		end
 		-- A run from another dungeon has no place in these columns.
 		local splits, here = {}, Run.In(run, focus)
 		for j, id in ipairs(route) do
@@ -941,7 +1043,7 @@ function View.Runs(db, now, sessionID)
 			splits[j] = ns.Duration(kill and kill.at)
 		end
 		return {
-			id = run.id, number = numbers[run] or "", char = run.char, started = Date(stamp, run.startAt),
+			id = run.id, number = numbers[run], char = run.char, started = Date(stamp, run.startAt),
 			dungeon = Data.Name(Run.Dungeon(run), db), elsewhere = not here or nil,
 			routed = next(Data.Route(db, Run.Dungeon(run))) ~= nil,
 			time = ns.Duration(Run.Time(run, now)), cleared = run.clearAt ~= nil, splits = splits,
@@ -970,15 +1072,30 @@ local function BestSessionSub(db, b, now)
 	return perHour and (sub .. ", " .. string.format("%.1f", perHour) .. " runs/hr") or sub
 end
 
+-- Where and by whom a zone entry's record was set: "Tanaris, Me".
+local function ZoneSub(db, record)
+	for _, run in ipairs(Stats.List(db)) do
+		if run.id == record.runID then
+			return Data.Name(run.dungeon, db) .. ", " .. (run.char or "?")
+		end
+	end
+	return record.char
+end
+
 -- Records (all time): rows = { key, label, value, sub, q }, fights per route boss
--- = { name, value, sub }.
+-- = { name, value, sub }. For open world (Run.Focus) they are over the zone entries:
+-- no fastest clear, no fights, and a zone visit in place of a run.
 function View.Records(db, now)
-	if RunCount(db) == 0 then
+	if Nothing(db) then
 		return { empty = true, rows = {}, fights = {} }
 	end
 	local r = Stats.Records(db, now, Run.Focus(db))
 	local b, clear, rich, drop, skins = r.bestSession, r.fastestClear, r.richestRun, r.bestDrop, r.mostSkins
 	local lucky = r.luckiestRun
+	local outdoors = Run.Focus(db) == Farm.WORLD
+	local function Sub(record)
+		return outdoors and ZoneSub(db, record) or record.char
+	end
 	local v = {
 		rows = {
 			{
@@ -990,18 +1107,22 @@ function View.Records(db, now)
 				value = ns.Duration(clear and clear.time),
 				sub = clear and clear.char,
 			},
-			{ key = "richestRun", label = "Richest run", value = Money(rich and rich.gold), sub = rich and rich.char },
+			{ key = "richestRun", label = outdoors and "Richest zone visit" or "Richest run",
+				value = Money(rich and rich.gold), sub = rich and Sub(rich) },
 			{
 				key = "bestDrop", label = "Best drop", value = drop and drop.name or "-", q = drop and drop.q,
 				sub = drop and (Money(drop.w) .. ", dropped " .. ns.Count(drop.times or 0, "time")),
 			},
-			{ key = "mostSkins", label = "Most skins in a run", value = skins and tostring(skins.count) or "-",
-				sub = skins and skins.char },
-			{ key = "luckiest", label = "Luckiest run", value = lucky and ns.Count(lucky.count, "blue") or "-",
-				sub = lucky and lucky.char },
+			{ key = "mostSkins", label = outdoors and "Most skins in a zone visit" or "Most skins in a run",
+				value = skins and tostring(skins.count) or "-", sub = skins and Sub(skins) },
+			{ key = "luckiest", label = outdoors and "Luckiest zone visit" or "Luckiest run",
+				value = lucky and ns.Count(lucky.count, "blue") or "-", sub = lucky and Sub(lucky) },
 		},
 		fights = {},
 	}
+	if outdoors then
+		table.remove(v.rows, 2) -- the fastest clear
+	end
 	for _, id in ipairs(Route(db)) do
 		local f = r.fastestFight[id]
 		v.fights[#v.fights + 1] = { name = Short(id, nil, db), value = ns.Duration(f and f.fight), sub = f and f.char }
@@ -1052,50 +1173,15 @@ end
 
 local TOP_BOSSES = 5
 
--- The Career tab: { empty, title, gold, est, since, sub, tiles = { label, value, sub },
--- pick ("top" or a dungeon key), chips = { key, label, on },
--- bosses = { id, rank, name, place, value, sub, share, tip = { pairs } }, extras = { text },
--- time = { total, segments = { key, label, value, share }, extras = { text } },
--- quality = { q, label, n, share }, bestDrop = { name, q, value } or nil,
--- hunt = { name, q, sub, found }, milestones = { key, label, share } }.
--- The Kills list is long over many dungeons, so `pick` chooses what it shows: the
--- five most killed (nil or "top"; `place` then names each boss's dungeon), or one
--- dungeon's bosses in route order. Everything else on the tab is all time.
-function View.Career(db, now, pick)
-	if RunCount(db) == 0 then
-		return {
-			empty = true, tiles = {}, bosses = {}, chips = {}, extras = {}, quality = {}, milestones = {},
-			time = { segments = {}, extras = {} },
-		}
-	end
-	local Career = ns.Career
-	local c = Career.Compute(db, now)
-	local bossCount = 0
-	for _ in pairs(c.bosses) do
-		bossCount = bossCount + 1
-	end
-	local v = {
-		title = "Career",
-		gold = Money(c.gold), est = c.gold > c.vendor or nil,
-		since = c.firstAt and Date("%b %d", c.firstAt) or "-",
-		sub = ns.Count(c.runs, "run") .. " - " .. ns.Count(c.sessions, "session") .. " - "
-			.. ns.Count(c.chars, "character"),
-		tiles = {
-			{ label = "Boss kills", value = Thousands(c.kills), sub = Many(bossCount, "boss", "bosses") },
-			{ label = "Farming time", value = Hours(c.elapsed), sub = "all sessions" },
-			{ label = "Items looted", value = Thousands(c.itemCount), sub = Many(c.blues, "blue") },
-			{ label = "Deaths", value = Thousands(c.deaths), sub = c.deaths == 0 and "never died" or "all runs" },
-		},
-		bosses = {}, extras = {}, quality = {}, milestones = {},
-	}
-
-	-- A chip for the five most killed, then one per dungeon with a kill: the
-	-- listed dungeons in their order, then any other by name.
+-- The Career tab's chips and the key of the chosen one: the five most killed, one per
+-- dungeon with a kill (the listed dungeons in their order, then any other by name), and
+-- Open World when any zone was farmed (`outdoors`). With no dungeon run only the last.
+local function CareerChips(db, c, pick, outdoors)
 	local has = {}
 	for _, boss in pairs(c.bosses) do
 		has[boss.dungeon] = true
 	end
-	local chips = { { key = "top", label = "Top 5" } }
+	local chips = { c.runs > 0 and { key = "top", label = "Top 5" } or nil }
 	for _, d in ipairs(Data.List(db)) do
 		if has[d.key] then
 			chips[#chips + 1], has[d.key] = { key = d.key, label = d.name }, nil
@@ -1114,17 +1200,150 @@ function View.Career(db, now, pick)
 	for _, chip in ipairs(rest) do
 		chips[#chips + 1] = chip
 	end
-	-- A pick with no kills (or none given) is the top five.
-	v.pick = "top"
+	if outdoors then
+		chips[#chips + 1] = { key = Farm.WORLD, label = Data.Name(Farm.WORLD, db) }
+	end
+	-- A pick with nothing to show (or none given) is the first: the top five.
+	local shown = chips[1].key
 	for _, chip in ipairs(chips) do
 		if chip.key == pick then
-			v.pick = pick
+			shown = pick
 		end
 	end
 	for _, chip in ipairs(chips) do
-		chip.on = chip.key == v.pick or nil
+		chip.on = chip.key == shown or nil
 	end
-	v.chips = chips
+	return chips, shown
+end
+
+-- What each profession gathered: { key, label, count (text), text = "Gromsblood x4,
+-- Dreamfoil x2", items = { { name, n (text) } } }, the most gathered first.
+local function Gathered(gather)
+	local rows = {}
+	for _, entry in ipairs(Data.gathering) do
+		local items, total = {}, 0
+		for name, n in pairs(gather[entry.key] or {}) do
+			items[#items + 1] = { name = name, n = Thousands(n), value = n }
+			total = total + n
+		end
+		if total > 0 then
+			table.sort(items, ByValue)
+			local parts = {}
+			for i, item in ipairs(items) do
+				parts[i] = item.name .. " x" .. item.n
+			end
+			rows[#rows + 1] = {
+				key = entry.key, label = entry.label, count = Thousands(total), text = table.concat(parts, ", "),
+				items = items,
+			}
+		end
+	end
+	return rows
+end
+
+-- The Career tab's Open World page: View.Career's shape with no bosses, no time bar and
+-- no milestones, and world = { sources (as Overview's, with no perRun and nothing to
+-- open), gathered (see Gathered), zones = { key, name, gold, est, time, perHour,
+-- entries = { started, char, gold, est, time, perHour, open } } }. Rates are over the
+-- time spent in the zones.
+local function OpenWorld(db, now, chips, known)
+	local s = Farm.Summary(db, now)
+	local sessions, chars, seen = 0, 0, { session = {}, char = {} }
+	local items, blues, corpses, deaths, count, firstAt = 0, 0, 0, 0, 0, nil
+	local zones = {}
+	for i, zone in ipairs(s.zones) do
+		local entries = {}
+		for j, run in ipairs(zone.entries) do
+			if run.session and not seen.session[run.session] then
+				seen.session[run.session], sessions = true, sessions + 1
+			end
+			if run.char and not seen.char[run.char] then
+				seen.char[run.char], chars = true, chars + 1
+			end
+			items, corpses, deaths = items + run.itemCount, corpses + run.trashTotal, deaths + run.deaths
+			for q, n in pairs(run.quality) do
+				blues = blues + (q >= ns.Career.RARE and n or 0)
+			end
+			count, firstAt = count + 1, math.min(firstAt or run.startAt, run.startAt)
+			local market, seconds = Run.Market(run), Run.Duration(run, now)
+			entries[j] = {
+				started = Date("%b %d %H:%M", run.startAt), char = run.char or "?", gold = Money(market),
+				est = market > Run.Gold(run) or nil, time = ns.Duration(seconds), perHour = Money(Rate(market, seconds)),
+				open = Farming(db, run) or nil,
+			}
+		end
+		zones[i] = {
+			key = zone.key, name = zone.name, gold = Money(zone.market), est = zone.market > zone.gold or nil,
+			time = ns.Duration(zone.seconds), perHour = Money(Rate(zone.market, zone.seconds)), entries = entries,
+		}
+	end
+	local sources = {}
+	for i, row in ipairs(SourcesOf(s.buckets, s.market, known, true)) do
+		sources[i] = {
+			key = row.key, label = row.label, colourKey = row.key, share = row.share, pct = Percent(row.share),
+			gold = Money(row.market), vendor = Money(row.vendor), perHour = Money(Rate(row.market, s.seconds)),
+			count = tostring(row.count), each = Money(row.each), eachLabel = EachLabel(row.key),
+		}
+	end
+	return {
+		title = Data.Name(Farm.WORLD, db), gold = Money(s.market), est = s.market > s.gold or nil,
+		since = firstAt and Date("%b %d", firstAt) or "-",
+		sub = ns.Count(#zones, "zone") .. " - " .. ns.Count(sessions, "session") .. " - " .. ns.Count(chars, "character"),
+		tiles = {
+			{ label = "Gold per hour", value = s.marketPerHour and Money(s.marketPerHour) or "-", sub = "in the zones" },
+			{ label = "Farming time", value = Hours(s.seconds), sub = ns.Count(count, "zone visit") },
+			{ label = "Items looted", value = Thousands(items), sub = Many(blues, "blue") },
+			{ label = "Corpses looted", value = Thousands(corpses), sub = Many(deaths, "death") },
+		},
+		pick = Farm.WORLD, chips = chips, bosses = {}, extras = {}, quality = {}, milestones = {},
+		time = { segments = {}, extras = {} },
+		world = { sources = sources, gathered = Gathered(s.gather), zones = zones },
+	}
+end
+
+-- The Career tab: { empty, title, gold, est, since, sub, tiles = { label, value, sub },
+-- pick ("top" or a dungeon key), chips = { key, label, on },
+-- bosses = { id, rank, name, place, value, sub, share, tip = { pairs } }, extras = { text },
+-- time = { total, segments = { key, label, value, share }, extras = { text } },
+-- quality = { q, label, n, share }, bestDrop = { name, q, value } or nil,
+-- hunt = { name, q, sub, found }, milestones = { key, label, share } }.
+-- The Kills list is long over many dungeons, so `pick` chooses what it shows: the
+-- five most killed (nil or "top"; `place` then names each boss's dungeon), or one
+-- dungeon's bosses in route order. Everything else on the tab is all time.
+-- Open World is a pick too (see CareerChips; what the tab opens on with no dungeon run
+-- at all): the whole tab is then OpenWorld's. `known` as Overview's.
+function View.Career(db, now, pick, known)
+	if Nothing(db) then
+		return {
+			empty = true, tiles = {}, bosses = {}, chips = {}, extras = {}, quality = {}, milestones = {},
+			time = { segments = {}, extras = {} },
+		}
+	end
+	local Career = ns.Career
+	local c = Career.Compute(db, now)
+	local outdoors = #(db.worldRuns or {}) > 0 or (db.farm ~= nil and db.farm.run ~= nil)
+	local chips, shown = CareerChips(db, c, pick, outdoors)
+	if shown == Farm.WORLD then
+		return OpenWorld(db, now, chips, known)
+	end
+	local bossCount = 0
+	for _ in pairs(c.bosses) do
+		bossCount = bossCount + 1
+	end
+	local v = {
+		title = "Career",
+		gold = Money(c.gold), est = c.gold > c.vendor or nil,
+		since = c.firstAt and Date("%b %d", c.firstAt) or "-",
+		sub = ns.Count(c.runs, "run") .. " - " .. ns.Count(c.sessions, "session") .. " - "
+			.. ns.Count(c.chars, "character"),
+		tiles = {
+			{ label = "Boss kills", value = Thousands(c.kills), sub = Many(bossCount, "boss", "bosses") },
+			{ label = "Farming time", value = Hours(c.elapsed), sub = "all sessions" },
+			{ label = "Items looted", value = Thousands(c.itemCount), sub = Many(c.blues, "blue") },
+			{ label = "Deaths", value = Thousands(c.deaths), sub = c.deaths == 0 and "never died" or "all runs" },
+		},
+		bosses = {}, extras = {}, quality = {}, milestones = {}, pick = shown, chips = chips,
+	}
 
 	-- Boss keys can be numbers or strings, so ties are settled on their text.
 	local function Earlier(a, b)
@@ -1267,7 +1486,7 @@ function View.ShareLine(db, now, sessionID)
 	local parts = {
 		ns.TITLE .. ": " .. (s.marketPerHour and ns.Gold(s.marketPerHour) or "-") .. "/hr over "
 			.. ns.Duration(s.elapsed),
-		ns.Count(s.runs, "run"),
+		Counted(db, s, Scope(sessionID)),
 	}
 	if s.bestClear then
 		parts[#parts + 1] = "best clear " .. ns.Duration(s.bestClear)

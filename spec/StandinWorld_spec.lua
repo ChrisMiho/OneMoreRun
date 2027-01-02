@@ -149,6 +149,49 @@ describe("stand-in world", function()
 		NoErrors(world)
 	end)
 
+	it("starts a farm with one click of the flag, and ends it with two", function()
+		local world = Loaded()
+		local ns = world.ns
+		local flag = dofile("scripts/standin/scenes/panel.lua").Flag(world)
+		world.state.instance, world.state.zone = nil, "Un'Goro Crater"
+		world:Fire("PLAYER_ENTERING_WORLD", false, false)
+		world:Advance(5)
+		world:Click(flag)
+		assert.is_false(ns.Farm.On(ns.db)) -- a session is running: the click only arms the end
+		world:Click(flag)
+		world:Advance(1)
+		assert.is_true(flag:IsVisible())
+		world:Hover(flag)
+		assert.is_not_nil(world:FindText("^Start open world farming$", world.env.GameTooltip))
+		world:Click(flag)
+		assert.is_true(ns.Farm.On(ns.db))
+		assert.is_not_nil(world:FindText("^End session$", world.env.GameTooltip))
+		world:Advance(1)
+		assert.is_not_nil(world:FindText("^OPEN WORLD$"))
+		ns.Farm.Do(ns.db, ns.Now(), ns.Run.Loot, {
+			id = 8846, name = "Gromsblood", quality = 1, count = 2, value = 250, source = "herb", kind = "herb",
+		})
+		ns.UI.Refresh()
+		world:Advance(1)
+		assert.is_not_nil(world:FindText("^UN'GORO CRATER$"))
+		-- Every tab draws with it, and Career's chip opens the Open World page.
+		world:Slash("full")
+		local window = world.env.StackinWindow
+		for _, tab in ipairs({ "overview", "loot", "runs", "records", "career" }) do
+			ns.Window.Select(tab)
+			world:Advance(1)
+		end
+		world:Click(world:FindText("^Open World$", window):GetParent())
+		assert.is_not_nil(world:FindText("^Gromsblood x2$", window))
+		world:Click(world:FindText("^Un'Goro Crater", window):GetParent())
+		assert.is_not_nil(world:FindText("Coinsworth %(now%)$", window))
+		world:Click(flag)
+		assert.is_true(ns.Farm.On(ns.db))
+		world:Click(flag)
+		assert.is_false(ns.Farm.On(ns.db))
+		NoErrors(world)
+	end)
+
 	it("reports a global the stand-in lacks", function()
 		local world = Loaded()
 		local _ = world.env.NoSuchGlobalAnywhere

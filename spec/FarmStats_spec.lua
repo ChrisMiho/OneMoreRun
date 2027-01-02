@@ -339,3 +339,290 @@ describe("Farm stats", function()
 		assert.equal(0, ns.Lockout.State(old, T + 5000, "Me").used)
 	end)
 end)
+
+-- What the panel and the window show of open world farming (src/View.lua).
+describe("Farm screens", function()
+	local ns, Run, Farm, View, db
+	local T = 1000000
+	local HERB = {
+		id = 8846, name = "Gromsblood", quality = 1, count = 2, value = 250, source = "herb", kind = "herb",
+	}
+
+	local function pick(at, item)
+		return Farm.Do(db, at, Run.Loot, item or HERB)
+	end
+
+	local function plain(text)
+		return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+	end
+
+	-- A cleared Maraudon run worth 500 copper (session 1 when nothing came before).
+	local function clear(startAt)
+		Run.Enter(db, startAt, "Me", false)
+		Run.Money(db, startAt + 10, 500, false)
+		Run.BossKill(db, startAt + 240, 12201, "Princess Theradras", { [12201] = true })
+		Run.Leave(db, startAt + 270)
+	end
+
+	-- A live farm: Un'Goro 1000 copper over 700 s in two stays, Tanaris 500 over 200 s
+	-- between them. At NOW the player is back in Un'Goro.
+	local NOW = T + 900
+	before_each(function()
+		ns = LoadModel()
+		Run, Farm, View = ns.Run, ns.Farm, ns.View
+		db = { runs = {} }
+		Farm.Start(db, T, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 300)
+		Farm.Arrive(db, T + 600, "zone:1446", "Tanaris")
+		pick(T + 700)
+		Farm.Arrive(db, T + 800, "zone:1449", "Un'Goro Crater")
+		pick(NOW)
+	end)
+
+	it("sums open world by zone, largest first", function()
+		local s = Farm.Summary(db, NOW)
+		assert.equal(1500, s.gold)
+		assert.equal(1500, s.market)
+		assert.equal(900, s.seconds)
+		assert.equal(1500 / 900 * 3600, s.marketPerHour)
+		assert.equal(2, #s.zones)
+		assert.equal("zone:1449", s.zones[1].key)
+		assert.equal("Un'Goro Crater", s.zones[1].name)
+		assert.equal(1000, s.zones[1].market)
+		assert.equal(700, s.zones[1].seconds)
+		assert.same({ db.farm.run }, s.zones[1].entries)
+		assert.equal("Tanaris", s.zones[2].name)
+		assert.equal(1500, s.buckets.herb.market)
+		assert.same({ herb = { Gromsblood = 6 } }, s.gather)
+	end)
+
+	it("sums one session's entries, and a zone's entries newest first", function()
+		Farm.EndSession(db, NOW)
+		Farm.Start(db, T + 9000, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 9100)
+		clear(T + 9200)
+		assert.equal(1500, Farm.Summary(db, T + 9500, 1).market)
+		assert.equal(500, Farm.Summary(db, T + 9500, 2).market) -- the dungeon run is not in it
+		local zone = Farm.Summary(db, T + 9500).zones[1]
+		assert.equal(1500, zone.market)
+		assert.equal(2, #zone.entries)
+		assert.equal(T + 9000, zone.entries[1].startAt)
+	end)
+
+	it("has no rate for open world with no time in it", function()
+		local s = Farm.Summary({ runs = {} }, T)
+		assert.equal(0, s.seconds)
+		assert.is_nil(s.marketPerHour)
+		assert.same({}, s.zones)
+	end)
+
+	it("focuses the panel on the zone entry outdoors only", function()
+		clear(T + 910)
+		assert.is_not_nil(db.open)
+		assert.equal(db.farm.run, Farm.Focus(db, true))
+		assert.equal(db.open, Farm.Focus(db, false))
+		Farm.Stop(db, T + 1200)
+		assert.equal(db.open, Farm.Focus(db, true))
+	end)
+
+	it("draws the zone entry on the panel while farming outdoors", function()
+		local p = View.Panel(db, NOW, "Me", true)
+		assert.equal("UN'GORO CRATER", p.title)
+		assert.equal(db.farm.run.id, p.runID)
+		assert.equal("11:40", p.timer)
+		assert.equal(1000, p.runValue)
+		assert.equal(1500 / 900 * 3600, p.perHourValue)
+		assert.is_true(p.world)
+		assert.is_false(p.cleared)
+		assert.equal("This zone by source", p.barTitle)
+		assert.is_nil(p.split)
+		assert.is_nil(p.rhythm) -- a zone holds no slot of the hourly cap
+		assert.is_nil(p.kickoff)
+	end)
+
+	it("draws the dungeon run unless told the player is outdoors", function()
+		clear(T + 910)
+		assert.equal("RUN 1", View.Panel(db, T + 1200, "Me").title)
+		local p = View.Panel(db, T + 1200, "Me", true)
+		assert.equal("UN'GORO CRATER", p.title)
+		assert.is_nil(p.kickoff)
+		assert.is_nil(p.ghost)
+	end)
+
+	it("shows a farm with nothing picked up yet, not the last session", function()
+		db = { runs = {} }
+		Farm.Start(db, T, "Me", "zone:1449", "Un'Goro Crater")
+		local p = View.Panel(db, T + 5, "Me", true)
+		assert.is_nil(p.empty)
+		assert.equal("OPEN WORLD", p.title)
+		assert.is_nil(p.runID)
+		-- The same with an older session in the save.
+		db = { runs = {} }
+		clear(T)
+		Run.EndSession(db, T + 300)
+		Farm.Start(db, T + 9000, "Me", "zone:1449", "Un'Goro Crater")
+		p = View.Panel(db, T + 9005, "Me", true)
+		assert.equal("OPEN WORLD", p.title)
+		assert.is_nil(p.perHourValue)
+		assert.is_nil(p.delta)
+		assert.is_true(View.Graph(db, T + 9005, nil, true).empty)
+	end)
+
+	it("cheers a slow farming session by its zones", function()
+		Farm.EndSession(db, NOW)
+		Farm.Start(db, T + 9000, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 9000)
+		local p = View.Panel(db, T + 10500, "Me", true)
+		assert.is_nil(p.delta)
+		assert.equal("1 zone \194\183 best 5s 00c", plain(p.cheer))
+	end)
+
+	it("never shows a farming session as empty", function()
+		local label = View.SessionInfo(db, NOW).list[1].label
+		assert.is_truthy(label:find(", 2 zones (now)", 1, true))
+		assert.is_nil(label:find("run", 1, true))
+		local h = View.Header(db, NOW, 1)
+		assert.is_nil(h.empty)
+		assert.equal("2 zones", h.runs)
+		local v = View.Overview(db, NOW, 1, {})
+		assert.is_nil(v.empty)
+		assert.equal("2 zones", v.header.runs)
+		for _, row in ipairs(v.sources) do
+			assert.is_not.equal("boss", row.key)
+		end
+		assert.is_nil(View.Loot(db, NOW, 1).empty)
+		assert.is_truthy(View.ShareLine(db, NOW, 1):find("2 zones", 1, true))
+		assert.equal("2 zones", View.Idle(db, NOW).chars[1].runs)
+	end)
+
+	it("names the zone of a session that stayed in one", function()
+		Farm.EndSession(db, NOW)
+		Farm.Start(db, T + 9000, "Me", "zone:1446", "Tanaris")
+		pick(T + 9100)
+		local label = View.SessionInfo(db, T + 9200).list[1].label
+		assert.is_truthy(label:find(", Tanaris (now)", 1, true))
+	end)
+
+	it("counts a session's dungeons and zones apart", function()
+		clear(T + 910)
+		local label = View.SessionInfo(db, T + 1200).list[1].label
+		assert.is_truthy(label:find(", Maraudon + 2 zones, 1 run", 1, true))
+		assert.equal("1 run, 2 zones", View.Header(db, T + 1200, 1).runs)
+	end)
+
+	it("counts a zone farmed on two evenings once", function()
+		Farm.EndSession(db, NOW)
+		Farm.Start(db, T + 9000, "Me", "zone:1449", "Un'Goro Crater")
+		pick(T + 9100)
+		assert.equal("2 zones", View.Header(db, T + 9200, "all").runs)
+	end)
+
+	it("says what the last session was before a first run, farming included", function()
+		Farm.EndSession(db, NOW)
+		Run.Enter(db, T + 9000, "Me", false)
+		local k = View.Kickoff(db, T + 9010)
+		assert.is_truthy(k.last:find("2 zones", 1, true))
+		assert.is_nil(k.ghost)
+	end)
+
+	it("gives a zone's row its name and no clear or split columns", function()
+		clear(T + 910)
+		Farm.Stop(db, T + 1200)
+		clear(T + 1300) -- the newest, so the columns are Maraudon's
+		local v = View.Runs(db, T + 1600, 1)
+		assert.is_true(#v.columns > 0)
+		assert.equal("Runs and zones", v.title)
+		local row = v.rows[1]
+		assert.equal("Un'Goro Crater", row.zone)
+		assert.equal("", row.number)
+		assert.same({}, row.splits)
+		assert.equal("", row.cycle)
+		assert.is_false(row.cleared)
+		assert.is_nil(row.elsewhere)
+		assert.is_nil(v.rows[3].zone)
+		assert.equal(#v.columns, #v.rows[3].splits)
+	end)
+
+	it("lists only zones for a farming session", function()
+		local v = View.Runs(db, NOW, 1)
+		assert.is_nil(v.empty)
+		assert.equal("Zones", v.title)
+		assert.same({}, v.columns)
+		assert.is_nil(v.killTimes)
+		assert.same({}, v.chart.runs)
+		assert.is_true(v.rows[1].open) -- Un'Goro's, which started first and is farmed now
+		assert.is_false(v.rows[2].open)
+		Farm.Away(db, NOW + 10) -- in a dungeon the entry waits
+		assert.is_false(View.Runs(db, NOW + 20, 1).rows[1].open)
+	end)
+
+	it("shows no clear records for open world", function()
+		clear(T - 5000)
+		Run.Finish(db)
+		pick(NOW + 10, { id = 1, name = "Blue", quality = 3, count = 1, value = 7000, source = "mob" })
+		assert.equal("world", Run.Focus(db))
+		local r = View.Records(db, NOW + 20)
+		assert.is_nil(r.empty)
+		assert.same({}, r.fights)
+		local rows = {}
+		for _, row in ipairs(r.rows) do
+			rows[row.key] = row
+		end
+		assert.is_nil(rows.fastestClear)
+		assert.equal("Blue", rows.bestDrop.value)
+		assert.equal("Richest zone visit", rows.richestRun.label)
+		assert.equal("Un'Goro Crater, Me", rows.richestRun.sub)
+	end)
+
+	it("offers Open World once in the career, and only when there is some", function()
+		clear(T + 910)
+		local function worlds(v)
+			local n = 0
+			for _, chip in ipairs(v.chips) do
+				n = n + (chip.key == "world" and 1 or 0)
+			end
+			return n
+		end
+		assert.equal(1, worlds(View.Career(db, T + 1200)))
+		assert.equal("top", View.Career(db, T + 1200).pick)
+		db.worldRuns, db.farm = nil, nil
+		ns.Changed(db, true)
+		local v = View.Career(db, T + 1200, "world")
+		assert.equal(0, worlds(v))
+		assert.equal("top", v.pick)
+	end)
+
+	it("rolls every zone up in the career's Open World page", function()
+		clear(T + 910)
+		local v = View.Career(db, NOW, "world")
+		assert.equal("world", v.pick)
+		assert.equal("Open World", v.title)
+		assert.equal("15s 00c", plain(v.gold))
+		assert.equal("2 zones - 1 session - 1 character", v.sub)
+		assert.same({}, v.bosses)
+		assert.equal("herb", v.world.gathered[1].key)
+		assert.equal("Gromsblood x6", v.world.gathered[1].text)
+		assert.equal("6", v.world.gathered[1].count)
+		local sum = 0
+		for _, row in ipairs(v.world.sources) do
+			assert.is_not.equal("boss", row.key)
+			assert.is_nil(row.perRun)
+			sum = sum + row.share
+		end
+		assert.equal(1, sum)
+		local zone = v.world.zones[1]
+		assert.equal("Un'Goro Crater", zone.name)
+		assert.equal("11:40", zone.time)
+		assert.equal("10s 00c", plain(zone.gold))
+		assert.equal(1, #zone.entries)
+		assert.equal("Me", zone.entries[1].char)
+		assert.is_true(zone.entries[1].open)
+	end)
+
+	it("opens the career on Open World when that is all there is", function()
+		local v = View.Career(db, NOW)
+		assert.is_nil(v.empty)
+		assert.equal("world", v.pick)
+		assert.equal(1, #v.chips)
+	end)
+end)

@@ -289,6 +289,59 @@ function Farm.EndSession(db, now)
 	return Run.EndSession(db, now), entries
 end
 
+-- The run the panel draws: while a farm is on and the player is `outdoors`, the zone
+-- entry when there is one; else the open dungeon run, or nil.
+function Farm.Focus(db, outdoors)
+	return outdoors and db.farm and db.farm.run or db.open
+end
+
+-- Open world as a whole, over every zone entry (one session's with `sessionID`):
+-- { gold (vendor), market, seconds (of the stays), marketPerHour (nil with no time),
+-- buckets (Stats.NewBuckets), gather = { [profession key] = { [name] = count } },
+-- zones = { { key, name, gold, market, seconds, entries } } }, the zone worth most
+-- first and its entries (the runs themselves: READ ONLY) newest first.
+function Farm.Summary(db, now, sessionID)
+	local Stats = ns.Stats -- loaded after this file
+	local s = { gold = 0, market = 0, seconds = 0, buckets = Stats.NewBuckets(), gather = {}, zones = {} }
+	local byKey = {}
+	for _, run in ipairs(Stats.List(db, sessionID)) do
+		if run.world then
+			local zone = byKey[run.dungeon]
+			if not zone then
+				zone = {
+					key = run.dungeon, name = Data.Name(run.dungeon, db), gold = 0, market = 0, seconds = 0, entries = {},
+				}
+				byKey[run.dungeon] = zone
+				s.zones[#s.zones + 1] = zone
+			end
+			table.insert(zone.entries, 1, run)
+			for _, into in ipairs({ s, zone }) do
+				into.gold = into.gold + Run.Gold(run)
+				into.market = into.market + Run.Market(run)
+				into.seconds = into.seconds + Run.Duration(run, now)
+			end
+			Stats.AddRunBuckets(s.buckets, run)
+			for kind, tally in pairs(run.gather or {}) do
+				local total = s.gather[kind] or {}
+				s.gather[kind] = total
+				for name, count in pairs(tally) do
+					total[name] = (total[name] or 0) + count
+				end
+			end
+		end
+	end
+	if s.seconds > 0 then
+		s.marketPerHour = s.market / s.seconds * 3600
+	end
+	table.sort(s.zones, function(a, b)
+		if a.market ~= b.market then
+			return a.market > b.market
+		end
+		return a.key < b.key
+	end)
+	return s
+end
+
 -- What the flag button does: "end" a farm or a live session, "start" a farm, or
 -- "none". A session quiet longer than Run.SESSION_GAP is not live, though db.session
 -- is still set.
